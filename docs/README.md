@@ -27,7 +27,7 @@ This folder contains the planning artifacts for `designspec`, a CLI and a set of
 
 ## Status
 
-Draft. Open questions are flagged inline in each document and should be resolved before implementation begins on the relevant epic.
+Draft, planning complete. All open questions raised during planning are resolved (see the PRD's *Resolved Decisions* section and the technical spec's *Resolved Technical Questions* section). Net-new questions arising during implementation should be raised as ADRs or as issues against the relevant document, not appended inline.
 
 ## Audience
 

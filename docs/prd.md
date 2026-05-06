@@ -81,13 +81,12 @@ A developer adopts `designspec` on a project with a long-neglected Figma file. T
 6. Emit each component as an MDX document with a stable, diff-friendly format.
 7. Provide a TypeScript-based config file (`designspec.config.ts`) for all configuration.
 8. Provide a CLI with at least: `init`, `pull`, `pull tokens`, `pull components`, `validate`.
-9. Return clear, actionable error messages when extraction fails or the Figma file violates assumptions.
+9. Provide a `--dry-run` flag on `pull` (and its subcommands) that prints planned actions without writing files.
+10. Return clear, actionable error messages when extraction fails or the Figma file violates assumptions.
 
 ### Should have (v1 if time permits)
 
-1. Caching of Figma API responses keyed by file version to avoid redundant fetches during iteration.
-2. A `--dry-run` flag on `pull` that prints the diff without writing files.
-3. A `validate` report that flags common Figma hygiene issues.
+1. Additional Figma hygiene checks in `validate` beyond the v1 baseline (e.g. naming-convention rules configurable per project).
 
 ### Won't have (v1, deferred to later)
 
@@ -128,7 +127,7 @@ A developer adopts `designspec` on a project with a long-neglected Figma file. T
 3. **Default Style Dictionary config:** `designspec init` writes a real `style-dictionary.config.cjs` to the project root using sensible defaults (CSS custom properties output). The user owns and edits that file from the start; no in-package magic fallback.
 4. **`validate` command:** separate command, not bundled into `pull`. Keeps `pull` fast, single-purpose, and unambiguous.
 5. **Description language:** v1 passes Figma component descriptions through verbatim. No language-aware processing. Configurable handling is a v2 candidate, not a v1 placeholder option.
-6. **Change manifest:** `pull` writes `.designspec/last-pull.json` summarizing additions, modifications, and removals across components and tokens, plus warnings. Both human-readable summary on stdout and the JSON file on disk; the JSON is the contract for AI agents to act on.
+6. **Change manifest:** `pull` writes `.designspec/last-pull.json` summarizing additions, modifications, renames (matched by stable Figma id, so a rename is reported as `{ from, to }` rather than a remove+add pair), and removals across components and tokens, plus an `issues` array of `Issue` records (warnings, info, recoverable errors raised by source/transforms/emitters). Both human-readable summary on stdout and the JSON file on disk; the JSON is the contract for AI agents to act on.
 7. **Token reference detection:** explicit Figma variable bindings only. The IR records a `TokenReference` exclusively when Figma's API reports `boundVariables` for the property. No value-based inference (a raw hex matching a token's value does not produce a reference). Binding matching is strict — no tolerance for floating-point near-matches. If users later need to backfill references in pre-variable files, this is added as an opt-in transform (`transforms.inferTokens()`), not as default normalizer behavior.
 8. **Project name:** `designspec` is the confirmed name. The npm organization `@designspec` is reserved.
 

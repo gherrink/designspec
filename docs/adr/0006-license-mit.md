@@ -1,6 +1,6 @@
 # ADR-0006: MIT license
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-05-06
 
 ## Context

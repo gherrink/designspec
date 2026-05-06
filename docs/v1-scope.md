@@ -41,7 +41,7 @@ The architecture is source- and emitter-agnostic from day one (see ADR-0007). v1
 
 ### Change manifest
 
-- After every `pull`, write `.designspec/last-pull.json` summarizing additions, modifications, and removals across components and tokens, plus accumulated warnings.
+- After every `pull`, write `.designspec/last-pull.json` summarizing additions, modifications, renames (`{ from, to }`, matched by stable Figma id so renames are not reported as remove+add), and removals across components and tokens, plus an `issues` array (the shared `Issue` shape used across the system — see technical spec).
 - Print a human-readable summary on stdout.
 - Schema is documented in the technical spec and committed under semver from v1.
 
@@ -94,7 +94,7 @@ The following must all be true to ship v1:
 4. Deleting a component in Figma and re-running `designspec pull` removes its MDX file and lists it under `components.removed` in the manifest.
 5. The example project's documentation includes a worked example: Figma change → CLI run → agent prompt → resulting code change.
 6. `designspec validate` against a deliberately broken Figma file produces a structured report listing each issue with severity and location.
-7. Test coverage on the IR mappers, transforms, and MDX emitter is meaningful (not measured by percentage, but every public function has at least one test against a fixture).
+7. Test coverage on the IR mappers, transforms, the MDX emitter, and the Style Dictionary emitter is meaningful (not measured by percentage, but every public function has at least one test against a fixture).
 8. Documentation covers: install, configure, pull, validate, write transforms, designer guidelines.
 9. The project has a CI pipeline running lint, typecheck, and tests on every PR.
 
@@ -117,3 +117,5 @@ Recorded here so they are not lost, and so v1 design does not preclude them:
 - Multi-file project support.
 - Direct agent integration (e.g. an `apply` command that drives a coding agent).
 - Output formats other than MDX (JSON, YAML, JSX).
+- Per-variant slot/prop presence encoded in `VariantMatrix.entries` (machine-checkable). v1 records inconsistencies as human-readable notes only; see technical spec, resolved question #3.
+- Atomic write-and-swap for `pull`. v1 writes directly and relies on Git for recovery; see technical spec, resolved question #4.

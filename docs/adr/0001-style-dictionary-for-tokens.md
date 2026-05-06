@@ -20,7 +20,7 @@ We could either build the token transformation layer ourselves or wrap an existi
 
 Wrap **Style Dictionary** in a dedicated package, `@designspec/style-dictionary`, that implements the `Emitter` interface defined in `@designspec/core`. The CLI (`designspec`) bundles this emitter as a default in v1.
 
-The emitter consumes the Token portion of the IR, maps it to Style Dictionary–compatible source JSON, and invokes Style Dictionary programmatically using the user's SD config. A default SD config is provided for users who do not have one. Users with existing SD setups point `designspec` at their config file and get their existing outputs.
+The emitter consumes the Token portion of the IR, maps it to Style Dictionary–compatible source JSON, and invokes Style Dictionary programmatically using the user's SD config. The user's SD config is always a real file on disk: `designspec init` scaffolds `style-dictionary.config.cjs` with sensible defaults (CSS custom properties output) which the user owns and edits freely thereafter. There is no in-package runtime fallback — if the configured SD config path is missing at pull time, the CLI errors out (see PRD Resolved Decision #3). Users with existing SD setups point `designspec` at their config file and get their existing outputs.
 
 This keeps SD as one emitter among potentially many: future emitters could target Tokens Studio, raw CSS without SD, JS modules, or platform-specific formats without going through SD at all.
 

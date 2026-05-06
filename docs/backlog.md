@@ -41,8 +41,7 @@ Set up the monorepo so all subsequent work has a working foundation.
 
 - pnpm workspace at the root listing `packages/*`.
 - Root `tsconfig.base.json` shared by all packages.
-- Root ESLint config using `@antfu/eslint-config` (flat config) inherited by packages.
-- Root Prettier config (or rely on ESLint formatting; pick one).
+- Root ESLint config using `@antfu/eslint-config` (flat config) inherited by packages. Formatting is handled by `@antfu/eslint-config`'s stylistic rules; no separate Prettier config in v1 (Prettier would duplicate the same rules). Biome is a future revisit candidate (single Rust-based tool replacing ESLint + Prettier, much faster); deferred for v1 because it has weaker TypeScript-aware rule coverage and a smaller plugin ecosystem than typescript-eslint.
 - Root `package.json` with `scripts` for orchestrated builds and tests.
 
 **Acceptance:** `pnpm install` succeeds at the root; `pnpm -r build` is wired even with no packages yet.
@@ -115,17 +114,20 @@ These are used by built-in transforms; exporting them helps custom transform aut
 
 ### B4: SourceAdapter and Emitter interfaces (core)
 
-- TypeScript types for `SourceAdapter`, `SourceContext`, `Emitter`, `EmitContext`, `EmitResult`, `Logger`, `Warning` per the technical spec.
+- TypeScript types for `SourceAdapter`, `SourceContext`, `Emitter`, `EmitContext`, `EmitResult`, `Logger`, `Issue`, `IssueLocation` per the technical spec.
+- `Issue` is the single shared shape used by `EmitResult.issues`, `TransformContext.report`, the change manifest's `issues` array, and `validate` output.
 - A minimal `Logger` reference implementation (console-backed).
+- Convenience helpers exported alongside `Issue` for transform/emitter authors: `warn(message, location?)`, `error(message, location?)`, `info(message, location?)` — each returning a partial `Issue` ready for `report`.
 
-**Acceptance:** Types compile and are re-exported. Documented in the package README.
+**Acceptance:** Types compile and are re-exported. A test confirms `Issue` is identical regardless of which subsystem produces it (one `Issue` value satisfies the type checks for `EmitResult.issues[number]`, `TransformContext.report`'s argument, and the change manifest's `issues[number]`). Documented in the package README.
 
 ### B5: Config types and `defineConfig` (core)
 
 - `Config` type referencing `SourceAdapter`, `Emitter[]`, and `Transform[]`.
 - `defineConfig(c: Config) => Config` identity helper for type inference.
+- Zod schema (`configSchema`) and `validateConfig(input): Config` runtime validator matching the type, exported from `@designspec/core` for the CLI's config loader (G2) to consume. Errors include a path-and-message format consistent with `validateIr`.
 
-**Acceptance:** A config object using placeholder source/emitter implementations type-checks; missing required fields fail at compile time.
+**Acceptance:** A config object using placeholder source/emitter implementations type-checks; missing required fields fail at compile time. A round-trip test passes a valid config object through `validateConfig` and rejects a deliberately malformed one with a useful error message.
 
 ---
 
@@ -135,10 +137,10 @@ The user-extensible middle of the pipeline.
 
 ### C1: Transform interface and pipeline runner (core)
 
-- Define `Transform`, `TransformContext`, the `warn` function.
-- `runPipeline(ir, transforms, ctx)` returns transformed IR plus accumulated warnings.
+- Define `Transform`, `TransformContext`, and the `report(issue)` method on `TransformContext` (stamping `source: 'transform'` on the resulting `Issue`). Depends on `Issue`/`IssueLocation` from B4.
+- `runPipeline(ir, transforms, ctx)` returns transformed IR plus an `Issue[]` aggregating every reported issue across the pipeline run.
 
-**Acceptance:** Unit test composes two no-op transforms and verifies the result equals the input; warnings from one transform are accumulated in the final result.
+**Acceptance:** Unit test composes two no-op transforms and verifies the result equals the input; an `Issue` reported in one transform is present in the final aggregated `Issue[]` with `source: 'transform'`.
 
 ### C2: Built-in: filter (core)
 
@@ -219,14 +221,15 @@ Implements `SourceAdapter` from `@designspec/core`.
 - Component sets become a single `Component` with a `VariantMatrix`.
 - Variant property names and values are extracted from the set's component property definitions.
 - Components without variants get `variants: null`.
+- When variants disagree on slot or prop membership (e.g. one variant has an extra slot), emit the **union** at the parametric component level and append a human-readable entry to `Component.notes` for each non-universal member, e.g. `"Slot 'icon' is only present on variant tone=primary"`. See technical spec, resolved question #3.
 
-**Acceptance:** Fixture-based tests cover a Button with two variant axes, a Card with one boolean prop, a Tag with no variants.
+**Acceptance:** Fixture-based tests cover a Button with two variant axes, a Card with one boolean prop, a Tag with no variants, and a component set whose variants disagree on slot membership (verifies the union plus a `notes` entry per non-universal slot).
 
 ### D7: Property extraction (figma)
 
 - Boolean properties → `Prop` of kind `boolean`.
 - Text properties → `Prop` of kind `text`.
-- Instance swap properties → `Prop` of kind `instanceSwap` with `allowedComponents` populated.
+- Instance swap properties → `Prop` of kind `instanceSwap` with `allowedComponents` populated with `Component.name` values (resolved from Figma's allowed instance references).
 - Variant properties feed the `VariantMatrix`, not the props array.
 
 **Acceptance:** Fixture test for each property kind.
@@ -238,15 +241,16 @@ Read Figma's native Slots from the REST API instead of inferring slots from stru
 - For each component property in `componentPropertyDefinitions` where `type === 'SLOT'`, create one `Slot` in the IR.
 - Sanitize the slot name (strip trailing `#0:N` identifiers).
 - Populate `Slot.description` from the slot property's description (only `SLOT` properties carry one).
-- Resolve `preferredValues` to IR component IDs and populate `preferredComponents`. Drop references to out-of-scope components and emit a warning per drop.
+- Resolve `preferredValues` to `Component.name` values and populate `preferredComponents`. Drop references to out-of-scope components and report an `Issue` per drop (`severity: 'warn'`, `source: 'source'`, `location: { componentName, slotName }`).
 - Set `hasDefaultContent` to `true` if the corresponding `SlotNode` in the main component has any children at extraction time.
+- Populate `Slot.nodeId` with the `SlotNode`'s Figma node ID (used by the `validate` command for deep-linking; never serialized by emitters).
 - Do not infer slots from auto-layout structure or naming conventions in v1. The `validate` command (G6) reports likely-slot candidates as warnings to nudge migration, but does not invent slots.
 
 **Acceptance:** Fixture tests cover: a slot with preferred values, a slot without preferred values, a slot with description, a slot with default content, a slot without default content. A component with no `SLOT` properties produces an empty `slots` array.
 
 ### D9: Token reference detection (figma)
 
-- For fills, strokes, effects, typography: if Figma reports a variable binding, record a `TokenReference` with property and token ID.
+- For fills, strokes, effects, typography: if Figma reports a variable binding, record a `TokenReference` with `property` and `tokenName` (the dot-path matching the bound `TokenVariable.name`).
 - v1 does not infer references from raw values.
 
 **Acceptance:** Fixture test with a component using a bound color and a hardcoded color verifies only the bound one is recorded.
@@ -283,8 +287,9 @@ Implements `Emitter` from `@designspec/core`.
 - Verbatim description.
 - Generated reference section delimited by HTML comments.
 - Reference includes variant table, props table, slots table, tokens table.
+- Inside the delimited region, render a `## Notes` subsection listing each entry of `Component.notes` as a bullet. Omit the section entirely when `notes` is empty.
 
-**Acceptance:** Snapshot test for a representative component.
+**Acceptance:** Snapshot test for a representative component (including one fixture with `notes` populated to verify the section renders, and one without `notes` to verify the section is omitted).
 
 ### E3: File writer (mdx)
 
@@ -380,11 +385,11 @@ Brings everything together for the end user.
 ### G4: `init` command (cli)
 
 - Writes a default `designspec.config.ts` to the project root (using bundled adapters and referencing the scaffolded SD config by relative path).
-- Refuses to overwrite an existing config file (warn, exit non-zero for that file).
-- Also writes an example `AGENT.md` with a starter prompt for a coding agent.
-- Also writes a starter `style-dictionary.config.cjs` (see G9 for full SD scaffolding behavior).
+- Writes an example `AGENT.md` with a starter prompt for a coding agent.
+- Writes a starter `style-dictionary.config.cjs` (CSS custom properties output by default) referenced from the generated `designspec.config.ts`, so the user sees a connected, runnable setup out of the box. See PRD Resolved Decision #3 — there is no in-package runtime fallback; this scaffolded file is the only SD config.
+- Refuses to overwrite each of the three files independently (warns, leaves the existing file alone, continues with the rest of `init`, exits non-zero if any was skipped).
 
-**Acceptance:** Test in a temp directory creates the expected files; second invocation refuses to overwrite each one independently.
+**Acceptance:** Test in a temp directory creates all three files; a second invocation against the same directory refuses to overwrite each one independently and exits non-zero.
 
 ### G5: `pull` command (cli)
 
@@ -392,16 +397,18 @@ Brings everything together for the end user.
 - `--dry-run` flag prints actions without writing.
 - Reports a summary at the end (counts, paths, warning count).
 - Subcommands `pull tokens` and `pull components` filter the IR before emission (or skip emitters that would not produce output).
+- **Partial failure semantics:** when one emitter fails, the others still run. The exit code reflects whether any emitter failed (non-zero per the error-handling section of the technical spec). The summary clearly distinguishes succeeded and failed emitters.
 
-**Acceptance:** Integration test against a fixture file produces expected files; `--dry-run` produces no files but prints the plan.
+**Acceptance:** Integration test against a fixture file produces expected files; `--dry-run` produces no files but prints the plan; a partial-failure test (one emitter forced to throw) verifies the other emitter still produces its output and the exit code reflects the failure.
 
 ### G6: `validate` command (cli)
 
 - Loads config, runs source adapter with extra checks enabled.
-- Reports issues by component / token with severity.
-- `--json` outputs machine-readable; default outputs human-readable.
+- Each issue conforms to the shared `Issue` / `IssueLocation` shape defined in B4 / the technical spec's CLI surface section: `severity`, `source: 'validate'` (or the originating subsystem when relayed), `message`, and an optional `location` carrying `componentName?`, `slotName?`, `tokenName?`, `figmaNodeId?`, and a pre-built `figmaUrl?` deep link.
+- `--json` outputs `{ issues: Issue[] }`; default outputs human-readable text with one issue per line, severity-prefixed, ending with the deep link when available.
+- Slot-level issues populate `figmaNodeId` from `Slot.nodeId` (per Resolved Question #5); component-level issues from `Component.source.nodeId`.
 
-**Acceptance:** Integration test against a known-broken fixture produces expected report.
+**Acceptance:** Integration test against a known-broken fixture asserts (a) the JSON shape matches `Issue` exactly, (b) at least one issue is component-scoped and one is slot-scoped, (c) the slot-scoped issue's `figmaNodeId` matches the slot's IR `nodeId`, and (d) `figmaUrl` is a well-formed Figma deep link.
 
 ### G7: Output formatting and exit codes (cli)
 
@@ -414,22 +421,19 @@ Brings everything together for the end user.
 ### G8: Change manifest (cli)
 
 - After every successful `pull`, write `.designspec/last-pull.json` per the schema in the technical spec.
-- Compare current run's IR (and emitter results) against the previous manifest to compute `added`, `modified`, `removed` for both components and tokens.
-- Modification detection for components: compare a stable hash of the relevant Component IR fields between runs.
-- Modification detection for tokens: compare token value(s) and aliases per mode.
-- Aggregate warnings from source, transforms, and emitters into the manifest.
-- Print a one-screen human-readable summary on stdout (counts plus the first few names per category).
+- Identity matching across runs uses `Component.id` (Figma component key) and `TokenVariable.id` (Figma variable key) — **not** `name` — so a rename is detected as a rename rather than a remove+add.
+- Compute the four buckets per category (`components` and `tokens`):
+  - `added`: id present in current run, absent in previous.
+  - `removed`: id present in previous run, absent in current.
+  - `renamed`: same id, different `name`. Emit `{ from: <previousName>, to: <currentName> }`.
+  - `modified`: same id, same name, but content hash differs (a renamed entry whose content also changed appears in `renamed` only — agents are expected to handle the rename plus inspect the diff).
+- Content hash for components: stable JSON-stringify of the `Component` minus `id` (used as the matching key) and minus `source.nodeId` (which can change when a designer moves the component within the file without altering it semantically). Field key order is sorted; arrays are not reordered.
+- Content hash for tokens: stable JSON-stringify of the `TokenVariable` minus `id`. Includes all per-mode values and any alias references.
+- Aggregate `Issue` records from source, transforms, and emitters into the manifest's `issues` array — preserving each issue's `source` field so consumers can tell where it came from.
+- Print a one-screen human-readable summary on stdout (counts plus the first few names per category, with renames rendered as `OldName → NewName`).
 - The `.designspec/` directory is created if it does not exist.
 
-**Acceptance:** Integration test runs `pull` twice against a fixture file with a deliberate change between runs; the second manifest correctly identifies the changed component and unchanged components.
-
-### G9: Update `init` to scaffold SD config (cli)
-
-- In addition to writing `designspec.config.ts` and `AGENT.md`, `init` writes a starter `style-dictionary.config.cjs` to the project root (CSS custom properties output by default).
-- The default `designspec.config.ts` references this SD config by relative path so the user sees a connected, runnable setup.
-- Refuses to overwrite an existing SD config; warns and continues with the rest of `init`.
-
-**Acceptance:** Test in a temp directory creates all three files; second invocation refuses to overwrite each.
+**Acceptance:** Integration test runs `pull` twice against a fixture file with four deliberate changes between runs: one added, one modified (same id, same name, content differs), one renamed (same id, different name), one removed. The second manifest must place each item in exactly one bucket and recognize the rename via id (not report it as removed+added).
 
 ---
 
