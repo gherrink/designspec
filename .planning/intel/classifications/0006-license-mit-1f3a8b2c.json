@@ -1,0 +1,12 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/adr/0006-license-mit.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR-0006: MIT license",
+  "summary": "Decision to license designspec under MIT for v1 to maximize downstream adoption and compatibility.",
+  "scope": ["licensing", "open source", "MIT", "designspec"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": null
+}

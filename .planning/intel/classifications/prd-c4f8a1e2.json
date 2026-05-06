@@ -1,0 +1,31 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/prd.md",
+  "type": "PRD",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Product Requirements Document",
+  "summary": "PRD for designspec, a CLI that extracts Figma components and tokens into a stable, diff-friendly intermediate representation emitted as MDX and Style Dictionary sources for AI coding agents.",
+  "scope": [
+    "designspec CLI",
+    "@designspec/core",
+    "@designspec/figma source adapter",
+    "@designspec/style-dictionary emitter",
+    "@designspec/mdx emitter",
+    "Figma REST API integration",
+    "Component IR",
+    "design tokens",
+    "transform pipeline",
+    "validate command",
+    "change manifest"
+  ],
+  "cross_refs": [
+    "technical spec",
+    "Designer Guidelines deliverable",
+    "designspec.config.ts",
+    "style-dictionary.config.cjs",
+    ".designspec/last-pull.json"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

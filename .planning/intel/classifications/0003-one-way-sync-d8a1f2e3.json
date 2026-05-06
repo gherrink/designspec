@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/adr/0003-one-way-sync.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR-0003: One-way sync only (Figma → spec → code)",
+  "summary": "Locks in one-way sync from Figma to spec to code, deferring drift detection and rejecting two-way sync due to complexity.",
+  "scope": ["sync direction", "Figma integration", "spec generation", "CLI regeneration", "MDX preserved sections"],
+  "cross_refs": ["README"],
+  "locked": true,
+  "precedence": null,
+  "notes": ""
+}

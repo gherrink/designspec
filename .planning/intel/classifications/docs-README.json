@@ -1,0 +1,26 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/README.md",
+  "type": "DOC",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "designspec — Planning Documents",
+  "summary": "Landing/index page for the designspec planning folder, describing the project at a high level and prescribing a reading order through the planning artifacts.",
+  "scope": [
+    "designspec CLI",
+    "@designspec/core",
+    "@designspec/figma",
+    "@designspec/mdx",
+    "@designspec/style-dictionary",
+    "planning documentation index"
+  ],
+  "cross_refs": [
+    "./vision.md",
+    "./prd.md",
+    "./v1-scope.md",
+    "./technical-spec.md",
+    "./adr",
+    "./backlog.md"
+  ],
+  "locked": false,
+  "precedence": null
+}

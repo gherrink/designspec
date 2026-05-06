@@ -1,0 +1,34 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/v1-scope.md",
+  "type": "PRD",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "v1 Scope",
+  "summary": "Defines the v1 release scope, in/out boundaries, acceptance criteria, and v2 candidates for the designspec CLI proof of concept.",
+  "scope": [
+    "v1 release scope",
+    "token pipeline",
+    "component pipeline",
+    "transforms",
+    "MDX output",
+    "change manifest",
+    "CLI commands",
+    "configuration",
+    "documentation",
+    "acceptance criteria",
+    "v2 candidates"
+  ],
+  "cross_refs": [
+    "ADR-0007",
+    "@designspec/figma",
+    "@designspec/mdx",
+    "@designspec/style-dictionary",
+    "@designspec/core",
+    "designspec.config.ts",
+    ".designspec/last-pull.json",
+    "technical spec"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": "Document is product/scope-oriented (goals, in-scope/out-of-scope lists, acceptance criteria, non-goals, v2 candidates) which are PRD hallmarks. It references but does not itself define technical contracts (those live in the technical spec). SPEC was considered due to filename and detailed feature lists, but content is requirements/scope rather than schemas/APIs/protocols, making PRD the correct classification."
+}

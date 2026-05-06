@@ -1,0 +1,22 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/vision.md",
+  "type": "DOC",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "Vision",
+  "summary": "Vision document for designspec, a CLI that extracts design intent from Figma into human- and machine-readable specs to feed AI coding agents.",
+  "scope": [
+    "designspec CLI",
+    "Figma source adapter",
+    "intermediate representation",
+    "MDX emitter",
+    "Style Dictionary emitter",
+    "component specs",
+    "design tokens",
+    "AI coding agent workflow"
+  ],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

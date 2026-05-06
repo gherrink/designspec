@@ -1,0 +1,132 @@
+# Roadmap: designspec
+
+## Overview
+
+The journey from empty repository to a v1 release of `designspec` runs through eight phases that mirror the backlog epic catalog (A–H) in `docs/backlog.md` exactly. The dependency graph in that catalog is topologically ordered: scaffolding (Epic A) and core IR + interfaces (Epic B) block everything; the pipeline (Epic C) sits on top of B; the three adapter packages — Figma source (D), MDX emitter (E), and Style Dictionary emitter (F) — fan out in parallel after B+C; the CLI (G) integrates them; documentation and the worked example (H) close v1.
+
+Each phase delivers one coherent, semver-committed artifact (a package, an interface surface, or a CLI capability) and ships its own tests so the v1 acceptance criterion #7 ("every public function … has at least one fixture-based test") accrues incrementally rather than being deferred to the end. The 9 numbered v1 acceptance criteria from `docs/v1-scope.md` map onto the phase success criteria below; criteria 1–4 and 6 cluster on Phase 7 (CLI integration is what proves end-to-end behavior), criterion 9 lands in Phase 1, and criteria 5 and 8 close out in Phase 8.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1–8): Planned milestone work, derived 1:1 from backlog epics A–H.
+- Decimal phases (e.g., 4.1): Reserved for urgent insertions after planning.
+
+- [ ] **Phase 1: Repo scaffolding** — pnpm workspace, root tsconfig, antfu ESLint, CI on Node 20+22, changesets, foundational docs (Epic A).
+- [ ] **Phase 2: Core IR & interfaces** — IR types, Zod schemas, IR helpers, `SourceAdapter`/`Emitter`/`Logger`/`Issue` types, config types, `defineConfig` (Epic B).
+- [ ] **Phase 3: Pipeline & built-in transforms** — Transform interface, pipeline runner, `filter`, `rename`, `groupVariants`, `annotate` (Epic C).
+- [ ] **Phase 4: Figma source adapter** — REST client, fetch endpoints, retry/backoff, Variables → Token IR, component traversal, slot/property/token-reference extraction, `figmaSource()` factory (Epic D).
+- [ ] **Phase 5: MDX emitter** — frontmatter serializer, body serializer with delimited generated section, file writer, removed-component cleanup, `mdxEmitter()` factory (Epic E).
+- [ ] **Phase 6: Style Dictionary emitter** — Token IR → SD source, `defaultSdConfig`, SD invocation wrapper, `styleDictionaryEmitter()` factory (Epic F).
+- [ ] **Phase 7: CLI integration** — package wiring & subpath re-exports, config loader, commander entry, `init`, `pull` with partial-failure semantics, `validate` with `--json`, output formatting, exit codes, change manifest with id-based identity matching (Epic G).
+- [ ] **Phase 8: Documentation & worked example** — README quickstart, MDX format reference, configuration reference, designer guidelines, end-to-end example at `examples/basic` (Epic H).
+
+## Phase Details
+
+### Phase 1: Repo scaffolding
+**Goal**: A working pnpm workspace with the five package directories in place, lint/typecheck/tests running locally and in CI on Node 20 + 22, changesets configured for synchronized releases, and the legal/foundational documents committed.
+**Depends on**: Nothing (first phase).
+**Requirements**: REQ-non-functional (the CI / portability / determinism *gates*; the runtime guarantees accrue across later phases).
+**Success Criteria** (what must be TRUE):
+  1. `pnpm install` from a clean checkout succeeds; `pnpm lint`, `pnpm typecheck`, and `pnpm test` all run (and pass trivially on empty packages) on macOS, Linux, and Windows on Node 20 and Node 22 (v1 acceptance criterion #9: "CI pipeline runs lint, typecheck, and tests on every PR").
+  2. The five package directories exist with valid `package.json` files (`@designspec/core`, `@designspec/figma`, `@designspec/mdx`, `@designspec/style-dictionary`, `designspec`); the dependency direction matches ADR-0007 (zero internal deps for `core`; adapters depend on `core` as regular `dependencies`; CLI lists all four `@designspec/*` packages) and `tsup` produces ESM + CJS + `.d.ts` for each on `pnpm build`.
+  3. `LICENSE` (MIT, per ADR-0006), top-level `README.md`, `CONTRIBUTING.md`, and `CODE_OF_CONDUCT.md` are committed; changesets is initialized in fixed-versioning mode so all five packages release together (per ADR-0007 synchronized-releases requirement).
+  4. The `@antfu/eslint-config` flat config governs both lint and formatting (no separate Prettier); a documented note in the repo records that Biome is a future revisit candidate.
+**Plans**: TBD
+
+### Phase 2: Core IR & interfaces
+**Goal**: `@designspec/core` exposes the Intermediate Representation, the adapter/emitter contracts, the Issue/Logger types, and the config surface — everything downstream packages need to compile against.
+**Depends on**: Phase 1.
+**Requirements**: REQ-typescript-config, REQ-constraints (the part that mandates "IR schema and MDX schema must be defined in TypeScript and exported, so users can build tooling on top" — this phase delivers the IR + config exports; the MDX schema export lands in Phase 5).
+**Success Criteria** (what must be TRUE):
+  1. `@designspec/core` exports the Token IR (`TokenCollection`, `TokenMode`, `TokenVariable`, `TokenValue` literal/alias union) and the Component IR (`Component`, `Prop` discriminated union over boolean/text/instanceSwap, `Slot` with optional `nodeId`, `TokenReference`, `VariantMatrix`) — all defined in TypeScript per CON-ir-shape and validated at runtime by `validateIr` (Zod-backed).
+  2. `@designspec/core` exports `SourceAdapter`, `Emitter`, `Logger`, `Issue`, `IssueLocation` per CON-source-emitter-interfaces and CON-issue-shape; the surface is committed under semver from v1 (ADR-0007).
+  3. `@designspec/core` exports `defineConfig` (identity helper for type inference, per ADR-0005) and the `Config`/`ResolvedConfig` types, plus a Zod-backed `validateConfig`.
+  4. IR helpers `findComponent`, `findToken`, `mapComponents`, `mapTokens` are exported and unit-tested against fixtures (counts toward v1 acceptance criterion #7).
+**Plans**: TBD
+
+### Phase 3: Pipeline & built-in transforms
+**Goal**: `@designspec/core` runs an ordered, synchronous pipeline of pure `(ir, ctx) => ir` transforms and ships the four built-ins called out in ADR-0004.
+**Depends on**: Phase 2.
+**Requirements**: REQ-pipeline-transforms.
+**Success Criteria** (what must be TRUE):
+  1. The pipeline runner accepts `Transform[]` from a `ResolvedConfig`, threads a `TransformContext` (with `report` stamping `source: 'transform'` on issues), and returns the transformed IR; transforms are pure and synchronous in v1 per ADR-0004 / CON-transform-contract.
+  2. Built-in `filter({ components?, tokens? })` accepts predicates and removes non-matching IR entries; built-in `rename({ components?, tokens? })` updates names and any IR-internal references that pointed to those names.
+  3. Built-in `groupVariants(opts)` collapses Figma variant components into a single parametric `Component` with a populated `VariantMatrix` (also part of the default normalizer); built-in `annotate({ components: Record<string, { description?, slotHints? }> })` augments components by name.
+  4. Each built-in has at least one fixture-based unit test covering both happy path and at least one edge case (counts toward v1 acceptance criterion #7).
+**Plans**: TBD
+
+### Phase 4: Figma source adapter
+**Goal**: `@designspec/figma` produces a complete IR — Token side from the Variables API, Component side from the document tree — for a real Figma file.
+**Depends on**: Phase 3 (uses the IR shape, the Issue/report channel, and the default-normalizer transforms from `core`).
+**Requirements**: REQ-figma-fetch, REQ-token-extract, REQ-component-extract, REQ-token-reference-detection.
+**Success Criteria** (what must be TRUE):
+  1. The adapter authenticates via `FIGMA_TOKEN` (env var only — never written to disk per REQ-constraints), fetches the configured `fileId` plus `GET /v1/files/:file_key/variables/local`, and handles 429 with exponential backoff + jitter up to 3 retries (CON-error-handling).
+  2. Variables map to Token IR: every collection/mode/variable in the Figma file appears in the Token IR; aliases resolve to internal IR IDs; multi-mode tokens (e.g. light/dark) round-trip through to a downstream consumer (verified end-to-end once SD emitter ships in Phase 6).
+  3. Components map to Component IR per CON-component-pipeline: `VARIANT` properties feed `VariantMatrix` (never `Prop[]`); `BOOLEAN`/`TEXT`/`INSTANCE_SWAP` become `Prop` entries; `SLOT` properties become `Slot` entries (native Figma Slots only — no heuristic inference per technical-spec Resolved Question #1); slot fields populated as specified (sanitized `name`, `description`, `preferredComponents` resolved from `preferredValues`, `hasDefaultContent`, `nodeId`); `Component.description` is read verbatim from Figma.
+  4. Token references are detected on fills/strokes/effects/typography only when Figma's API reports `boundVariables` (per technical-spec Resolved Question #2 / PRD Resolved Decision #7) — no value-based inference, no floating-point tolerance; the opt-in `transforms.inferTokens()` is exported for users who need to backfill in pre-variable files.
+  5. `figmaSource(opts) => SourceAdapter` factory is exported; unit tests cover normalizers and fixture-based component traversal scenarios (counts toward v1 acceptance criterion #7); no live Figma calls in CI per CON-testing-strategy.
+**Plans**: TBD
+
+### Phase 5: MDX emitter
+**Goal**: `@designspec/mdx` writes one MDX file per top-level component, in a stable diff-friendly shape, preserving any user-authored content outside the delimited generated region.
+**Depends on**: Phase 3 (uses the IR shape from `core`; can develop in parallel with Phase 4 against fixtures).
+**Requirements**: REQ-mdx-emit.
+**Success Criteria** (what must be TRUE):
+  1. The emitter writes `<componentsOutDir>/<kebab-name>.mdx` per top-level component (not per variant) with frontmatter (`designspec.schemaVersion`, `designspec.source`, `component.name|variants|props|slots|tokensUsed`) per CON-mdx-output-format.
+  2. The body contains the verbatim Figma description, then a `## Reference` section delimited by `<!-- designspec:reference:start -->` / `<!-- designspec:reference:end -->` containing variants/props/slots/tokens tables, then a `## Notes` section (inside the delimited region) listing each `Component.notes` entry as a bullet — emitted only when notes is non-empty.
+  3. **Determinism is observable**: two runs against the same IR produce byte-identical output (CON-mdx-stability-rules — keys sorted alphabetically except for the explicit ordering, arrays sorted by `name` where applicable, variant value order preserved from Figma, no timestamps, `source.pulledAt` stripped before writing, `Slot.nodeId` never serialized).
+  4. **Round-trip preservation**: when a user has edited content outside the delimiters in an existing MDX file, the emitter overwrites only the delimited region and preserves the user's edits intact.
+  5. The emitter exposes a cleanup capability so removed components result in deletion of their MDX files; `mdxEmitter(opts) => Emitter` factory is exported; snapshot tests live alongside fixtures (counts toward v1 acceptance criterion #7).
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 6: Style Dictionary emitter
+**Goal**: `@designspec/style-dictionary` consumes the Token IR, writes SD-compatible source JSON, and invokes Style Dictionary against the user's on-disk SD config — with no runtime fallback.
+**Depends on**: Phase 3 (uses Token IR shape from `core`; can develop in parallel with Phase 4 against fixtures).
+**Requirements**: REQ-style-dictionary-wrap.
+**Success Criteria** (what must be TRUE):
+  1. The emitter maps filtered Token IR to SD source JSON (one file per collection, mode handling per SD's documented patterns) and invokes Style Dictionary programmatically against the user's SD config (per CON-token-pipeline / ADR-0001).
+  2. **No in-package runtime fallback**: when the configured SD config path is missing at emit time, the emitter raises a clear error pointing the user at `designspec init` (the `designspec init` command itself lands in Phase 7 — Phase 6 verifies the error path with a fixture in which the path is absent).
+  3. `defaultSdConfig` is exported as a real CommonJS configuration object (CSS custom properties output) that Phase 7's `init` can scaffold; `styleDictionaryEmitter(opts) => Emitter` factory is exported; multi-mode tokens (e.g. light/dark) from a fixture round-trip through SD with the default config (counts toward v1 acceptance criterion #7 and verifies REQ-token-extract end-to-end).
+**Plans**: TBD
+
+### Phase 7: CLI integration
+**Goal**: The `designspec` CLI orchestrates source + pipeline + emitters end-to-end, providing the user-facing `init`, `pull` (with `--dry-run`, partial-failure semantics, and the change manifest), and `validate` (with `--json`) commands. This is where v1 acceptance criteria 1–4 and 6 are observable.
+**Depends on**: Phases 4, 5, 6 (the CLI integrates at least one source adapter and both emitters).
+**Requirements**: REQ-cli-commands, REQ-error-messages, REQ-validate-hygiene, REQ-change-manifest.
+**Success Criteria** (what must be TRUE):
+  1. **End-to-end happy path** (v1 acceptance criterion #1): on a prepared example Figma file, `designspec init && designspec pull` produces a non-empty `tokens/` Style Dictionary source and at least three component MDX files at the configured paths, with no errors. `init` writes `designspec.config.ts`, `style-dictionary.config.cjs` (using `defaultSdConfig` from `@designspec/style-dictionary`), and an example `AGENT.md` — and refuses to overwrite existing files (warns, exits non-zero).
+  2. **Determinism** (v1 acceptance criterion #2): re-running `designspec pull` against an unchanged Figma file produces zero file changes (verifies REQ-non-functional/determinism end-to-end across MDX + SD output, and confirms `source.pulledAt` is stripped from emitted output).
+  3. **Localized diff + change manifest accuracy** (v1 acceptance criterion #3): modifying a single component variant in Figma and re-running `pull` produces a diff localized to that one component's MDX file, and `.designspec/last-pull.json` lists exactly that component under `components.modified` — identity matched by stable Figma `Component.id`, not by name (per CON-change-manifest-schema / PRD Resolved Decision #6).
+  4. **Removal flow** (v1 acceptance criterion #4): deleting a component in Figma and re-running `pull` removes its MDX file and lists it under `components.removed`.
+  5. **Validate command** (v1 acceptance criterion #6): `designspec validate` against a deliberately broken Figma file produces a structured report listing each issue with severity and location; default text output renders one issue per line prefixed by severity and ending with a `figmaUrl` deep link when available; `--json` emits `{ issues: Issue[] }` (CON-issue-shape, REQ-validate-hygiene). `validate` writes nothing.
+  6. **Failure semantics, exit codes, partial failure**: `pull` runs both token and component flows; failure of one does not silently skip the other (REQ-cli-commands partial-failure); exit codes are categorized per CON-error-handling (auth=2, Figma API=3, rate-limit-after-retries=4, config=5, IR/transform=6, emitter=7, generic=1); the change-manifest schema is committed under semver from v1 (CON-change-manifest-schema).
+**Plans**: TBD
+
+### Phase 8: Documentation & worked example
+**Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
+**Depends on**: Phase 7 (the worked example exercises the integrated CLI).
+**Requirements**: None — Phase 8 carries no new functional requirements; it satisfies v1 acceptance criteria #5 and #8, which gate v1 release but don't introduce new code surface.
+**Success Criteria** (what must be TRUE):
+  1. **Documentation coverage** (v1 acceptance criterion #8): repository docs cover install, configure, pull, validate, write transforms, and designer guidelines (the last documenting the design conventions that make output useful, per the "garbage in, garbage out" principle).
+  2. **Worked example** (v1 acceptance criterion #5): an `examples/basic` directory contains a runnable example whose docs walk through Figma change → `designspec pull` → agent prompt → resulting code change.
+  3. **MDX format reference** documents the frontmatter shape and the `<!-- designspec:reference:start/end -->` delimiter contract so external tooling can rely on the schema (consistent with the semver commitment in REQ-non-functional / CON-mdx-output-format).
+  4. **Configuration reference** documents the `designspec.config.ts` surface (`defineConfig`, source/emitter factories, `pipeline` array, the four built-in transforms) so users can author and extend their own pipelines.
+**Plans**: TBD
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel) → 7 → 8.
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Repo scaffolding | 0/TBD | Not started | - |
+| 2. Core IR & interfaces | 0/TBD | Not started | - |
+| 3. Pipeline & built-in transforms | 0/TBD | Not started | - |
+| 4. Figma source adapter | 0/TBD | Not started | - |
+| 5. MDX emitter | 0/TBD | Not started | - |
+| 6. Style Dictionary emitter | 0/TBD | Not started | - |
+| 7. CLI integration | 0/TBD | Not started | - |
+| 8. Documentation & worked example | 0/TBD | Not started | - |

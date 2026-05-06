@@ -1,0 +1,21 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/adr/README.md",
+  "type": "DOC",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "Architecture Decision Records",
+  "summary": "Index page for the ADR folder describing the ADR format, status legend, and linking to all individual ADRs.",
+  "scope": ["ADR index", "ADR format", "status legend", "documentation conventions"],
+  "cross_refs": [
+    "./0001-style-dictionary-for-tokens.md",
+    "./0002-mdx-for-component-specs.md",
+    "./0003-one-way-sync.md",
+    "./0004-functional-pipeline.md",
+    "./0005-typescript-config.md",
+    "./0006-license-mit.md",
+    "./0007-multi-package-architecture.md"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

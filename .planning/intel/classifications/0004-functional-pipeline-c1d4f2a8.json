@@ -1,0 +1,12 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/adr/0004-functional-pipeline.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR-0004: Functional pipeline; no plugin system in v1",
+  "summary": "Adopts a functional transform pipeline (Ir to Ir functions) instead of a plugin system for user-extensible IR transformations in v1.",
+  "scope": ["pipeline", "transforms", "IR", "designspec.config.ts", "extensibility", "plugin system"],
+  "cross_refs": ["ADR-0005", "https://styledictionary.com/reference/hooks/transforms/"],
+  "locked": true,
+  "precedence": null
+}

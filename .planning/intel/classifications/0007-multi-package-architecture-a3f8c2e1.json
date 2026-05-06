@@ -1,0 +1,12 @@
+{
+  "source_path": "/home/maurice/Projects/gherrink-designspec/docs/adr/0007-multi-package-architecture.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR-0007: Multi-package architecture from day one",
+  "summary": "Decision to organize designspec as five npm packages (core, figma, mdx, style-dictionary, cli) from v1 to enforce boundaries between sources and emitters.",
+  "scope": ["@designspec/core", "@designspec/figma", "@designspec/mdx", "@designspec/style-dictionary", "designspec CLI", "package architecture", "SourceAdapter interface", "Emitter interface"],
+  "cross_refs": ["ADR-0001", "ADR-0004", "Technical spec: Architecture overview", "Technical spec: Project structure"],
+  "locked": true,
+  "precedence": null
+}
