@@ -48,7 +48,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] 02-02-PLAN.md — Wave 1: ship the IR types (10 roots; mandatory D2-23/D2-24 doc-comments; zero runtime imports)
 - [x] 02-03-PLAN.md — Wave 2: ship interface contracts (4 + barrel), Pipeline types, Config/ResolvedConfig + defineConfig
 - [x] 02-04-PLAN.md — Wave 2 (TDD): IR Zod schemas + validateIr + IR helpers (Patterns 1-5)
-- [ ] 02-05-PLAN.md — Wave 3 (TDD): ConfigSchema + validateConfig + interface-side unit tests
+- [x] 02-05-PLAN.md — Wave 3 (TDD): ConfigSchema + validateConfig + interface-side unit tests
 - [ ] 02-06-PLAN.md — Wave 4: public-surface barrel + drift tests + delete legacy smoke
 - [ ] 02-07-PLAN.md — Wave 5: bundled minor changeset (0.0.0 -> 0.1.0 across all five packages)
 
