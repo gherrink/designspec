@@ -40,7 +40,8 @@ export function annotate(opts: AnnotateOpts): Transform {
 
     const next = mapComponents(ir, (c) => {
       const ann = opts.components[c.name]
-      if (!ann) return c
+      if (!ann)
+        return c
       matched.add(c.name)
 
       // Apply description override (D3-23).
@@ -62,13 +63,15 @@ export function annotate(opts: AnnotateOpts): Transform {
             additions.push(n)
           }
         }
-        if (additions.length > 0) nextNotes = [...c.notes, ...additions]
+        if (additions.length > 0)
+          nextNotes = [...c.notes, ...additions]
       }
 
       // If nothing changed for this component, return it as-is.
       const descriptionChanged = newDescription !== c.description
       const notesChanged = nextNotes !== c.notes
-      if (!descriptionChanged && !notesChanged) return c
+      if (!descriptionChanged && !notesChanged)
+        return c
 
       return {
         ...c,
