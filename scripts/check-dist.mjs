@@ -17,14 +17,23 @@
 // missing file when anything is absent.
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import process from 'node:process'
 
 const packages = ['core', 'figma', 'mdx', 'style-dictionary', 'cli']
 const baseFiles = ['index.mjs', 'index.cjs', 'index.d.mts', 'index.d.cts']
 const cliExtraFiles = [
-  'figma.mjs', 'figma.cjs', 'figma.d.mts', 'figma.d.cts',
-  'mdx.mjs', 'mdx.cjs', 'mdx.d.mts', 'mdx.d.cts',
-  'style-dictionary.mjs', 'style-dictionary.cjs',
-  'style-dictionary.d.mts', 'style-dictionary.d.cts',
+  'figma.mjs',
+  'figma.cjs',
+  'figma.d.mts',
+  'figma.d.cts',
+  'mdx.mjs',
+  'mdx.cjs',
+  'mdx.d.mts',
+  'mdx.d.cts',
+  'style-dictionary.mjs',
+  'style-dictionary.cjs',
+  'style-dictionary.d.mts',
+  'style-dictionary.d.cts',
 ]
 
 let failed = false
