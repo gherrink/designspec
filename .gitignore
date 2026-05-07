@@ -21,7 +21,6 @@ Thumbs.db
 !.vscode/extensions.json
 .idea
 
-# Changesets — ignore the markdown changesets but keep config + README
-.changeset/*.md
-!.changeset/README.md
-!.changeset/config.json
+# Changesets — markdown changesets ARE committed (consumed by `pnpm changeset version`).
+# Ignore only the optional pre-release state file; keep all other artefacts tracked.
+.changeset/pre.json
