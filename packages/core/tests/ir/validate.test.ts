@@ -5,6 +5,7 @@ import {
   invalidComponentMissingId,
   invalidPropDiscriminator,
   invalidSlotShape,
+  invalidSourcePulledAt,
   invalidTokenValueDiscriminator,
 } from '../fixtures/invalid-ir.js'
 import { multiModeTokens } from '../fixtures/multi-mode-tokens.js'
@@ -66,5 +67,15 @@ describe('validateIr — invalid paths', () => {
   it('rejects slot with wrong shape (preferredComponents must be string[])', () => {
     expect(() => validateIr(invalidSlotShape)).toThrow(Error)
     expect(() => validateIr(invalidSlotShape)).toThrow(/components\[0\]\.slots\[0\]\.preferredComponents/)
+  })
+
+  it('rejects source.pulledAt that is not an ISO timestamp (WR-01)', () => {
+    // The TSDoc on `Ir.source.pulledAt` (D2-24) claims it is an "ISO timestamp";
+    // the schema must enforce that contract or the change-manifest pipeline
+    // (Phase 5/7) would silently misbehave on bogus values like 'tomorrow'.
+    expect(() => validateIr(invalidSourcePulledAt)).toThrow(Error)
+    // prettifyError output must point at `source.pulledAt` so consumers can
+    // localise the failure without parsing.
+    expect(() => validateIr(invalidSourcePulledAt)).toThrow(/source\.pulledAt/)
   })
 })

@@ -122,7 +122,11 @@ export const IrSchema = z.object({
     fileId: z.string(),
     fileName: z.string(),
     fileVersion: z.string(),
-    pulledAt: z.string(),
+    // Validate the ISO-timestamp invariant the type's TSDoc already promises (D2-24).
+    // `z.iso.datetime()` is a pure string-format validator — it does NOT transform
+    // input/output types — so D2-03 (no `z.transform` / `z.preprocess` / `z.coerce`)
+    // is unaffected and the `satisfies z.ZodType<Ir>` cross-check below stays sound.
+    pulledAt: z.iso.datetime(),
     designspecVersion: z.string(),
   }),
   tokens: z.array(TokenCollectionSchema),

@@ -84,6 +84,26 @@ export const invalidComponentMissingId: unknown = {
   }],
 }
 
+/**
+ * IR with a non-ISO `source.pulledAt` — exercises the ISO-timestamp format check
+ * added to satisfy WR-01 (D2-24's TSDoc claim that `pulledAt` is an "ISO timestamp").
+ *
+ * `z.iso.datetime()` is a pure string-format validator (no transform / preprocess /
+ * coerce — D2-03 unaffected). A bogus value like `'tomorrow'` would otherwise reach
+ * Phase 5/7's change-manifest comparator and silently misbehave there.
+ */
+export const invalidSourcePulledAt: unknown = {
+  source: {
+    fileId: 'invalid-5',
+    fileName: 'X',
+    fileVersion: '1',
+    pulledAt: 'tomorrow', // ← invalid: not an ISO datetime
+    designspecVersion: '0.1.0',
+  },
+  tokens: [],
+  components: [],
+}
+
 /** Slot with wrong type for `preferredComponents` (number instead of string[]) — exercises array error path. */
 export const invalidSlotShape: unknown = {
   source: {
