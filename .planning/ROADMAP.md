@@ -61,7 +61,14 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   2. Built-in `filter({ components?, tokens? })` accepts predicates and removes non-matching IR entries; built-in `rename({ components?, tokens? })` updates names and any IR-internal references that pointed to those names.
   3. Built-in `groupVariants(opts)` collapses Figma variant components into a single parametric `Component` with a populated `VariantMatrix` (also part of the default normalizer); built-in `annotate({ components: Record<string, { description?, slotHints? }> })` augments components by name.
   4. Each built-in has at least one fixture-based unit test covering both happy path and at least one edge case (counts toward v1 acceptance criterion #7).
-**Plans**: TBD
+**Plans:** 7 plans
+- [ ] 03-01-PLAN.md — Wave 1 (TDD): runPipeline runner + 9 acceptance tests; owns report-stamp + no try/catch
+- [ ] 03-02-PLAN.md — Wave 1: test infrastructure — loose-variants fixture, single-button extension (IconStar/IconArrow appended), tests/_helpers.ts (makeTransformCtx)
+- [ ] 03-03-PLAN.md — Wave 2 (TDD): filter transform — predicate-based inclusion + dangling-reference cleanup + alias-warn
+- [ ] 03-04-PLAN.md — Wave 2 (TDD): rename transform — name mappers + IR-internal ref updates; alias.ref untouched; collision warns
+- [ ] 03-05-PLAN.md — Wave 2 (TDD): groupVariants transform + groupVariantsHelper public re-export (Phase 4 contract)
+- [ ] 03-06-PLAN.md — Wave 2 (TDD): annotate transform — description override + slotHints → notes; dedup; unmatched-key info
+- [ ] 03-07-PLAN.md — Wave 3: barrels (transforms/index.ts NEW, pipeline/index.ts MODIFY, src/index.ts MODIFY) + public-surface drift test (22→25) + bundled changeset (0.1.0→0.2.0)
 
 ### Phase 4: Figma source adapter
 **Goal**: `@designspec/figma` produces a complete IR — Token side from the Variables API, Component side from the document tree — for a real Figma file.
