@@ -1,0 +1,125 @@
+import type { Component } from '../../src/ir/types.ts'
+import { describe, expect, it } from 'vitest'
+import { groupVariants, groupVariantsHelper } from '../../src/transforms/groupVariants.js'
+import { makeTransformCtx } from '../_helpers.js'
+import { looseVariants } from '../fixtures/loose-variants.js'
+
+function withConflictingProps() {
+  // Two of three components have a same-named prop with DIFFERENT kind — D3-20 conflict.
+  return {
+    ...looseVariants,
+    components: looseVariants.components.map((c, i) => i === 0
+      ? { ...c, props: [{ kind: 'boolean' as const, name: 'disabled', default: false }] }
+      : i === 1
+        ? { ...c, props: [{ kind: 'text' as const, name: 'disabled', default: '' }] }
+        : c),
+  }
+}
+
+describe('groupVariants — C4 acceptance', () => {
+  it('collapses 3 Button/<Tone> components into 1 parametric Button with a single axis', () => {
+    const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    const { ctx } = makeTransformCtx()
+    const result = t(looseVariants, ctx)
+    expect(result.components).toHaveLength(1)
+    expect(result.components[0]?.name).toBe('Button')
+    expect(result.components[0]?.variants?.axes).toHaveLength(1)
+    expect(result.components[0]?.variants?.axes[0]?.name).toBe('tone')
+    expect(result.components[0]?.variants?.axes[0]?.values).toEqual(['danger', 'primary', 'secondary'])
+  })
+
+  it('removes all matched components after merging into the parametric one', () => {
+    const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    const { ctx } = makeTransformCtx()
+    const result = t(looseVariants, ctx)
+    expect(result.components.find(c => c.name.startsWith('Button/'))).toBeUndefined()
+  })
+
+  it('derives result Component.id from into.name (slug-prefixed cmp-)', () => {
+    const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    const { ctx } = makeTransformCtx()
+    const result = t(looseVariants, ctx)
+    expect(result.components[0]?.id).toBe('cmp-button')
+  })
+
+  it('emits empty entries when all matched components are structurally identical except name', () => {
+    const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    const { ctx } = makeTransformCtx()
+    const result = t(looseVariants, ctx)
+    expect(result.components[0]?.variants?.entries).toEqual({})
+  })
+
+  it('preserves non-matched components in their original order', () => {
+    /* augment looseVariants with an unrelated component */
+    const augmented = { ...looseVariants, components: [...looseVariants.components, { id: 'cmp-unrelated', name: 'Unrelated', source: { figmaKey: 'k-unrelated', figmaName: 'Unrelated', nodeId: '9:9' }, props: [], slots: [], tokensUsed: [], variants: null, notes: [] } as Component] }
+    const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    const { ctx } = makeTransformCtx()
+    const result = t(augmented, ctx)
+    expect(result.components.map(c => c.name)).toEqual(['Button', 'Unrelated'])
+  })
+
+  it('is a no-op AND emits info Issue when fewer than 2 components match (D3-22)', () => {
+    const t = groupVariants({ match: c => c.name === 'NopeNeverMatches', into: { name: 'Whatever', axis: 'tone', valueFromName: () => 'x' } })
+    const { ctx, issues } = makeTransformCtx()
+    const result = t(looseVariants, ctx)
+    expect(result.components).toEqual(looseVariants.components)
+    expect(issues.some(i => i.severity === 'info' && i.message.includes('matched 0 components') && i.message.includes('tone'))).toBe(true)
+  })
+
+  it('groupVariantsHelper is callable as a pure function (D3-21 — Phase 4 contract)', () => {
+    expect(typeof groupVariantsHelper).toBe('function')
+    const r = groupVariantsHelper(looseVariants, { match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    expect(r).toHaveProperty('ir')
+    expect(r).toHaveProperty('issues')
+    expect(Array.isArray(r.issues)).toBe(true)
+  })
+
+  it('groupVariantsHelper returns issues as Omit<Issue, "source"> (no source field — caller stamps)', () => {
+    const r = groupVariantsHelper(looseVariants, { match: c => c.name === 'NeverMatches', into: { name: 'X', axis: 'tone', valueFromName: () => 'x' } })
+    expect(r.issues).toHaveLength(1)
+    /* helper-emitted issues have no source field; the runner / makeTransformCtx will stamp it */
+    const i = r.issues[0]!
+    expect((i as { source?: string }).source).toBeUndefined()
+  })
+
+  it('factory wraps helper — same IR result, issues dispatched via ctx.report', () => {
+    const opts = { match: (c: Component) => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: (c: Component) => c.name.split('/')[1]!.toLowerCase() } }
+    const t = groupVariants(opts)
+    const { ctx, issues: dispatched } = makeTransformCtx()
+    const factoryResult = t(looseVariants, ctx)
+    const helperResult = groupVariantsHelper(looseVariants, opts)
+    expect(factoryResult).toEqual(helperResult.ir)
+    expect(dispatched.length).toBe(helperResult.issues.length)
+  })
+
+  it('warns on prop shape conflict; first-sorted wins (D3-20)', () => {
+    const conflictIr = withConflictingProps()
+    const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    const { ctx, issues } = makeTransformCtx()
+    const result = t(conflictIr, ctx)
+    /* withConflictingProps sets i=0 (Button/Primary) to boolean disabled and i=1 (Button/Secondary) to text disabled. After alphabetical sort: Danger ([], no conflict) processed first, then Primary (adds boolean disabled), then Secondary (text disabled conflicts → warn). First-wins = boolean. */
+    expect(issues.some(i => i.severity === 'warn' && i.message.toLowerCase().includes('disabled'))).toBe(true)
+    const merged = result.components.find(c => c.name === 'Button')!
+    const disabled = merged.props.find(p => p.name === 'disabled')
+    expect(disabled?.kind).toBe('boolean')
+  })
+
+  it('source taken from first sorted match (deterministic)', () => {
+    const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    const { ctx } = makeTransformCtx()
+    const result = t(looseVariants, ctx)
+    /* Sorted: Button/Danger first → its source is figma-key-button-danger */
+    expect(result.components[0]?.source.figmaKey).toBe('figma-key-button-danger')
+  })
+
+  it('concatenates notes and deduplicates by exact-match string', () => {
+    const ir = { ...looseVariants, components: looseVariants.components.map((c, i) => ({ ...c, notes: i === 0 ? ['shared', 'unique-A'] : i === 1 ? ['shared', 'unique-B'] : ['shared'] })) }
+    const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
+    const { ctx } = makeTransformCtx()
+    const result = t(ir, ctx)
+    const merged = result.components.find(c => c.name === 'Button')!
+    expect(merged.notes.filter(n => n === 'shared')).toHaveLength(1)
+    expect(merged.notes).toContain('unique-A')
+    expect(merged.notes).toContain('unique-B')
+  })
+})
