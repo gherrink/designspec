@@ -22,9 +22,9 @@ Out of scope for this phase:
 
 ### Workspace & Node version pinning (A1)
 
-- **D1-01:** Pin pnpm via the `packageManager` field in root `package.json` (e.g. `"packageManager": "pnpm@9.x.x"` — planner picks current stable). Activation is via Corepack; CI enables Corepack before install.
-- **D1-02:** Add a `.nvmrc` file at the repo root pinning Node `20` for local dev convenience. CI matrix (20 + 22) is the authority — `.nvmrc` is for fast-onboarding contributors.
-- **D1-03:** Root `.npmrc` sets `engine-strict=true`. Every package declares `engines.node: ">=20"` (active LTS).
+- **D1-01:** Pin pnpm via the `packageManager` field in root `package.json` to **pnpm 10.33.4** (current stable, 2026-05; pnpm 9.x is past last release). CI uses **`pnpm/action-setup@v6`** (NOT corepack — corepack is being removed from Node 25+ and pnpm team's official 2026 recommendation is action-setup). Local dev can use `corepack enable`, `npm i -g pnpm`, or pnpm's standalone installer; documented in CONTRIBUTING.md.
+- **D1-02:** Add a `.nvmrc` file at the repo root pinning Node `22` for local dev convenience. CI matrix (22 + 24) is the authority — `.nvmrc` is for fast-onboarding contributors.
+- **D1-03:** Root `.npmrc` sets `engine-strict=true`. Every package declares `engines.node: ">=22"` (active LTS — Node 20 reached EOL 2026-04-30).
 
 ### Inter-package wiring + tsconfig + tsup (A2)
 
@@ -32,17 +32,17 @@ Out of scope for this phase:
 - **D1-05:** One root `tsconfig.base.json` with `strict: true`, `target: "ES2022"`, `module: "NodeNext"`, **`moduleResolution: "NodeNext"`**, `esModuleInterop: true`, `skipLibCheck: true`, `noUncheckedIndexedAccess: true`. Per-package `tsconfig.json` extends the base and sets `include`/`outDir`/`rootDir`.
   - **Rationale:** TypeScript handbook requires `"NodeNext"` (not `"Bundler"`) for libraries published to npm and consumed by both bundlers and Node ESM/CJS. `"Bundler"` would silently produce a package broken under native Node ESM consumers.
 - **D1-06:** No TypeScript project references (`composite: true`) in Phase 1. tsup handles emit; `pnpm -r typecheck` runs `tsc --noEmit` per package. Project references are deferrable until cross-package incremental compile speed becomes a measurable problem.
-- **D1-07:** Per-package `tsup.config.ts` (each package owns its entrypoints). All packages use the same shape: `entry: ['src/index.ts']`, `format: ['esm', 'cjs']`, `dts: true`, `clean: true`, `sourcemap: true`, `target: 'node20'`. CLI extends with its bin entrypoint and the four subpath entrypoints.
+- **D1-07:** Per-package `tsup.config.ts` (each package owns its entrypoints). All packages use the same shape: `entry: ['src/index.ts']`, `format: ['esm', 'cjs']`, `dts: true`, `clean: true`, `sourcemap: true`, `target: 'node22'`. **MANDATORY `outExtension` callback** — tsup emits `.d.ts` for both formats by default; emitting `.d.mts` + `.d.cts` requires an explicit `outExtension: ({ format }) => ({ js: format === 'cjs' ? '.cjs' : '.mjs', dts: format === 'cjs' ? '.d.cts' : '.d.mts' })`. CLI extends with its bin entrypoint and the four subpath entrypoints.
 
 ### Vitest layout + coverage (A3)
 
 - **D1-08:** Single root `vitest.config.ts` with `test: { projects: ['packages/*'] }` using the **modern `projects` field** (Vitest deprecated `vitest.workspace.ts` in v3.2). Per-package `vitest.config.ts` files use `defineProject({ extends: true, ... })` to inherit root settings.
 - **D1-09:** Add `@vitest/coverage-v8` as a root devDependency. Coverage is **opt-in** via `pnpm test:coverage`; **no CI coverage gate in Phase 1**. Acceptance criterion #7 (`v1-scope.md`) is qualitative — "every public function has at least one fixture-based test" — so coverage percentage is the wrong metric to enforce.
-- **D1-10:** Separate `pnpm test:live` script filtered to `@designspec/figma` only. CI excludes it (`vitest --project '!figma-live'` or equivalent project filter). Phase 1 ships the script wiring; the actual live tests land in Phase 4.
+- **D1-10:** Separate `pnpm test:live` script filtered to `@designspec/figma` only. **CI excludes via two-config-file pattern**, NOT a CLI project filter (Vitest's `--project` flag is include-only — negation works only inside config arrays): `packages/figma/vitest.config.ts` covers unit tests; `packages/figma/vitest.live.config.ts` is opted into only by `pnpm test:live`. Phase 1 ships the script wiring; the actual live tests land in Phase 4.
 
 ### Package metadata & publish state (A4)
 
-- **D1-11:** Every package starts at `version: "0.0.0"`, `private: false`, `type: "module"`, `publishConfig.access: "public"`, `sideEffects: false`, `files: ["dist", "README.md", "LICENSE"]`, `engines.node: ">=20"`.
+- **D1-11:** Every package starts at `version: "0.0.0"`, `private: false`, `type: "module"`, `publishConfig.access: "public"`, `sideEffects: false`, `files: ["dist", "README.md", "LICENSE"]`, `engines.node: ">=22"`.
 - **D1-12:** `exports` map uses **types-first ordering** per condition block (TypeScript handbook requirement under `moduleResolution: NodeNext`):
   ```json
   "exports": {
@@ -52,7 +52,7 @@ Out of scope for this phase:
     }
   }
   ```
-  `main` → `./dist/index.cjs`, `module` → `./dist/index.mjs`, `types` → `./dist/index.d.ts` for legacy resolvers. tsup auto-emits `.d.mts` / `.d.cts` when both formats are configured and `type: "module"` is set.
+  `main` → `./dist/index.cjs`, `module` → `./dist/index.mjs`. **No top-level `types` field** — modern resolvers read `exports.*.types`, and with the `outExtension` callback (D1-07) tsup never emits a flat `dist/index.d.ts` for a top-level `types` to point at. The dual `.d.mts` / `.d.cts` outputs require the explicit `outExtension` callback in `tsup.config.ts` (NOT auto-emitted as previously assumed).
 - **D1-13:** `designspec` (CLI) package additionally declares `bin: { designspec: "./bin/designspec.mjs" }` (placeholder script that prints "designspec v0.0.0 — not yet implemented") and four subpath exports: `.`, `./figma`, `./mdx`, `./style-dictionary`. Each subpath re-exports the corresponding `@designspec/*` package per ADR-0007.
 
 ### Changesets (A4)
@@ -84,11 +84,11 @@ Out of scope for this phase:
 ### CI (A4)
 
 - **D1-19:** GitHub Actions workflow at `.github/workflows/ci.yml`:
-  - Triggers: PR to `main`, push to `main`.
-  - Matrix: `os: [ubuntu-latest, macos-latest, windows-latest]`, `node-version: [20, 22]`.
-  - Steps: checkout → enable Corepack → setup-node with pnpm cache → `pnpm install --frozen-lockfile` → `pnpm -r lint` → `pnpm -r typecheck` → `pnpm -r build` → `pnpm -r test` (test command is the non-`:live` Vitest run).
+  - Triggers: PR to `main`, push to `main`. Includes a `concurrency:` block keyed on `${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: true`.
+  - Matrix: `os: [ubuntu-latest, macos-latest, windows-latest]`, `node-version: [22, 24]` (Node 20 dropped — past EOL).
+  - Steps: `actions/checkout@v6` → `pnpm/action-setup@v6` (NOT corepack) → `actions/setup-node@v6` with `cache: 'pnpm'` → `pnpm install --frozen-lockfile` → `pnpm -r lint` → `pnpm -r typecheck` → `pnpm -r build` → `pnpm -r test` (the non-`:live` Vitest run).
   - No coverage upload in Phase 1 (D1-09).
-- **D1-20:** Cache pnpm store via `actions/setup-node@v4`'s `cache: 'pnpm'`.
+- **D1-20:** Cache pnpm store via `actions/setup-node@v6`'s `cache: 'pnpm'` (works alongside `pnpm/action-setup@v6` — order: action-setup first, then setup-node with cache).
 
 ### Pre-commit hooks (A6 — corrected from "CI-only")
 
@@ -114,12 +114,33 @@ Out of scope for this phase:
 
 None — no pending todos matched Phase 1 scope.
 
+### Locked tool version pins (resolved 2026-05-07 from research C1–C7)
+
+| Tool | Pinned version | Notes |
+|------|---------------|-------|
+| pnpm | 10.33.4 | `packageManager` field; install via `pnpm/action-setup@v6` (NOT corepack) |
+| Node | engines `>=22`, `.nvmrc` 22, CI matrix `[22, 24]` | Node 20 EOL 2026-04-30 |
+| TypeScript | 5.9.x | TS 6.0 too fresh; antfu config supports both |
+| ESLint | 9.39.x | antfu config supports 9 + 10; 9.39 is the most-tested stack |
+| @antfu/eslint-config | 8.2.x | requires ESLint ≥ 9.5 |
+| tsup | 8.5.x | requires explicit `outExtension` callback per D1-07 (auto-emit assumption was wrong) |
+| Vitest | 4.1.x | requires the `projects` field (not the deprecated `vitest.workspace.ts`) |
+| @vitest/coverage-v8 | 4.1.x | Aligned with vitest |
+| @changesets/cli | 2.31.x | `fixed` mode per D1-14 |
+| lefthook | 2.1.x | hook layer per D1-21 |
+| lint-staged | 17.0.x | runs eslint --fix on staged files |
+| actions/checkout | v6 | |
+| actions/setup-node | v6 | with `cache: 'pnpm'` |
+| pnpm/action-setup | v6 | replaces corepack in CI |
+| changesets/action | v1 | release workflow |
+
 ### Claude's Discretion
 
-- Exact pnpm version pin (D1-01): planner picks current stable major (likely 9.x) at planning time; verify it's the version `corepack enable` expects.
-- Exact `actions/setup-node` and other GitHub Action versions: planner pins to the latest stable major at planning time.
-- ESLint version (D1-16 needs v9.5+): planner pins concrete version.
+- Exact patch versions of the above pins: planner picks current latest patch within the locked major.minor at planning time.
 - Whether to use `eslint.config.mjs` or `eslint.config.ts`: default to `.mjs` (no `jiti` dependency); switch to `.ts` only if the planner finds a strong reason.
+- `.gitattributes` for cross-platform EOL safety: include (research A9 — low risk, standard file).
+- Top-level `types` field in package.json: **dropped** (research C7) — modern resolvers read `exports.*.types`.
+- Placeholder CLI bin (`packages/cli/bin/designspec.mjs`): prints `"designspec v0.0.0 — not yet implemented"` and exits 0; no `--version` / `--help` handling in Phase 1 (Phase 7 builds the real CLI).
 </decisions>
 
 <canonical_refs>
