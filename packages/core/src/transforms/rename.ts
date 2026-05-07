@@ -75,6 +75,26 @@ export function rename(opts: RenameOpts): Transform {
       }
     }
 
+    // 3a. Detect token-name collisions (D3-17). Two distinct old names → same new name.
+    if (tokenMap.size > 0) {
+      const tokenNewToOld = new Map<string, string[]>()
+      for (const [oldN, newN] of tokenMap) {
+        const list = tokenNewToOld.get(newN) ?? []
+        list.push(oldN)
+        tokenNewToOld.set(newN, list)
+      }
+      const tokenCollisions: string[] = []
+      for (const [newN, olds] of tokenNewToOld) {
+        if (olds.length > 1)
+          tokenCollisions.push(newN)
+      }
+      tokenCollisions.sort()
+      for (const newN of tokenCollisions) {
+        const olds = tokenNewToOld.get(newN)!.slice().sort()
+        ctx.report(warn(`rename: tokens ${olds.map(n => `'${n}'`).join(' and ')} both map to '${newN}'`))
+      }
+    }
+
     // 4. Walk components: rewrite name + ref arrays via componentMap; rewrite tokensUsed via tokenMap.
     let next = ir
     if (componentMap.size > 0 || tokenMap.size > 0) {

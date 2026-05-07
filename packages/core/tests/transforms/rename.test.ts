@@ -71,6 +71,17 @@ describe('rename — C3 acceptance', () => {
     expect(result.components.filter(c => c.name === 'Icon').length).toBe(2)
   })
 
+  it('warns on token collision when two old token names map to the same new name (D3-17); rename still applied', () => {
+    // color.bg.primary and color.surface both remapped to 'color.shared' — collision
+    const t = rename({ tokens: name => (name === 'color.bg.primary' || name === 'color.surface') ? 'color.shared' : name })
+    const { ctx, issues } = makeTransformCtx()
+    const result = t(multiModeTokens, ctx)
+    expect(issues.some(i => i.severity === 'warn' && i.message.includes('\'color.bg.primary\'') && i.message.includes('\'color.surface\'') && i.message.includes('\'color.shared\''))).toBe(true)
+    // Rename is still applied — both tokens renamed
+    const vars = result.tokens[0]!.variables
+    expect(vars.every(v => v.name === 'color.shared')).toBe(true)
+  })
+
   it('leaves pre-existing dangling refs in Prop.allowedComponents untouched (D3-18 — cleanup is filter\'s job)', () => {
     /* The mapper is identity for components and tokens; pre-existing dangling refs (none in fixture) stay as-is */
     const t = rename({ components: name => name === 'IconStar' ? 'StarIcon' : name })
