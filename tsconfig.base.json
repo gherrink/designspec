@@ -1,20 +1,20 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "lib": ["ES2022"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "resolveJsonModule": true,
     "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
     "declaration": false,
     "declarationMap": false,
     "sourceMap": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "lib": ["ES2022"]
+    "skipLibCheck": true
   },
   "exclude": ["**/node_modules", "**/dist"]
 }

@@ -1,12 +1,8 @@
 {
   "name": "designspec",
-  "version": "0.0.0",
   "type": "module",
-  "bin": {
-    "designspec": "./bin/designspec.mjs"
-  },
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.mjs",
+  "version": "0.0.0",
+  "sideEffects": false,
   "exports": {
     ".": {
       "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
@@ -25,14 +21,12 @@
       "require": { "types": "./dist/style-dictionary.d.cts", "default": "./dist/style-dictionary.cjs" }
     }
   },
-  "dependencies": {
-    "@designspec/core": "workspace:*",
-    "@designspec/figma": "workspace:*",
-    "@designspec/mdx": "workspace:*",
-    "@designspec/style-dictionary": "workspace:*"
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "bin": {
+    "designspec": "./bin/designspec.mjs"
   },
-  "files": ["dist", "bin", "README.md", "LICENSE"],
-  "sideEffects": false,
+  "files": ["LICENSE", "README.md", "bin", "dist"],
   "publishConfig": {
     "access": "public"
   },
@@ -42,5 +36,11 @@
   "scripts": {
     "build": "tsup && node ../../scripts/post-build.mjs index figma mdx style-dictionary",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@designspec/core": "workspace:*",
+    "@designspec/figma": "workspace:*",
+    "@designspec/mdx": "workspace:*",
+    "@designspec/style-dictionary": "workspace:*"
   }
 }

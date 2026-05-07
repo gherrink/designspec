@@ -10,9 +10,9 @@ import { defineConfig } from 'tsup'
 // install time (RESEARCH.md Pitfall 1 / threat T-01-03-01).
 export default defineConfig({
   entry: {
-    index: 'src/index.ts',
-    figma: 'src/figma.ts',
-    mdx: 'src/mdx.ts',
+    'index': 'src/index.ts',
+    'figma': 'src/figma.ts',
+    'mdx': 'src/mdx.ts',
     'style-dictionary': 'src/style-dictionary.ts',
   },
   format: ['esm', 'cjs'],
