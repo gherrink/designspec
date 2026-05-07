@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { rename } from '../../src/transforms/rename.js'
+import { makeTransformCtx } from '../_helpers.js'
 import { multiModeTokens } from '../fixtures/multi-mode-tokens.js'
 import { singleButton } from '../fixtures/single-button.js'
-import { makeTransformCtx } from '../_helpers.js'
 
 describe('rename — C3 acceptance', () => {
   it('is a no-op when opts is empty', () => {
@@ -57,7 +57,8 @@ describe('rename — C3 acceptance', () => {
     const t = rename({ tokens: name => name === 'color.bg.primary' ? 'color.background.primary' : name })
     const { ctx } = makeTransformCtx()
     const result = t(multiModeTokens, ctx)
-    const surface = result.tokens[0]?.variables.find(v => v.id === 'tok-surface')!
+    const collection = result.tokens[0]
+    const surface = collection!.variables.find(v => v.id === 'tok-surface')!
     expect(surface.values['mode-light']).toEqual({ kind: 'alias', ref: 'tok-bg-primary' })
     expect(surface.values['mode-dark']).toEqual({ kind: 'alias', ref: 'tok-bg-primary' })
   })
@@ -66,7 +67,7 @@ describe('rename — C3 acceptance', () => {
     const t = rename({ components: name => (name === 'IconStar' || name === 'IconArrow') ? 'Icon' : name })
     const { ctx, issues } = makeTransformCtx()
     const result = t(singleButton, ctx)
-    expect(issues.some(i => i.severity === 'warn' && i.message.toLowerCase().includes('collision') || (i.severity === 'warn' && i.message.includes('Icon')))).toBe(true)
+    expect(issues.some(i => (i.severity === 'warn' && i.message.toLowerCase().includes('collision')) || (i.severity === 'warn' && i.message.includes('Icon')))).toBe(true)
     expect(result.components.filter(c => c.name === 'Icon').length).toBe(2)
   })
 
@@ -91,7 +92,12 @@ describe('rename — C3 acceptance', () => {
 
   it('calls each mapper exactly once per entry (handles non-idempotent mappers — D3-17)', () => {
     let calls = 0
-    const t = rename({ components: name => { calls++; return name + '-' + calls } })
+    const t = rename({
+      components: (name) => {
+        calls++
+        return `${name}-${calls}`
+      },
+    })
     const { ctx } = makeTransformCtx()
     t(singleButton, ctx)
     expect(calls).toBe(singleButton.components.length)

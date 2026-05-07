@@ -39,7 +39,8 @@ export function rename(opts: RenameOpts): Transform {
     if (opts.components) {
       for (const c of ir.components) {
         const next = opts.components(c.name)
-        if (next !== c.name) componentMap.set(c.name, next)
+        if (next !== c.name)
+          componentMap.set(c.name, next)
       }
     }
     // 2. Detect collisions (D3-17). Two distinct old names → same new name.
@@ -52,7 +53,8 @@ export function rename(opts: RenameOpts): Transform {
       }
       const collisions: string[] = []
       for (const [newN, olds] of newToOld) {
-        if (olds.length > 1) collisions.push(newN)
+        if (olds.length > 1)
+          collisions.push(newN)
       }
       collisions.sort()
       for (const newN of collisions) {
@@ -67,7 +69,8 @@ export function rename(opts: RenameOpts): Transform {
       for (const collection of ir.tokens) {
         for (const v of collection.variables) {
           const next = opts.tokens(v.name)
-          if (next !== v.name) tokenMap.set(v.name, next)
+          if (next !== v.name)
+            tokenMap.set(v.name, next)
         }
       }
     }
@@ -84,33 +87,38 @@ export function rename(opts: RenameOpts): Transform {
 
         const newProps = componentMap.size > 0
           ? c.props.map((p) => {
-            if (p.kind !== 'instanceSwap') return p
-            const filtered = p.allowedComponents.map(n => componentMap.get(n) ?? n)
-            const changed = filtered.some((n, i) => n !== p.allowedComponents[i])
-            if (changed) propsChanged = true
-            return changed ? { ...p, allowedComponents: filtered } : p
-          })
+              if (p.kind !== 'instanceSwap')
+                return p
+              const filtered = p.allowedComponents.map(n => componentMap.get(n) ?? n)
+              const changed = filtered.some((n, i) => n !== p.allowedComponents[i])
+              if (changed)
+                propsChanged = true
+              return changed ? { ...p, allowedComponents: filtered } : p
+            })
           : c.props
 
         const newSlots = componentMap.size > 0
           ? c.slots.map((s) => {
-            const filtered = s.preferredComponents.map(n => componentMap.get(n) ?? n)
-            const changed = filtered.some((n, i) => n !== s.preferredComponents[i])
-            if (changed) slotsChanged = true
-            return changed ? { ...s, preferredComponents: filtered } : s
-          })
+              const filtered = s.preferredComponents.map(n => componentMap.get(n) ?? n)
+              const changed = filtered.some((n, i) => n !== s.preferredComponents[i])
+              if (changed)
+                slotsChanged = true
+              return changed ? { ...s, preferredComponents: filtered } : s
+            })
           : c.slots
 
         const newTokensUsed = tokenMap.size > 0
           ? c.tokensUsed.map((tu) => {
-            const renamed = tokenMap.get(tu.tokenName) ?? tu.tokenName
-            if (renamed === tu.tokenName) return tu
-            tokensUsedChanged = true
-            return { ...tu, tokenName: renamed }
-          })
+              const renamed = tokenMap.get(tu.tokenName) ?? tu.tokenName
+              if (renamed === tu.tokenName)
+                return tu
+              tokensUsedChanged = true
+              return { ...tu, tokenName: renamed }
+            })
           : c.tokensUsed
 
-        if (!nameChanged && !propsChanged && !slotsChanged && !tokensUsedChanged) return c
+        if (!nameChanged && !propsChanged && !slotsChanged && !tokensUsedChanged)
+          return c
         return {
           ...c,
           ...(nameChanged ? { name: newName } : {}),
@@ -125,7 +133,8 @@ export function rename(opts: RenameOpts): Transform {
     if (tokenMap.size > 0) {
       next = mapTokens(next, (v) => {
         const newName = tokenMap.get(v.name) ?? v.name
-        if (newName === v.name) return v
+        if (newName === v.name)
+          return v
         return { ...v, name: newName }
       })
     }
