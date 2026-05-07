@@ -44,8 +44,8 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   3. `@designspec/core` exports `defineConfig` (identity helper for type inference, per ADR-0005) and the `Config`/`ResolvedConfig` types, plus a Zod-backed `validateConfig`.
   4. IR helpers `findComponent`, `findToken`, `mapComponents`, `mapTokens` are exported and unit-tested against fixtures (counts toward v1 acceptance criterion #7).
 **Plans:** 7 plans
-- [ ] 02-01-PLAN.md — Wave 0: install Zod ^4.4.0 peerDep + scaffold fixtures + Equals helper
-- [ ] 02-02-PLAN.md — Wave 1: ship the IR types (10 roots; mandatory D2-23/D2-24 doc-comments; zero runtime imports)
+- [x] 02-01-PLAN.md — Wave 0: install Zod ^4.4.0 peerDep + scaffold fixtures + Equals helper
+- [x] 02-02-PLAN.md — Wave 1: ship the IR types (10 roots; mandatory D2-23/D2-24 doc-comments; zero runtime imports)
 - [ ] 02-03-PLAN.md — Wave 2: ship interface contracts (4 + barrel), Pipeline types, Config/ResolvedConfig + defineConfig
 - [ ] 02-04-PLAN.md — Wave 2 (TDD): IR Zod schemas + validateIr + IR helpers (Patterns 1-5)
 - [ ] 02-05-PLAN.md — Wave 3 (TDD): ConfigSchema + validateConfig + interface-side unit tests
