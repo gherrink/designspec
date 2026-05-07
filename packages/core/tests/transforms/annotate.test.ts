@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { annotate } from '../../src/transforms/annotate.js'
+import { makeTransformCtx } from '../_helpers.js'
 import { emptyIr } from '../fixtures/empty-ir.js'
 import { singleButton } from '../fixtures/single-button.js'
-import { makeTransformCtx } from '../_helpers.js'
 
 describe('annotate — C5 acceptance', () => {
   it('is a no-op when components opts is empty', () => {
@@ -96,6 +96,6 @@ describe('annotate — C5 acceptance', () => {
     const t = annotate({ components: { A: { description: 'x' }, B: { description: 'y' } } })
     const { ctx, issues } = makeTransformCtx()
     t(emptyIr, ctx)
-    expect(issues.filter(i => i.severity === 'info' && (i.message.includes("'A'") || i.message.includes("'B'")))).toHaveLength(2)
+    expect(issues.filter(i => i.severity === 'info' && (i.message.includes('\'A\'') || i.message.includes('\'B\'')))).toHaveLength(2)
   })
 })
