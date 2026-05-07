@@ -64,10 +64,10 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 **Plans:** 7 plans
 - [x] 03-01-PLAN.md — Wave 1 (TDD): runPipeline runner + 9 acceptance tests; owns report-stamp + no try/catch
 - [x] 03-02-PLAN.md — Wave 1: test infrastructure — loose-variants fixture, single-button extension (IconStar/IconArrow appended), tests/_helpers.ts (makeTransformCtx)
-- [ ] 03-03-PLAN.md — Wave 2 (TDD): filter transform — predicate-based inclusion + dangling-reference cleanup + alias-warn
-- [ ] 03-04-PLAN.md — Wave 2 (TDD): rename transform — name mappers + IR-internal ref updates; alias.ref untouched; collision warns
-- [ ] 03-05-PLAN.md — Wave 2 (TDD): groupVariants transform + groupVariantsHelper public re-export (Phase 4 contract)
-- [ ] 03-06-PLAN.md — Wave 2 (TDD): annotate transform — description override + slotHints → notes; dedup; unmatched-key info
+- [x] 03-03-PLAN.md — Wave 2 (TDD): filter transform — predicate-based inclusion + dangling-reference cleanup + alias-warn
+- [x] 03-04-PLAN.md — Wave 2 (TDD): rename transform — name mappers + IR-internal ref updates; alias.ref untouched; collision warns
+- [x] 03-05-PLAN.md — Wave 2 (TDD): groupVariants transform + groupVariantsHelper public re-export (Phase 4 contract)
+- [x] 03-06-PLAN.md — Wave 2 (TDD): annotate transform — description override + slotHints → notes; dedup; unmatched-key info
 - [ ] 03-07-PLAN.md — Wave 3: barrels (transforms/index.ts NEW, pipeline/index.ts MODIFY, src/index.ts MODIFY) + public-surface drift test (22→25) + bundled changeset (0.1.0→0.2.0)
 
 ### Phase 4: Figma source adapter
