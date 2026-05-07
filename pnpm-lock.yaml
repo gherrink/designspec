@@ -39,6 +39,41 @@ importers:
         specifier: ^4.1.5
         version: 4.1.5(@types/node@22.19.17)(@vitest/coverage-v8@4.1.5)(vite@8.0.11(@types/node@22.19.17)(esbuild@0.27.7)(yaml@2.8.4))
 
+  packages/cli:
+    dependencies:
+      '@designspec/core':
+        specifier: workspace:*
+        version: link:../core
+      '@designspec/figma':
+        specifier: workspace:*
+        version: link:../figma
+      '@designspec/mdx':
+        specifier: workspace:*
+        version: link:../mdx
+      '@designspec/style-dictionary':
+        specifier: workspace:*
+        version: link:../style-dictionary
+
+  packages/core: {}
+
+  packages/figma:
+    dependencies:
+      '@designspec/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/mdx:
+    dependencies:
+      '@designspec/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/style-dictionary:
+    dependencies:
+      '@designspec/core':
+        specifier: workspace:*
+        version: link:../core
+
 packages:
 
   '@antfu/eslint-config@8.2.0':

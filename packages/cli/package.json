@@ -40,7 +40,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node ../../scripts/post-build.mjs index figma mdx style-dictionary",
     "typecheck": "tsc --noEmit"
   }
 }

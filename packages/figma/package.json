@@ -28,7 +28,7 @@
     "@designspec/core": "workspace:*"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node ../../scripts/post-build.mjs index",
     "typecheck": "tsc --noEmit"
   }
 }
