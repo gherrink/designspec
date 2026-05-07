@@ -1,9 +1,8 @@
 import type { Component } from '../../src/ir/types.ts'
 import { describe, expect, it } from 'vitest'
 import { groupVariants, groupVariantsHelper } from '../../src/transforms/groupVariants.js'
-import { emptyIr } from '../fixtures/empty-ir.js'
-import { looseVariants } from '../fixtures/loose-variants.js'
 import { makeTransformCtx } from '../_helpers.js'
+import { looseVariants } from '../fixtures/loose-variants.js'
 
 function withConflictingProps() {
   // Two of three components have a same-named prop with DIFFERENT kind — D3-20 conflict.
