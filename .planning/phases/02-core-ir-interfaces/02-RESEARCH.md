@@ -658,27 +658,31 @@ This is exactly the format CONTEXT.md's acceptance criterion (B2 / B5 "path-and-
 
 The "Pitfall 7" entry relies on a contract documented in CONTEXT.md D2-23/D2-24 — that's a *user decision*, not an assumption.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should `pnpm test` run the type drift tests, or should `pnpm test:types` be a separate script?**
    - What we know: vitest type tests require `--typecheck` flag OR `typecheck.enabled: true` in config (verified). The drift tests in approach B (`Equals<A, B>` in plain `.ts`) run on `pnpm typecheck` regardless.
    - What's unclear: whether Phase 2 wants drift failures to surface as "vitest failed" (more visible, slightly slower local feedback) or "tsc failed" (already in CI, no extra config).
    - Recommendation: **Use approach B (`Equals` helper in `.test.ts` files)** because it requires zero vitest config changes, leverages Phase 1's existing `pnpm typecheck` CI step, and the failure mode is unambiguous TypeScript output. Save `expectTypeOf` for Phase 3+ when the planner needs more sophisticated type assertions (e.g. asserting a transform's input/output relationship).
+   - **RESOLVED:** Approach B adopted — `Equals<A,B>` helper in plain `.test.ts` files; failures surface via `pnpm typecheck`. No `--typecheck` flag, no `.test-d.ts` files.
 
 2. **`Logger.meta` argument: serialized as second console arg or stringified into the message?**
    - What we know: D2-13 leaves this to the planner; Claude's Discretion notes "default to two-arg form."
    - What's unclear: whether log-aggregator users (Datadog, Splunk) prefer the JSON-stringified single-arg form for parsing.
    - Recommendation: **two-arg form** per CONTEXT.md default. Users who want JSON aggregation can wrap `consoleLogger` in their own adapter. Phase 7 G7 owns the CLI's pretty-print Logger anyway.
+   - **RESOLVED:** Two-arg `console.X(message, meta)` form adopted, per CONTEXT.md default. Callers wanting JSON aggregation wrap `consoleLogger`.
 
 3. **Should Phase 2 ship a "smoke test" that imports every public name from `dist/index.mjs` and `dist/index.cjs`?**
    - What we know: D2-25 mandates fixture-based unit tests. Pitfall 3 above describes how barrel re-export bugs ship silently.
    - What's unclear: whether catching them in Phase 2 vs. catching them in Phase 4 (when `@designspec/figma` first consumes the public surface) matters.
    - Recommendation: **add a single `tests/public-surface.test.ts`** that does `import * as core from '@designspec/core'` and asserts each expected name is `typeof !== 'undefined'`. ~30 LOC, catches the entire class of barrel-re-export bugs.
+   - **RESOLVED:** Yes — `tests/public-surface.test.ts` lands in Plan 06 and asserts every D2-21 export is importable at runtime.
 
 4. **Does Phase 2 need a Zod schema test that round-trips through `parse()` AND `safeParse()`?**
    - What we know: D2-26 mandates four fixtures including `invalid-ir.ts`. CONTEXT.md says "happy + each invalid-IR fixture."
    - What's unclear: whether asserting on the `prettifyError` output of each invalid case is part of the acceptance, or just "it threw."
    - Recommendation: **assert on the prettified message** for at least one well-known case (the discriminator failure shown in the Code Examples section). This locks in the user-facing contract.
+   - **RESOLVED:** Yes — at least one canonical invalid-IR case (the discriminator failure) has its `z.prettifyError`-formatted message asserted exactly (path + discriminator option list).
 
 ## Environment Availability
 
