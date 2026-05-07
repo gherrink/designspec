@@ -116,6 +116,11 @@ const expectedRuntimeNames = [
   'ConfigSchema',
   'validateConfig',
   'defineConfig',
+  // Pipeline runtime (1, Phase 3)
+  'runPipeline',
+  // Transforms (2, Phase 3 — namespace + helper for Phase 4 reuse per D3-21)
+  'groupVariantsHelper',
+  'transforms',
 ] as const
 
 describe('@designspec/core — public surface (D2-21)', () => {
@@ -125,9 +130,10 @@ describe('@designspec/core — public surface (D2-21)', () => {
     })
   }
 
-  it('exports all 22 expected runtime names', () => {
-    // 10 schemas + 5 ir helpers/validator + 4 issue/logger + 3 config = 22
-    expect(expectedRuntimeNames).toHaveLength(22)
+  it('exports all 25 expected runtime names', () => {
+    // 10 schemas + 5 ir helpers/validator + 4 issue/logger + 3 config = 22 (Phase 2)
+    // + runPipeline + groupVariantsHelper + transforms = 25 (Phase 3)
+    expect(expectedRuntimeNames).toHaveLength(25)
   })
 
   it('the four key validators have the expected callable shape', () => {
@@ -155,6 +161,21 @@ describe('@designspec/core — public surface (D2-21)', () => {
     expect(typeof core.consoleLogger.info).toBe('function')
     expect(typeof core.consoleLogger.warn).toBe('function')
     expect(typeof core.consoleLogger.error).toBe('function')
+  })
+
+  it('runPipeline is a callable function', () => {
+    expect(typeof core.runPipeline).toBe('function')
+  })
+
+  it('transforms namespace exposes the four built-ins (D3-08)', () => {
+    expect(typeof core.transforms.filter).toBe('function')
+    expect(typeof core.transforms.rename).toBe('function')
+    expect(typeof core.transforms.groupVariants).toBe('function')
+    expect(typeof core.transforms.annotate).toBe('function')
+  })
+
+  it('groupVariantsHelper is a callable function (D3-21 — Phase 4 contract)', () => {
+    expect(typeof core.groupVariantsHelper).toBe('function')
   })
 
   it('irSchema is a Zod schema (has parse + safeParse)', () => {

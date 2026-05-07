@@ -24,7 +24,8 @@
  *   - Config:     ConfigSchema, defineConfig, validateConfig + Config, ResolvedConfig
  *   - Interfaces: consoleLogger, error, info, warn + adapter/emitter/issue/logger types
  *   - IR:         10 schemas + 5 validators/helpers + 10 types
- *   - Pipeline:   Transform, TransformContext (types only — Phase 3 adds the runner)
+ *   - Pipeline:   runPipeline + Transform, TransformContext (Phase 3 — added runtime)
+ *   - Transforms: transforms namespace + groupVariantsHelper (Phase 3 — D2-22 reserved)
  */
 
 // Config — runtime
@@ -78,5 +79,10 @@ export type {
   VariantMatrix,
 } from './ir/index.ts'
 
-// Pipeline — types only (runner is Phase 3)
+// Pipeline — runtime
+export { runPipeline } from './pipeline/index.js'
+// Pipeline — types
 export type { Transform, TransformContext } from './pipeline/index.ts'
+
+// Transforms — runtime (Phase 3 — D2-22 reserved the namespace name)
+export { groupVariantsHelper, transforms } from './transforms/index.js'
