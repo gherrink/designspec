@@ -8,7 +8,10 @@
  * What this catches:
  *   - A sub-barrel using `import + export` instead of `export … from` (rolled-up
  *     dist/index.d.mts may be missing types — Pitfall 3).
- *   - A name accidentally dropped from the top-level barrel (D2-21 drift).
+ *   - A name accidentally dropped from the top-level barrel (D2-21 drift) —
+ *     covers BOTH the 22 runtime exports (asserted in the runtime block below)
+ *     AND the 22 type-only exports (asserted at compile time via the
+ *     `_AssertTypeExports` block — see WR-02).
  *   - A name typo in the barrel that compiles but resolves to undefined.
  *
  * What this does NOT catch:
@@ -16,8 +19,75 @@
  *   - Wrong VALUES at runtime (the unit tests in `tests/ir/`, `tests/config/`,
  *     `tests/interfaces/` cover behavior).
  */
+import type {
+  Component,
+  Config,
+  EmitContext,
+  EmitResult,
+  Emitter,
+  Ir,
+  Issue,
+  IssueLocation,
+  Logger,
+  Prop,
+  ResolvedConfig,
+  Slot,
+  SourceAdapter,
+  SourceContext,
+  TokenCollection,
+  TokenMode,
+  TokenReference,
+  TokenValue,
+  TokenVariable,
+  Transform,
+  TransformContext,
+  VariantMatrix,
+} from '../src/index.ts'
 import { describe, expect, it } from 'vitest'
 import * as core from '../src/index.js'
+
+// Compile-time assertion: every D2-21 type re-export resolves to a non-`never`
+// type at the top-level barrel (WR-02). Drop any one of these names from
+// `src/index.ts` (or any sub-barrel it re-exports through) and this tuple
+// fails `pnpm typecheck` with TS2305 — exactly the regression class the file
+// header above promises to catch.
+//
+// Count check: D2-21 lists 10 IR types + 8 contract interfaces + 2 Config
+// + 2 Pipeline = 22 type-only exports, matching the 22 runtime exports
+// asserted below.
+type _AssertTypeExports = [
+  // IR types (10)
+  Component,
+  Ir,
+  Prop,
+  Slot,
+  TokenCollection,
+  TokenMode,
+  TokenReference,
+  TokenValue,
+  TokenVariable,
+  VariantMatrix,
+  // Contract interfaces (8)
+  EmitContext,
+  EmitResult,
+  Emitter,
+  Issue,
+  IssueLocation,
+  Logger,
+  SourceAdapter,
+  SourceContext,
+  // Config (2)
+  Config,
+  ResolvedConfig,
+  // Pipeline (2)
+  Transform,
+  TransformContext,
+]
+// Reference the tuple so @antfu/eslint-config's unused-types rule stays
+// quiet without forcing `// eslint-disable` comments.
+type _Touch = _AssertTypeExports[number] extends never ? never : true
+const _assertTypes: _Touch = true
+void _assertTypes
 
 const expectedRuntimeNames = [
   // IR schemas (10)
