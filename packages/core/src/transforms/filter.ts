@@ -53,9 +53,10 @@ export function filter(opts: FilterOpts): Transform {
             }
             return keep
           })
-          if (kept.length !== collection.variables.length)
-            tokensChanged = true
-          return tokensChanged ? { ...collection, variables: kept } : collection
+          if (kept.length === collection.variables.length)
+            return collection // nothing dropped from this collection
+          tokensChanged = true
+          return { ...collection, variables: kept }
         })
       : ir.tokens
 
@@ -94,6 +95,9 @@ export function filter(opts: FilterOpts): Transform {
           let next = c
           // Cleanup props: instanceSwap.allowedComponents
           if (sortedDroppedComponents.length > 0) {
+            let propsChanged = false
+            let slotsChanged = false
+
             const newProps = c.props.map((p) => {
               if (p.kind !== 'instanceSwap')
                 return p
@@ -103,6 +107,7 @@ export function filter(opts: FilterOpts): Transform {
               for (const dropped of [...p.allowedComponents].filter(n => droppedComponentNames.has(n)).sort()) {
                 ctx.report(info(`filter: dropped reference to '${dropped}' from Prop.allowedComponents on '${c.name}'`, { componentName: c.name }))
               }
+              propsChanged = true
               return { ...p, allowedComponents: filtered }
             })
             // Cleanup slots: preferredComponents
@@ -113,9 +118,10 @@ export function filter(opts: FilterOpts): Transform {
               for (const dropped of [...s.preferredComponents].filter(n => droppedComponentNames.has(n)).sort()) {
                 ctx.report(info(`filter: dropped reference to '${dropped}' from Slot.preferredComponents on '${c.name}'`, { componentName: c.name, slotName: s.name }))
               }
+              slotsChanged = true
               return { ...s, preferredComponents: filtered }
             })
-            if (newProps !== c.props || newSlots !== c.slots)
+            if (propsChanged || slotsChanged)
               next = { ...next, props: newProps, slots: newSlots }
           }
           // Cleanup tokensUsed: drop entries whose tokenName matches a dropped token name
