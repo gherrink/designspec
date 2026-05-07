@@ -1,1 +1,82 @@
-export const __designspec_core_placeholder = 'phase-1-scaffold' as const
+/**
+ * Public API of `@designspec/core`.
+ *
+ * Per D2-21 / D2-06: re-exports are FLAT (no namespacing). Tree-shaking +
+ * bundler-optimization works best with flat exports — same convention as
+ * drizzle-zod, tRPC, and similar Zod-extension libraries.
+ *
+ * Per RESEARCH.md Pitfall 6: under `verbatimModuleSyntax: true`, every
+ * sub-barrel that exports BOTH types and runtime values requires TWO
+ * separate re-export lines (`export type { … }` + `export { … }`).
+ *
+ * Convention reminder (PATTERNS.md "Shared Patterns → Import-specifier extensions"
+ * and `src/config/index.ts`):
+ *   - Type-only re-exports use the `.ts` specifier (erased before NodeNext sees them).
+ *   - Runtime re-exports use the `.js` specifier (resolved at runtime under
+ *     `module: NodeNext` without enabling `allowImportingTsExtensions`).
+ *   This matches every other barrel under `packages/core/src/`.
+ *
+ * The four sub-barrels under `./ir`, `./interfaces`, `./config`, `./pipeline`
+ * each follow the same convention so this top-level barrel can re-export
+ * cleanly.
+ *
+ * Sub-barrels covered (alphabetised by @antfu/eslint-config sort-keys rule):
+ *   - Config:     ConfigSchema, defineConfig, validateConfig + Config, ResolvedConfig
+ *   - Interfaces: consoleLogger, error, info, warn + adapter/emitter/issue/logger types
+ *   - IR:         10 schemas + 5 validators/helpers + 10 types
+ *   - Pipeline:   Transform, TransformContext (types only — Phase 3 adds the runner)
+ */
+
+// Config — runtime
+export { ConfigSchema, defineConfig, validateConfig } from './config/index.js'
+// Config — types
+export type { Config, ResolvedConfig } from './config/index.ts'
+
+// Interfaces — runtime
+export { consoleLogger, error, info, warn } from './interfaces/index.js'
+// Interfaces — types
+export type {
+  EmitContext,
+  EmitResult,
+  Emitter,
+  Issue,
+  IssueLocation,
+  Logger,
+  SourceAdapter,
+  SourceContext,
+} from './interfaces/index.ts'
+
+// IR — runtime
+export {
+  ComponentSchema,
+  findComponent,
+  findToken,
+  IrSchema,
+  mapComponents,
+  mapTokens,
+  PropSchema,
+  SlotSchema,
+  TokenCollectionSchema,
+  TokenModeSchema,
+  TokenReferenceSchema,
+  TokenValueSchema,
+  TokenVariableSchema,
+  validateIr,
+  VariantMatrixSchema,
+} from './ir/index.js'
+// IR — types
+export type {
+  Component,
+  Ir,
+  Prop,
+  Slot,
+  TokenCollection,
+  TokenMode,
+  TokenReference,
+  TokenValue,
+  TokenVariable,
+  VariantMatrix,
+} from './ir/index.ts'
+
+// Pipeline — types only (runner is Phase 3)
+export type { Transform, TransformContext } from './pipeline/index.ts'
