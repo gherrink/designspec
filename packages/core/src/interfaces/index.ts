@@ -1,0 +1,6 @@
+export type { SourceAdapter, SourceContext } from './adapter.ts'
+export type { EmitContext, EmitResult, Emitter } from './emitter.ts'
+export { error, info, warn } from './issue.js'
+export type { Issue, IssueLocation } from './issue.ts'
+export { consoleLogger } from './logger.js'
+export type { Logger } from './logger.ts'
