@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { filter } from '../../src/transforms/filter.js'
+import { makeTransformCtx } from '../_helpers.js'
 import { emptyIr } from '../fixtures/empty-ir.js'
 import { multiModeTokens } from '../fixtures/multi-mode-tokens.js'
 import { singleButton } from '../fixtures/single-button.js'
-import { makeTransformCtx } from '../_helpers.js'
 
 describe('filter — C2 acceptance', () => {
   it('returns input IR unchanged when opts is empty (identity)', () => {
@@ -62,8 +62,8 @@ describe('filter — C2 acceptance', () => {
     const { ctx, issues } = makeTransformCtx()
     const result = t(multiModeTokens, ctx)
     expect(issues.some(i => i.severity === 'warn' && i.message.includes('alias') && i.message.includes('tok-bg-primary'))).toBe(true)
-    const surface = result.tokens[0]?.variables.find(v => v.id === 'tok-surface')!
-    expect(surface.values['mode-light']).toEqual({ kind: 'alias', ref: 'tok-bg-primary' })
+    const surface = result.tokens[0]?.variables.find(v => v.id === 'tok-surface')
+    expect(surface?.values['mode-light']).toEqual({ kind: 'alias', ref: 'tok-bg-primary' })
   })
 
   it('every reported Issue has source: "transform" (stamped by makeTransformCtx)', () => {

@@ -1,9 +1,8 @@
-import type { Issue } from '../../src/interfaces/issue.ts'
 import type { ResolvedConfig } from '../../src/config/types.ts'
 import type { Transform, TransformContext } from '../../src/pipeline/types.ts'
 import { describe, expect, it } from 'vitest'
-import { consoleLogger } from '../../src/interfaces/logger.js'
 import { info, warn } from '../../src/interfaces/issue.js'
+import { consoleLogger } from '../../src/interfaces/logger.js'
 import { runPipeline } from '../../src/pipeline/runner.js'
 import { emptyIr } from '../fixtures/empty-ir.js'
 import { singleButton } from '../fixtures/single-button.js'
@@ -35,7 +34,10 @@ describe('runPipeline — C1 acceptance', () => {
   })
 
   it('stamps source: "transform" on every reported Issue', () => {
-    const t: Transform = (ir, c) => { c.report(info('hi-from-transform')); return ir }
+    const t: Transform = (ir, c) => {
+      c.report(info('hi-from-transform'))
+      return ir
+    }
     const r = runPipeline(emptyIr, [t], baseCtx)
     expect(r.issues).toHaveLength(1)
     expect(r.issues[0]?.source).toBe('transform')
@@ -44,7 +46,9 @@ describe('runPipeline — C1 acceptance', () => {
   })
 
   it('propagates transform exceptions unchanged (no swallow — D3-04)', () => {
-    const t: Transform = () => { throw new Error('boom') }
+    const t: Transform = () => {
+      throw new Error('boom')
+    }
     expect(() => runPipeline(emptyIr, [t], baseCtx)).toThrow(/boom/)
   })
 
@@ -55,14 +59,23 @@ describe('runPipeline — C1 acceptance', () => {
   })
 
   it('applies transforms in declared order', () => {
-    const a: Transform = (ir, c) => { c.report(info('A')); return ir }
-    const b: Transform = (ir, c) => { c.report(warn('B')); return ir }
+    const a: Transform = (ir, c) => {
+      c.report(info('A'))
+      return ir
+    }
+    const b: Transform = (ir, c) => {
+      c.report(warn('B'))
+      return ir
+    }
     const r = runPipeline(emptyIr, [a, b], baseCtx)
     expect(r.issues.map(i => i.message)).toEqual(['A', 'B'])
   })
 
   it('issues arrays are isolated across runPipeline calls', () => {
-    const t: Transform = (ir, c) => { c.report(info('X')); return ir }
+    const t: Transform = (ir, c) => {
+      c.report(info('X'))
+      return ir
+    }
     const r1 = runPipeline(emptyIr, [t], baseCtx)
     const r2 = runPipeline(emptyIr, [t], baseCtx)
     expect(r1.issues).toHaveLength(1)
@@ -72,14 +85,20 @@ describe('runPipeline — C1 acceptance', () => {
 
   it('forwards ctx.log unchanged to transforms', () => {
     let captured: TransformContext['log'] | null = null
-    const t: Transform = (ir, c) => { captured = c.log; return ir }
+    const t: Transform = (ir, c) => {
+      captured = c.log
+      return ir
+    }
     runPipeline(emptyIr, [t], baseCtx)
     expect(captured).toBe(consoleLogger)
   })
 
   it('forwards ctx.config unchanged to transforms', () => {
     let captured: TransformContext['config'] | null = null
-    const t: Transform = (ir, c) => { captured = c.config; return ir }
+    const t: Transform = (ir, c) => {
+      captured = c.config
+      return ir
+    }
     runPipeline(emptyIr, [t], baseCtx)
     expect(captured).toBe(stubResolvedConfig)
   })

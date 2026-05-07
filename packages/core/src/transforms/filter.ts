@@ -45,17 +45,18 @@ export function filter(opts: FilterOpts): Transform {
     let tokensChanged = false
     const newTokens = opts.tokens
       ? ir.tokens.map((collection) => {
-        const kept = collection.variables.filter((v) => {
-          const keep = opts.tokens!(v)
-          if (!keep) {
-            droppedTokenNames.add(v.name)
-            droppedTokenIds.add(v.id)
-          }
-          return keep
+          const kept = collection.variables.filter((v) => {
+            const keep = opts.tokens!(v)
+            if (!keep) {
+              droppedTokenNames.add(v.name)
+              droppedTokenIds.add(v.id)
+            }
+            return keep
+          })
+          if (kept.length !== collection.variables.length)
+            tokensChanged = true
+          return tokensChanged ? { ...collection, variables: kept } : collection
         })
-        if (kept.length !== collection.variables.length) tokensChanged = true
-        return tokensChanged ? { ...collection, variables: kept } : collection
-      })
       : ir.tokens
 
     // 2. Drop components. Same length-changing pattern.
@@ -63,18 +64,23 @@ export function filter(opts: FilterOpts): Transform {
     let componentsChanged = false
     const newComponents = opts.components
       ? ir.components.filter((c) => {
-        const keep = opts.components!(c)
-        if (!keep) droppedComponentNames.add(c.name)
-        return keep
-      })
+          const keep = opts.components!(c)
+          if (!keep)
+            droppedComponentNames.add(c.name)
+          return keep
+        })
       : ir.components
-    if (newComponents.length !== ir.components.length) componentsChanged = true
+    if (newComponents.length !== ir.components.length)
+      componentsChanged = true
 
     // 3. Build an intermediate IR (no cleanup yet) — preserve untouched branch by ref.
     let intermediate: Ir = ir
-    if (componentsChanged && tokensChanged) intermediate = { ...ir, components: newComponents, tokens: newTokens }
-    else if (componentsChanged) intermediate = { ...ir, components: newComponents }
-    else if (tokensChanged) intermediate = { ...ir, tokens: newTokens }
+    if (componentsChanged && tokensChanged)
+      intermediate = { ...ir, components: newComponents, tokens: newTokens }
+    else if (componentsChanged)
+      intermediate = { ...ir, components: newComponents }
+    else if (tokensChanged)
+      intermediate = { ...ir, tokens: newTokens }
 
     // 4. Cleanup pass: walk the surviving components via mapComponents,
     //    rewriting allowedComponents / preferredComponents / tokensUsed
@@ -85,42 +91,45 @@ export function filter(opts: FilterOpts): Transform {
 
     const cleaned = (componentsChanged || tokensChanged)
       ? mapComponents(intermediate, (c) => {
-        let next = c
-        // Cleanup props: instanceSwap.allowedComponents
-        if (sortedDroppedComponents.length > 0) {
-          const newProps = c.props.map((p) => {
-            if (p.kind !== 'instanceSwap') return p
-            const filtered = p.allowedComponents.filter(name => !droppedComponentNames.has(name))
-            if (filtered.length === p.allowedComponents.length) return p
-            for (const dropped of [...p.allowedComponents].filter(n => droppedComponentNames.has(n)).sort()) {
-              ctx.report(info(`filter: dropped reference to '${dropped}' from Prop.allowedComponents on '${c.name}'`, { componentName: c.name }))
-            }
-            return { ...p, allowedComponents: filtered }
-          })
-          // Cleanup slots: preferredComponents
-          const newSlots = c.slots.map((s) => {
-            const filtered = s.preferredComponents.filter(name => !droppedComponentNames.has(name))
-            if (filtered.length === s.preferredComponents.length) return s
-            for (const dropped of [...s.preferredComponents].filter(n => droppedComponentNames.has(n)).sort()) {
-              ctx.report(info(`filter: dropped reference to '${dropped}' from Slot.preferredComponents on '${c.name}'`, { componentName: c.name, slotName: s.name }))
-            }
-            return { ...s, preferredComponents: filtered }
-          })
-          if (newProps !== c.props || newSlots !== c.slots)
-            next = { ...next, props: newProps, slots: newSlots }
-        }
-        // Cleanup tokensUsed: drop entries whose tokenName matches a dropped token name
-        if (sortedDroppedTokens.length > 0) {
-          const filteredRefs = next.tokensUsed.filter(tu => !droppedTokenNames.has(tu.tokenName))
-          if (filteredRefs.length !== next.tokensUsed.length) {
-            for (const dropped of [...next.tokensUsed].map(tu => tu.tokenName).filter(n => droppedTokenNames.has(n)).sort()) {
-              ctx.report(info(`filter: dropped tokens-used reference to '${dropped}' on '${c.name}'`, { componentName: c.name, tokenName: dropped }))
-            }
-            next = { ...next, tokensUsed: filteredRefs }
+          let next = c
+          // Cleanup props: instanceSwap.allowedComponents
+          if (sortedDroppedComponents.length > 0) {
+            const newProps = c.props.map((p) => {
+              if (p.kind !== 'instanceSwap')
+                return p
+              const filtered = p.allowedComponents.filter(name => !droppedComponentNames.has(name))
+              if (filtered.length === p.allowedComponents.length)
+                return p
+              for (const dropped of [...p.allowedComponents].filter(n => droppedComponentNames.has(n)).sort()) {
+                ctx.report(info(`filter: dropped reference to '${dropped}' from Prop.allowedComponents on '${c.name}'`, { componentName: c.name }))
+              }
+              return { ...p, allowedComponents: filtered }
+            })
+            // Cleanup slots: preferredComponents
+            const newSlots = c.slots.map((s) => {
+              const filtered = s.preferredComponents.filter(name => !droppedComponentNames.has(name))
+              if (filtered.length === s.preferredComponents.length)
+                return s
+              for (const dropped of [...s.preferredComponents].filter(n => droppedComponentNames.has(n)).sort()) {
+                ctx.report(info(`filter: dropped reference to '${dropped}' from Slot.preferredComponents on '${c.name}'`, { componentName: c.name, slotName: s.name }))
+              }
+              return { ...s, preferredComponents: filtered }
+            })
+            if (newProps !== c.props || newSlots !== c.slots)
+              next = { ...next, props: newProps, slots: newSlots }
           }
-        }
-        return next
-      })
+          // Cleanup tokensUsed: drop entries whose tokenName matches a dropped token name
+          if (sortedDroppedTokens.length > 0) {
+            const filteredRefs = next.tokensUsed.filter(tu => !droppedTokenNames.has(tu.tokenName))
+            if (filteredRefs.length !== next.tokensUsed.length) {
+              for (const dropped of [...next.tokensUsed].map(tu => tu.tokenName).filter(n => droppedTokenNames.has(n)).sort()) {
+                ctx.report(info(`filter: dropped tokens-used reference to '${dropped}' on '${c.name}'`, { componentName: c.name, tokenName: dropped }))
+              }
+              next = { ...next, tokensUsed: filteredRefs }
+            }
+          }
+          return next
+        })
       : intermediate
 
     // 5. Token-alias dangling-ref check (D3-13). Walk surviving tokens, emit warn
