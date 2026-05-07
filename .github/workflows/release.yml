@@ -33,9 +33,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build
-        run: pnpm -r build
-
+      # NOTE: no standalone `pnpm -r build` step in Phase 1.
+      # Phase 7 will uncomment `publish:` below; the `release` script
+      # (`pnpm -r build && changeset publish`) builds AFTER `version:`
+      # bumps package.json files, so dist files reflect the new version.
+      # Adding a build step here would produce dist with stale versions.
       - name: Create Release Pull Request
         uses: changesets/action@v1
         with:
