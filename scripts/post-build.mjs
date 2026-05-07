@@ -26,7 +26,8 @@ for (const entry of entries) {
   const to = `dist/${entry}.d.mts`
   try {
     await stat(from)
-  } catch {
+  }
+  catch {
     // Source file missing — nothing to rename. Likely tsup didn't emit ESM dts for
     // this entry (e.g., dts: false or a build error). Skip silently.
     continue

@@ -1,7 +1,7 @@
 {
   "name": "designspec-monorepo",
-  "private": true,
   "type": "module",
+  "private": true,
   "packageManager": "pnpm@10.33.4",
   "engines": {
     "node": ">=22"

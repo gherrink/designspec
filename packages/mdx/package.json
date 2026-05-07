@@ -1,9 +1,8 @@
 {
   "name": "@designspec/mdx",
-  "version": "0.0.0",
   "type": "module",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.mjs",
+  "version": "0.0.0",
+  "sideEffects": false,
   "exports": {
     ".": {
       "import": {
@@ -16,19 +15,20 @@
       }
     }
   },
-  "files": ["dist", "README.md", "LICENSE"],
-  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "files": ["LICENSE", "README.md", "dist"],
   "publishConfig": {
     "access": "public"
   },
   "engines": {
     "node": ">=22"
   },
-  "dependencies": {
-    "@designspec/core": "workspace:*"
-  },
   "scripts": {
     "build": "tsup && node ../../scripts/post-build.mjs index",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@designspec/core": "workspace:*"
   }
 }
