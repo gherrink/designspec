@@ -27,5 +27,11 @@
   "scripts": {
     "build": "tsup && node ../../scripts/post-build.mjs index",
     "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "zod": "^4.4.0"
+  },
+  "devDependencies": {
+    "zod": "^4.4.0"
   }
 }
