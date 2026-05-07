@@ -12,6 +12,8 @@ import type { Ir } from '../../src/ir/types.ts'
  *   - tests/ir/helpers.test.ts (findComponent, mapComponents, immutability)
  *   - tests/ir/validate.test.ts (happy path)
  * D2-26 fixture #2.
+ *
+ * Phase 3 (D3-31): IconStar and IconArrow appended so rename ref-update tests have materialized references for `Prop.allowedComponents: ['IconStar', 'IconArrow']` and `Slot.preferredComponents: ['IconStar']` to walk.
  */
 export const singleButton = {
   source: {
@@ -62,6 +64,26 @@ export const singleButton = {
         entries: { 'tone=secondary': { description: 'Secondary tone variant.' } },
       },
       notes: ['Use Title Case for button labels.'],
+    },
+    {
+      id: 'cmp-icon-star',
+      name: 'IconStar',
+      source: { figmaKey: 'figma-key-icon-star', figmaName: 'IconStar', nodeId: '2:1' },
+      props: [],
+      slots: [],
+      tokensUsed: [],
+      variants: null,
+      notes: [],
+    },
+    {
+      id: 'cmp-icon-arrow',
+      name: 'IconArrow',
+      source: { figmaKey: 'figma-key-icon-arrow', figmaName: 'IconArrow', nodeId: '2:2' },
+      props: [],
+      slots: [],
+      tokensUsed: [],
+      variants: null,
+      notes: [],
     },
   ],
 } satisfies Ir
