@@ -43,7 +43,14 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   2. `@designspec/core` exports `SourceAdapter`, `Emitter`, `Logger`, `Issue`, `IssueLocation` per CON-source-emitter-interfaces and CON-issue-shape; the surface is committed under semver from v1 (ADR-0007).
   3. `@designspec/core` exports `defineConfig` (identity helper for type inference, per ADR-0005) and the `Config`/`ResolvedConfig` types, plus a Zod-backed `validateConfig`.
   4. IR helpers `findComponent`, `findToken`, `mapComponents`, `mapTokens` are exported and unit-tested against fixtures (counts toward v1 acceptance criterion #7).
-**Plans**: TBD
+**Plans:** 7 plans
+- [ ] 02-01-PLAN.md — Wave 0: install Zod ^4.4.0 peerDep + scaffold fixtures + Equals helper
+- [ ] 02-02-PLAN.md — Wave 1: ship the IR types (10 roots; mandatory D2-23/D2-24 doc-comments; zero runtime imports)
+- [ ] 02-03-PLAN.md — Wave 2: ship interface contracts (4 + barrel), Pipeline types, Config/ResolvedConfig + defineConfig
+- [ ] 02-04-PLAN.md — Wave 2 (TDD): IR Zod schemas + validateIr + IR helpers (Patterns 1-5)
+- [ ] 02-05-PLAN.md — Wave 3 (TDD): ConfigSchema + validateConfig + interface-side unit tests
+- [ ] 02-06-PLAN.md — Wave 4: public-surface barrel + drift tests + delete legacy smoke
+- [ ] 02-07-PLAN.md — Wave 5: bundled minor changeset (0.0.0 -> 0.1.0 across all five packages)
 
 ### Phase 3: Pipeline & built-in transforms
 **Goal**: `@designspec/core` runs an ordered, synchronous pipeline of pure `(ir, ctx) => ir` transforms and ships the four built-ins called out in ADR-0004.
@@ -123,7 +130,7 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Repo scaffolding | 0/TBD | Not started | - |
-| 2. Core IR & interfaces | 0/TBD | Not started | - |
+| 2. Core IR & interfaces | 0/7 | Planned | - |
 | 3. Pipeline & built-in transforms | 0/TBD | Not started | - |
 | 4. Figma source adapter | 0/TBD | Not started | - |
 | 5. MDX emitter | 0/TBD | Not started | - |
