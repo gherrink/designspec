@@ -1,0 +1,27 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Build outputs
+dist
+*.tsbuildinfo
+
+# Test outputs
+coverage
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Editor / tooling state
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# Changesets — ignore the markdown changesets but keep config + README
+.changeset/*.md
+!.changeset/README.md
+!.changeset/config.json
