@@ -23,11 +23,11 @@ files_reviewed_list:
   - packages/core/tests/public-surface.test.ts
   - .changeset/phase-3-pipeline-transforms.md
 findings:
-  critical: 2
-  warning: 1
+  critical: 0
+  warning: 0
   info: 1
-  total: 4
-status: issues_found
+  total: 1
+status: clean
 ---
 
 # Phase 3: Code Review Report
@@ -35,15 +35,33 @@ status: issues_found
 **Reviewed:** 2026-05-07T00:00:00Z
 **Depth:** standard
 **Files Reviewed:** 18
-**Status:** issues_found
+**Status:** clean (after Iteration 2 fixes)
 
 ## Summary
 
-Phase 3 ships `runPipeline` and four built-in transforms (`filter`, `rename`, `groupVariants`, `annotate`). The runner and the `annotate`/`groupVariants` transforms are clean. Two correctness defects were found — one in `filter.ts` (a reference equality check that is always-true due to `Array.map()` semantics) and one in `rename.ts` (token collision detection promised by the D3-17 spec and the function docstring is not implemented). A warning-level structural-sharing issue in the `filter.ts` `tokensChanged` flag is also noted. The test suite exercises the happy paths well but has a coverage gap for token-rename collisions.
+Phase 3 ships `runPipeline` and four built-in transforms (`filter`, `rename`, `groupVariants`, `annotate`). Iteration 1 found two critical correctness defects and one warning. All three have been resolved in commits `d1654ab` and `1191a47`. The remaining open item is the Iteration 1 INFO finding (IN-01: redundant double-import pattern in `transforms/index.ts`), which carries no correctness or security risk. No new issues were introduced by the fixes.
 
 ---
 
-## Critical Issues
+## Iteration 2 — Fix Verification
+
+**Verified against commits:** `d1654ab` (CR-01 + WR-01 in `filter.ts`) and `1191a47` (CR-02 in `rename.ts` + new test in `rename.test.ts`)
+
+### CR-01 — RESOLVED
+
+`filter.ts` lines 98–125 now declare `propsChanged` and `slotsChanged` boolean flags (lines 98–99) inside the `mapComponents` callback. Each flag is set to `true` only when the corresponding `.map()` finds an actual change that passes the length check guard (lines 110 and 122 respectively). The rebuild guard at line 124 is `if (propsChanged || slotsChanged)`, replacing the previous always-true `newProps !== c.props` reference comparison. Components with no `instanceSwap` props and no affected slots are now returned by reference unchanged, restoring the Pattern 5 structural-sharing invariant.
+
+### CR-02 — RESOLVED
+
+`rename.ts` lines 78–96 contain a new `tokenMap` collision-detection block (section `// 3a. Detect token-name collisions (D3-17)`). The block is symmetric with the component collision block at lines 47–64: it builds a `tokenNewToOld` reverse map, collects names with `olds.length > 1`, sorts them for determinism, and emits a `warn` Issue via `ctx.report(warn(...))` with the same message format. A corresponding test at `rename.test.ts:74-83` maps `color.bg.primary` and `color.surface` both to `color.shared` using the `multiModeTokens` fixture, asserts a warn issue whose message contains both old names and the collision target, and asserts the rename is still applied. The token-collision path is now exercised.
+
+### WR-01 — RESOLVED
+
+`filter.ts` lines 56–59 restructure the per-collection logic to check `if (kept.length === collection.variables.length) return collection` before setting `tokensChanged = true`. The flag is now set only after the early-return guard, eliminating the contamination bug where a `tokensChanged = true` set by an earlier collection caused all subsequent collections to be needlessly rebuilt as `{ ...collection, variables: kept }` even when nothing was dropped from them.
+
+---
+
+## Iteration 1 Findings (Audit Trail)
 
 ### CR-01: `filter.ts` — `newProps !== c.props` is always `true` after `.map()`, collapsing every surviving component when any component was dropped
 
@@ -122,8 +140,6 @@ A corresponding test should be added to `rename.test.ts` mirroring the component
 
 ---
 
-## Warnings
-
 ### WR-01: `filter.ts` — `tokensChanged` flag set inside `.map()` callback causes unnecessary spreads on subsequent unchanged collections
 
 **File:** `packages/core/src/transforms/filter.ts:56-58`
@@ -190,5 +206,6 @@ Consider adding a public-surface test for `core.filter`, `core.annotate`, `core.
 ---
 
 _Reviewed: 2026-05-07T00:00:00Z_
+_Iteration 2 verified: 2026-05-07T00:00:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
