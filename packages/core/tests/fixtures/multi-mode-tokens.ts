@@ -1,4 +1,3 @@
-// @ts-expect-error Plan 02-02 ships src/ir/types.ts; until then this import is unresolved (per plan 02-01 Wave 0 forward-reference contract). Plan 02-02 MUST remove this directive.
 import type { Ir } from '../../src/ir/types.ts'
 
 /**
