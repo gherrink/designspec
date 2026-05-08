@@ -1,9 +1,9 @@
 /**
  * Body composition (D5-07).
  *
- * SPEC INTERPRETATION: D5-07 / SC2 reference "the `## Reference` section" — this
- * refers to the CONCEPTUAL delimited block, NOT a literal `## Reference` Markdown
- * heading in the output. No `## Reference` heading is emitted.
+ * SPEC INTERPRETATION (D5-07): The spec mentions a conceptual "reference section"
+ * delimited by the HTML comment markers. This is NOT a literal Markdown heading
+ * in the output — no heading is emitted. The delimiter pair IS the section boundary.
  *
  * Layout:
  *   <description verbatim, omitted if absent>
@@ -13,7 +13,7 @@
  *   <props table (omit if empty)>
  *   <slots table (omit if empty)>
  *   <tokens table (omit if empty)>
- *   <blank line + ## Notes section (omit if notes empty)>
+ *   <blank line + Notes section (omit if notes empty)>
  *   <!-- designspec:reference:end -->
  *
  * When `existingFile` is provided AND contains delimiters: spliceReference()
@@ -53,9 +53,8 @@ export interface ComposeBodyResult {
 }
 
 function renderReferenceBlock(component: SerializableComponent): string {
-  // NOTE: No leading `## Reference` heading — the delimiter pair IS the section
-  // (per D5-07 spec interpretation). composeBody never emits a `## Reference`
-  // heading.
+  // NOTE: No section heading emitted — the delimiter pair IS the section boundary
+  // (per D5-07 spec interpretation). Only DELIMITER_START/END + tables + Notes.
   const parts: string[] = [DELIMITER_START]
   const tables = [
     renderVariantsTable(component.variants),
