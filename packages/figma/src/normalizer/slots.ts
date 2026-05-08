@@ -1,13 +1,123 @@
 import type { Issue, Logger, Slot } from '@designspec/core'
 import type { FigmaNodeBase, FigmaPropertyDef } from '../client/types.ts'
+import { info, warn } from '@designspec/core'
+import { sanitizeSlotName } from './names.js'
 
 /**
- * RED stub — implementation lands in Task 2 GREEN.
+ * Map SLOT-typed `componentPropertyDefinitions` to `Slot[]` (D4-14, D4-15,
+ * D4-16; Pitfalls 6, 7).
+ *
+ * Returns `{ slots, issues }`. Callers (Plan 08's component normalizer) stamp
+ * `source: 'source'` per D4-29.
+ *
+ * Per D4-15: a component with zero SLOT entries returns `slots: []` + a
+ * `log.debug(...)` trace — NOT a `warn`. Empty slots is a legitimate state.
+ *
+ * Per D4-16:
+ *   - Sanitize trailing `#N:M` from the property name.
+ *   - Read `description` from `def.description`.
+ *   - Resolve `preferredValues` against `componentKeyToName` (Pitfall 7 — keys);
+ *     out-of-scope keys drop + `warn(message, { componentName, slotName })`.
+ *   - Locate the SlotNode child in the component's tree (`children.find(c =>
+ *     c.type === 'SLOT' && sanitized(c.name) === slotName)`).
+ *   - `hasDefaultContent = (slotNode?.children?.length ?? 0) > 0`.
+ *   - `nodeId = slotNode?.id` (omitted via conditional spread when not found;
+ *     emit `info` Issue per D4-16).
+ *
+ * Per Pitfall 6: dedup post-sanitize. If two slot definitions resolve to the
+ * same name, append `2`, `3`, … to subsequent collisions and `warn` with the
+ * raw Figma key for traceability.
  */
 export function extractSlots(
-  _node: { name?: string, componentPropertyDefinitions?: Record<string, FigmaPropertyDef>, children?: FigmaNodeBase[] },
-  _componentKeyToName: Map<string, string>,
-  _log: Logger,
+  node: { name?: string, componentPropertyDefinitions?: Record<string, FigmaPropertyDef>, children?: FigmaNodeBase[] },
+  componentKeyToName: Map<string, string>,
+  log: Logger,
 ): { slots: Slot[], issues: Omit<Issue, 'source'>[] } {
-  throw new Error('extractSlots not yet implemented (RED)')
+  const cpd = node.componentPropertyDefinitions ?? {}
+  const slotEntries = Object.entries(cpd).filter(([, def]) => def.type === 'SLOT')
+
+  if (slotEntries.length === 0) {
+    log.debug(`component '${node.name ?? '<unknown>'}' has no SLOT-typed properties; emitting empty slots[]`)
+    return { slots: [], issues: [] }
+  }
+
+  const issues: Omit<Issue, 'source'>[] = []
+  const slots: Slot[] = []
+  const usedNames = new Map<string, number>() // for dedup (Pitfall 6)
+
+  for (const [rawName, def] of slotEntries) {
+    let slotName = sanitizeSlotName(rawName)
+
+    // Pitfall 6 — dedup post-suffix-strip
+    const previousCount = usedNames.get(slotName)
+    if (previousCount !== undefined) {
+      const next = previousCount + 1
+      usedNames.set(slotName, next)
+      const dedupedName = `${slotName}${next}`
+      issues.push(warn(
+        `slot '${slotName}' on '${node.name ?? '<unknown>'}' has duplicate name after suffix-strip; renamed to '${dedupedName}' (raw key='${rawName}')`,
+        { componentName: node.name, slotName: dedupedName },
+      ))
+      slotName = dedupedName
+    }
+    else {
+      usedNames.set(slotName, 1)
+    }
+
+    // Resolve preferredValues (Pitfall 7 — keys, not ids)
+    const preferredComponents: string[] = []
+    for (const pv of def.preferredValues ?? []) {
+      const resolved = componentKeyToName.get(pv.key)
+      if (resolved) {
+        preferredComponents.push(resolved)
+      }
+      else {
+        issues.push(warn(
+          `slot '${slotName}' on '${node.name ?? '<unknown>'}' references out-of-scope component (key=${pv.key})`,
+          { componentName: node.name, slotName },
+        ))
+      }
+    }
+
+    // Find SlotNode child (D4-16)
+    const slotNode = findSlotNode(node.children ?? [], slotName)
+    let hasDefaultContent = false
+    let nodeIdField: { nodeId?: string } = {}
+    if (slotNode) {
+      hasDefaultContent = Array.isArray(slotNode.children) && slotNode.children.length > 0
+      nodeIdField = { nodeId: slotNode.id }
+    }
+    else {
+      issues.push(info(
+        `slot '${slotName}' on '${node.name ?? '<unknown>'}': SlotNode child not found in main component tree; nodeId omitted`,
+        { componentName: node.name, slotName },
+      ))
+    }
+
+    const description = def.description
+    const slot: Slot = {
+      name: slotName,
+      ...(description ? { description } : {}),
+      preferredComponents,
+      hasDefaultContent,
+      ...nodeIdField,
+    }
+    slots.push(slot)
+  }
+
+  return { slots, issues }
+}
+
+/**
+ * Locate a SlotNode child by sanitized name. Searches direct children only
+ * (Figma's SlotNode appears as a direct child of the COMPONENT).
+ */
+function findSlotNode(children: FigmaNodeBase[], slotName: string): FigmaNodeBase | undefined {
+  for (const child of children) {
+    if (child.type !== 'SLOT')
+      continue
+    if (sanitizeSlotName(child.name) === slotName)
+      return child
+  }
+  return undefined
 }
