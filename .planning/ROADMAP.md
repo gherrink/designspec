@@ -80,7 +80,17 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   3. Components map to Component IR per CON-component-pipeline: `VARIANT` properties feed `VariantMatrix` (never `Prop[]`); `BOOLEAN`/`TEXT`/`INSTANCE_SWAP` become `Prop` entries; `SLOT` properties become `Slot` entries (native Figma Slots only — no heuristic inference per technical-spec Resolved Question #1); slot fields populated as specified (sanitized `name`, `description`, `preferredComponents` resolved from `preferredValues`, `hasDefaultContent`, `nodeId`); `Component.description` is read verbatim from Figma.
   4. Token references are detected on fills/strokes/effects/typography only when Figma's API reports `boundVariables` (per technical-spec Resolved Question #2 / PRD Resolved Decision #7) — no value-based inference, no floating-point tolerance; the opt-in `transforms.inferTokens()` is exported for users who need to backfill in pre-variable files.
   5. `figmaSource(opts) => SourceAdapter` factory is exported; unit tests cover normalizers and fixture-based component traversal scenarios (counts toward v1 acceptance criterion #7); no live Figma calls in CI per CON-testing-strategy.
-**Plans**: TBD
+**Plans:** 10 plans
+- [ ] 04-01-PLAN.md — Wave 0: test infrastructure, fixtures, helpers, package.json scripts patch
+- [ ] 04-02-PLAN.md — Wave 1 (TDD): retry helper + FigmaApiError + client types
+- [ ] 04-03-PLAN.md — Wave 2 (TDD): FigmaClient class with X-Figma-Token auth
+- [ ] 04-04-PLAN.md — Wave 2 (TDD): normalizeTokens (Variables → Token IR + two-pass alias resolution)
+- [ ] 04-05-PLAN.md — Wave 2 (TDD): document-tree extractor + names utilities
+- [ ] 04-06-PLAN.md — Wave 2 (TDD): extractProps + extractSlots
+- [ ] 04-07-PLAN.md — Wave 2 (TDD): extractTokenRefs + inferTokens transform
+- [ ] 04-08-PLAN.md — Wave 3 (TDD): normalizeComponent (composes Wave 2 outputs)
+- [ ] 04-09-PLAN.md — Wave 4: defaultNormalizer + figmaSource() factory + live test
+- [ ] 04-10-PLAN.md — Wave 5: public surface barrel + drift test + bundled changeset
 
 ### Phase 5: MDX emitter
 **Goal**: `@designspec/mdx` writes one MDX file per top-level component, in a stable diff-friendly shape, preserving any user-authored content outside the delimited generated region.
