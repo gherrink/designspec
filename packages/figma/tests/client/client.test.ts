@@ -94,6 +94,28 @@ describe('figmaClient (D4-03, D4-04)', () => {
     expect((caught as FigmaApiError).retryable).toBe(false)
   })
 
+  it('test 5b (WR-06): 2xx response with malformed JSON body → FigmaApiError(retryable: false), NOT raw SyntaxError', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('not json', { status: 200, headers: { 'content-type': 'application/json' } }))
+    const { logger, captured } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    let caught: unknown = null
+    try {
+      await client.getFile('id')
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(FigmaApiError)
+    expect((caught as FigmaApiError).status).toBe(200)
+    expect((caught as FigmaApiError).retryable).toBe(false)
+    expect((caught as FigmaApiError).figmaMessage).toContain('2xx response body parse failed')
+    // Defense in depth: token never appears in error.message, error fields, OR captured logs.
+    const errSerialized = JSON.stringify(caught as FigmaApiError, Object.getOwnPropertyNames(caught as FigmaApiError))
+    expect(errSerialized.includes(SENTINEL_TOKEN)).toBe(false)
+    const logsSerialized = JSON.stringify(captured)
+    expect(logsSerialized.includes(SENTINEL_TOKEN)).toBe(false)
+  })
+
   it('test 6 (security — Logger.ts:13-16, D4-30): token NEVER lands in any log entry meta', async () => {
     fetchMock.mockResolvedValueOnce(ok({ name: 'X', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
     const { logger, captured } = silentLogger()

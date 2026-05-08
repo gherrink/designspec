@@ -70,7 +70,21 @@ export class FigmaClient {
         },
       })
       if (response.status >= 200 && response.status < 300) {
-        const result = await response.json() as T
+        // WR-06: malformed-JSON in a 2xx body would otherwise propagate as
+        // a raw `SyntaxError` past `retry()` and out of `pull()`. Wrap so
+        // callers catching `FigmaApiError` get a structured error and the
+        // CLI's exit-code mapping still applies.
+        let result: T
+        try {
+          result = await response.json() as T
+        }
+        catch (e) {
+          throw new FigmaApiError({
+            status: response.status,
+            retryable: false,
+            figmaMessage: `2xx response body parse failed: ${e instanceof Error ? e.message : 'unknown'}`,
+          })
+        }
         return { status: response.status, result }
       }
       // Retryable / non-retryable handling delegated to retry(); just surface status + Retry-After.
