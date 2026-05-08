@@ -89,7 +89,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] 04-06-PLAN.md — Wave 2 (TDD): extractProps + extractSlots
 - [x] 04-07-PLAN.md — Wave 2 (TDD): extractTokenRefs + inferTokens transform
 - [x] 04-08-PLAN.md — Wave 3 (TDD): normalizeComponent (composes Wave 2 outputs)
-- [ ] 04-09-PLAN.md — Wave 4: defaultNormalizer + figmaSource() factory + live test
+- [x] 04-09-PLAN.md — Wave 4: defaultNormalizer + figmaSource() factory + live test
 - [ ] 04-10-PLAN.md — Wave 5: public surface barrel + drift test + bundled changeset
 
 ### Phase 5: MDX emitter

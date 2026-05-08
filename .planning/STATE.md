@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Plan 04-08 complete (Wave 3 normalizeComponent shipped); Plan 04-09 next (defaultNormalizer + figmaSource factory)
-last_updated: "2026-05-08T05:52:35.623Z"
+stopped_at: Plan 04-09 complete (defaultNormalizer + figmaSource shipped); Plan 04-10 next (public surface barrel + drift test + changeset)
+last_updated: "2026-05-08T06:13:43.107Z"
 last_activity: 2026-05-08
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 32
-  completed_plans: 30
-  percent: 94
+  completed_plans: 31
+  percent: 97
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 ## Current Position
 
 Phase: 04 (figma-source-adapter) — EXECUTING
-Plan: 9 of 10
+Plan: 10 of 10
 Status: Ready to execute
 Last activity: 2026-05-08
 
-Progress: [█████████░] 94%
+Progress: [██████████] 97%
 
 ## Performance Metrics
 
@@ -56,6 +56,7 @@ Progress: [█████████░] 94%
 | Phase 04 P02 | ~6 minutes | 2 tasks | 4 files |
 | Phase 04 P06 | 3 minutes | 2 tasks | 4 files |
 | Phase 04 P08 | 3 minutes | 2 tasks | 2 files |
+| Phase 04 P09 | 8m | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -70,6 +71,9 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - [Phase 04]: Plan 04-06: Slot dedup uses Map<sanitized,count>; warn carries raw Figma key for traceability — Open Question 3 RESOLVED dedup-with-warn.
 - [Phase 04]: Plan 04-06: extractProps mutates caller-supplied issues array; extractSlots returns its own { slots, issues } tuple — asymmetric by design to match Plan 08's accumulation pattern.
 - [Phase 04]: Plan 04-08: normalizeComponent composer threads issues across asymmetric Wave 2 APIs (props mutates, slots returns tuple, tokenRefs mutates) — verified by 6 fixture-backed tests. — Composer pattern shipping the per-component normalizer (D4-09 step 5); Plan 09's defaultNormalizer will overlay variants via groupVariantsHelper (D4-09 step 6).
+- [Phase 04]: Plan 04-09: defaultNormalizer composes 7-step D4-09 pipeline imperatively (NOT runPipeline) — groupVariantsHelper called directly with parentSetKey-based match predicate per COMPONENT_SET; multi-axis variant sets emit warn + flatten secondary axes into Component.notes (Open Question 2 RESOLVED).
+- [Phase 04]: Plan 04-09: figmaSource() factory wires FigmaClient + defaultNormalizer behind SourceAdapter; token from opts.token ?? process.env.FIGMA_TOKEN, never written to disk (T-04-09-01) and never reaches log meta (T-04-09-02 — verified by sentinel-token assertion).
+- [Phase 04]: Plan 04-09: Fixed latent Phase 1 bug in vitest.live.config.ts — pinned root via import.meta.url so 'pnpm test:live' resolves the relative include glob correctly. Phase 1 left this latent because tests/live/ was empty until Plan 04-09.
 
 ### Pending Todos
 
@@ -91,6 +95,6 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-08T05:51:55.122Z
-Stopped at: Plan 04-08 complete (Wave 3 normalizeComponent shipped); Plan 04-09 next (defaultNormalizer + figmaSource factory)
+Last session: 2026-05-08T06:13:43.098Z
+Stopped at: Plan 04-09 complete (defaultNormalizer + figmaSource shipped); Plan 04-10 next (public surface barrel + drift test + changeset)
 Resume file: None
