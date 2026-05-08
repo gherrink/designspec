@@ -80,7 +80,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   3. Components map to Component IR per CON-component-pipeline: `VARIANT` properties feed `VariantMatrix` (never `Prop[]`); `BOOLEAN`/`TEXT`/`INSTANCE_SWAP` become `Prop` entries; `SLOT` properties become `Slot` entries (native Figma Slots only — no heuristic inference per technical-spec Resolved Question #1); slot fields populated as specified (sanitized `name`, `description`, `preferredComponents` resolved from `preferredValues`, `hasDefaultContent`, `nodeId`); `Component.description` is read verbatim from Figma.
   4. Token references are detected on fills/strokes/effects/typography only when Figma's API reports `boundVariables` (per technical-spec Resolved Question #2 / PRD Resolved Decision #7) — no value-based inference, no floating-point tolerance; the opt-in `transforms.inferTokens()` is exported for users who need to backfill in pre-variable files.
   5. `figmaSource(opts) => SourceAdapter` factory is exported; unit tests cover normalizers and fixture-based component traversal scenarios (counts toward v1 acceptance criterion #7); no live Figma calls in CI per CON-testing-strategy.
-**Plans:** 7/10 plans executed
+**Plans:** 8/10 plans executed
 - [x] 04-01-PLAN.md — Wave 0: test infrastructure, fixtures, helpers, package.json scripts patch
 - [x] 04-02-PLAN.md — Wave 1 (TDD): retry helper + FigmaApiError + client types
 - [x] 04-03-PLAN.md — Wave 2 (TDD): FigmaClient class with X-Figma-Token auth
@@ -88,7 +88,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] 04-05-PLAN.md — Wave 2 (TDD): document-tree extractor + names utilities
 - [x] 04-06-PLAN.md — Wave 2 (TDD): extractProps + extractSlots
 - [x] 04-07-PLAN.md — Wave 2 (TDD): extractTokenRefs + inferTokens transform
-- [ ] 04-08-PLAN.md — Wave 3 (TDD): normalizeComponent (composes Wave 2 outputs)
+- [x] 04-08-PLAN.md — Wave 3 (TDD): normalizeComponent (composes Wave 2 outputs)
 - [ ] 04-09-PLAN.md — Wave 4: defaultNormalizer + figmaSource() factory + live test
 - [ ] 04-10-PLAN.md — Wave 5: public surface barrel + drift test + bundled changeset
 
@@ -149,7 +149,7 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 1. Repo scaffolding | 0/TBD | Not started | - |
 | 2. Core IR & interfaces | 0/7 | Planned | - |
 | 3. Pipeline & built-in transforms | 7/7 | Complete   | 2026-05-07 |
-| 4. Figma source adapter | 7/10 | In Progress|  |
+| 4. Figma source adapter | 8/10 | In Progress|  |
 | 5. MDX emitter | 0/TBD | Not started | - |
 | 6. Style Dictionary emitter | 0/TBD | Not started | - |
 | 7. CLI integration | 0/TBD | Not started | - |
