@@ -1,0 +1,53 @@
+{
+  "name": "Bound Color Fixture",
+  "lastModified": "2026-01-01T00:00:00Z",
+  "version": "v1",
+  "schemaVersion": 0,
+  "styles": {},
+  "componentSets": {},
+  "components": {
+    "card-bound-key": {
+      "key": "card-bound-key",
+      "name": "Card",
+      "description": "",
+      "componentSetId": ""
+    }
+  },
+  "document": {
+    "id": "0:0",
+    "name": "Document",
+    "type": "DOCUMENT",
+    "children": [
+      {
+        "id": "0:1",
+        "name": "Page 1",
+        "type": "CANVAS",
+        "children": [
+          {
+            "id": "1:80",
+            "key": "card-bound-key",
+            "name": "Card",
+            "type": "COMPONENT",
+            "componentPropertyDefinitions": {},
+            "children": [
+              {
+                "id": "1:81",
+                "name": "Background",
+                "type": "FRAME",
+                "fills": [
+                  {
+                    "type": "SOLID",
+                    "color": { "r": 0, "g": 0, "b": 1, "a": 1 },
+                    "boundVariables": {
+                      "color": { "type": "VARIABLE_ALIAS", "id": "VariableID:1:1" }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

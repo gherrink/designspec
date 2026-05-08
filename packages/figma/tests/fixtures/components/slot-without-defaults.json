@@ -1,0 +1,50 @@
+{
+  "name": "Slot Without Defaults Fixture",
+  "lastModified": "2026-01-01T00:00:00Z",
+  "version": "v1",
+  "schemaVersion": 0,
+  "styles": {},
+  "componentSets": {},
+  "components": {
+    "card-empty-slot-key": {
+      "key": "card-empty-slot-key",
+      "name": "Card",
+      "description": "",
+      "componentSetId": ""
+    }
+  },
+  "document": {
+    "id": "0:0",
+    "name": "Document",
+    "type": "DOCUMENT",
+    "children": [
+      {
+        "id": "0:1",
+        "name": "Page 1",
+        "type": "CANVAS",
+        "children": [
+          {
+            "id": "1:60",
+            "key": "card-empty-slot-key",
+            "name": "Card",
+            "type": "COMPONENT",
+            "componentPropertyDefinitions": {
+              "content#0:1": {
+                "type": "SLOT",
+                "description": "Card body content (no defaults)"
+              }
+            },
+            "children": [
+              {
+                "id": "1:43",
+                "name": "content",
+                "type": "SLOT",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

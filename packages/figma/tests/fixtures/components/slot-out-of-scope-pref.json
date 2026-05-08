@@ -1,0 +1,53 @@
+{
+  "name": "Slot Out Of Scope Pref Fixture",
+  "lastModified": "2026-01-01T00:00:00Z",
+  "version": "v1",
+  "schemaVersion": 0,
+  "styles": {},
+  "componentSets": {},
+  "components": {
+    "card-oos-slot-key": {
+      "key": "card-oos-slot-key",
+      "name": "Card",
+      "description": "",
+      "componentSetId": ""
+    }
+  },
+  "document": {
+    "id": "0:0",
+    "name": "Document",
+    "type": "DOCUMENT",
+    "children": [
+      {
+        "id": "0:1",
+        "name": "Page 1",
+        "type": "CANVAS",
+        "children": [
+          {
+            "id": "1:70",
+            "key": "card-oos-slot-key",
+            "name": "Card",
+            "type": "COMPONENT",
+            "componentPropertyDefinitions": {
+              "icon#0:1": {
+                "type": "SLOT",
+                "description": "",
+                "preferredValues": [
+                  { "type": "COMPONENT", "key": "icon-missing-key" }
+                ]
+              }
+            },
+            "children": [
+              {
+                "id": "1:71",
+                "name": "icon",
+                "type": "SLOT",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

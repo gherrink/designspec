@@ -1,0 +1,41 @@
+{
+  "status": 200,
+  "error": false,
+  "meta": {
+    "variableCollections": {
+      "VariableCollectionId:2:1": {
+        "id": "VariableCollectionId:2:1",
+        "name": "Theme",
+        "key": "coll-theme",
+        "modes": [
+          { "modeId": "2:0", "name": "Light" },
+          { "modeId": "2:1", "name": "Dark" }
+        ],
+        "defaultModeId": "2:0",
+        "remote": false,
+        "hiddenFromPublishing": false,
+        "variableIds": [
+          "VariableID:2:1"
+        ]
+      }
+    },
+    "variables": {
+      "VariableID:2:1": {
+        "id": "VariableID:2:1",
+        "name": "color/surface/background",
+        "key": "var-color-surface-background",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "resolvedType": "COLOR",
+        "valuesByMode": {
+          "2:0": { "r": 1, "g": 1, "b": 1, "a": 1 },
+          "2:1": { "r": 0, "g": 0, "b": 0, "a": 1 }
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["ALL_SCOPES"],
+        "codeSyntax": {}
+      }
+    }
+  }
+}

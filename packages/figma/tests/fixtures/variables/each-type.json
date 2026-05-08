@@ -1,0 +1,87 @@
+{
+  "status": 200,
+  "error": false,
+  "meta": {
+    "variableCollections": {
+      "VariableCollectionId:4:1": {
+        "id": "VariableCollectionId:4:1",
+        "name": "Mixed",
+        "key": "coll-mixed",
+        "modes": [
+          { "modeId": "4:0", "name": "Default" }
+        ],
+        "defaultModeId": "4:0",
+        "remote": false,
+        "hiddenFromPublishing": false,
+        "variableIds": [
+          "VariableID:4:1",
+          "VariableID:4:2",
+          "VariableID:4:3",
+          "VariableID:4:4"
+        ]
+      }
+    },
+    "variables": {
+      "VariableID:4:1": {
+        "id": "VariableID:4:1",
+        "name": "color/text/default",
+        "key": "var-color-text-default",
+        "variableCollectionId": "VariableCollectionId:4:1",
+        "resolvedType": "COLOR",
+        "valuesByMode": {
+          "4:0": { "r": 0.1, "g": 0.1, "b": 0.1, "a": 1 }
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["ALL_SCOPES"],
+        "codeSyntax": {}
+      },
+      "VariableID:4:2": {
+        "id": "VariableID:4:2",
+        "name": "size/spacing/md",
+        "key": "var-size-spacing-md",
+        "variableCollectionId": "VariableCollectionId:4:1",
+        "resolvedType": "FLOAT",
+        "valuesByMode": {
+          "4:0": 16
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["ALL_SCOPES"],
+        "codeSyntax": {}
+      },
+      "VariableID:4:3": {
+        "id": "VariableID:4:3",
+        "name": "typography/family/sans",
+        "key": "var-typography-family-sans",
+        "variableCollectionId": "VariableCollectionId:4:1",
+        "resolvedType": "STRING",
+        "valuesByMode": {
+          "4:0": "Inter"
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["ALL_SCOPES"],
+        "codeSyntax": {}
+      },
+      "VariableID:4:4": {
+        "id": "VariableID:4:4",
+        "name": "feature/dark-mode-enabled",
+        "key": "var-feature-dark-mode-enabled",
+        "variableCollectionId": "VariableCollectionId:4:1",
+        "resolvedType": "BOOLEAN",
+        "valuesByMode": {
+          "4:0": true
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["ALL_SCOPES"],
+        "codeSyntax": {}
+      }
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "name": "Variant Set Fixture",
+  "lastModified": "2026-01-01T00:00:00Z",
+  "version": "v1",
+  "schemaVersion": 0,
+  "styles": {},
+  "componentSets": {
+    "button-set-key": {
+      "key": "button-set-key",
+      "name": "Button",
+      "description": "A button with tone variants"
+    }
+  },
+  "components": {
+    "button-primary-key": {
+      "key": "button-primary-key",
+      "name": "Tone=Primary",
+      "description": "",
+      "componentSetId": "1:10"
+    },
+    "button-secondary-key": {
+      "key": "button-secondary-key",
+      "name": "Tone=Secondary",
+      "description": "",
+      "componentSetId": "1:10"
+    }
+  },
+  "document": {
+    "id": "0:0",
+    "name": "Document",
+    "type": "DOCUMENT",
+    "children": [
+      {
+        "id": "0:1",
+        "name": "Page 1",
+        "type": "CANVAS",
+        "children": [
+          {
+            "id": "1:10",
+            "key": "button-set-key",
+            "name": "Button",
+            "type": "COMPONENT_SET",
+            "componentPropertyDefinitions": {
+              "Tone": {
+                "type": "VARIANT",
+                "defaultValue": "Primary",
+                "variantOptions": ["Primary", "Secondary"]
+              }
+            },
+            "children": [
+              {
+                "id": "1:11",
+                "key": "button-primary-key",
+                "name": "Tone=Primary",
+                "type": "COMPONENT",
+                "componentPropertyDefinitions": {},
+                "children": []
+              },
+              {
+                "id": "1:12",
+                "key": "button-secondary-key",
+                "name": "Tone=Secondary",
+                "type": "COMPONENT",
+                "componentPropertyDefinitions": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

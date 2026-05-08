@@ -1,0 +1,45 @@
+{
+  "name": "Traversal Test Fixture",
+  "lastModified": "2026-01-01T00:00:00Z",
+  "version": "v1",
+  "schemaVersion": 0,
+  "styles": {},
+  "componentSets": {},
+  "components": {
+    "card-key": {
+      "key": "card-key",
+      "name": "Card",
+      "description": "A card component",
+      "componentSetId": ""
+    }
+  },
+  "document": {
+    "id": "0:0",
+    "name": "Document",
+    "type": "DOCUMENT",
+    "children": [
+      {
+        "id": "0:1",
+        "name": "Page 1",
+        "type": "CANVAS",
+        "children": [
+          {
+            "id": "1:1",
+            "name": "Container",
+            "type": "FRAME",
+            "children": [
+              {
+                "id": "1:2",
+                "key": "card-key",
+                "name": "Card",
+                "type": "COMPONENT",
+                "componentPropertyDefinitions": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

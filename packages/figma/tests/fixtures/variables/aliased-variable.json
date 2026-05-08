@@ -1,0 +1,68 @@
+{
+  "status": 200,
+  "error": false,
+  "meta": {
+    "variableCollections": {
+      "VariableCollectionId:1:1": {
+        "id": "VariableCollectionId:1:1",
+        "name": "Primitives",
+        "key": "coll-primitives",
+        "modes": [
+          { "modeId": "1:0", "name": "Default" }
+        ],
+        "defaultModeId": "1:0",
+        "remote": false,
+        "hiddenFromPublishing": false,
+        "variableIds": [
+          "VariableID:1:1"
+        ]
+      },
+      "VariableCollectionId:3:1": {
+        "id": "VariableCollectionId:3:1",
+        "name": "Semantic",
+        "key": "coll-semantic",
+        "modes": [
+          { "modeId": "3:0", "name": "Default" }
+        ],
+        "defaultModeId": "3:0",
+        "remote": false,
+        "hiddenFromPublishing": false,
+        "variableIds": [
+          "VariableID:3:1"
+        ]
+      }
+    },
+    "variables": {
+      "VariableID:1:1": {
+        "id": "VariableID:1:1",
+        "name": "color/blue/500",
+        "key": "var-color-blue-500",
+        "variableCollectionId": "VariableCollectionId:1:1",
+        "resolvedType": "COLOR",
+        "valuesByMode": {
+          "1:0": { "r": 0, "g": 0.4, "b": 1, "a": 1 }
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["ALL_SCOPES"],
+        "codeSyntax": {}
+      },
+      "VariableID:3:1": {
+        "id": "VariableID:3:1",
+        "name": "color/action/primary",
+        "key": "var-color-action-primary",
+        "variableCollectionId": "VariableCollectionId:3:1",
+        "resolvedType": "COLOR",
+        "valuesByMode": {
+          "3:0": { "type": "VARIABLE_ALIAS", "id": "VariableID:1:1" }
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["ALL_SCOPES"],
+        "codeSyntax": {}
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "Text Prop Fixture",
+  "lastModified": "2026-01-01T00:00:00Z",
+  "version": "v1",
+  "schemaVersion": 0,
+  "styles": {},
+  "componentSets": {},
+  "components": {
+    "button-text-key": {
+      "key": "button-text-key",
+      "name": "Button",
+      "description": "",
+      "componentSetId": ""
+    }
+  },
+  "document": {
+    "id": "0:0",
+    "name": "Document",
+    "type": "DOCUMENT",
+    "children": [
+      {
+        "id": "0:1",
+        "name": "Page 1",
+        "type": "CANVAS",
+        "children": [
+          {
+            "id": "1:30",
+            "key": "button-text-key",
+            "name": "Button",
+            "type": "COMPONENT",
+            "componentPropertyDefinitions": {
+              "label": {
+                "type": "TEXT",
+                "defaultValue": "Click me"
+              }
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}
