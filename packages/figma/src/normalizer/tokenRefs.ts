@@ -125,9 +125,17 @@ function walkNodeForRefs(
     }
   }
 
-  // Recurse into children
+  // Recurse into children — but STOP at nested COMPONENT/COMPONENT_SET
+  // boundaries (WR-05). The extractor in `extractor/components.ts` already
+  // surfaces nested components as separate `ExtractedComponent` entries;
+  // each is normalized via `normalizeComponent` and gets its own
+  // `extractTokenRefs` walk. Without this guard, an inner component's
+  // bound colors/typography appear in BOTH the outer's `tokensUsed` AND
+  // the inner's — silently double-counting.
   if (Array.isArray(node.children)) {
     for (const child of node.children) {
+      if (child.type === 'COMPONENT' || child.type === 'COMPONENT_SET')
+        continue
       walkNodeForRefs(child, idLookup, refs, issues)
     }
   }
