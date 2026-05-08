@@ -82,7 +82,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   5. `figmaSource(opts) => SourceAdapter` factory is exported; unit tests cover normalizers and fixture-based component traversal scenarios (counts toward v1 acceptance criterion #7); no live Figma calls in CI per CON-testing-strategy.
 **Plans:** 10 plans
 - [x] 04-01-PLAN.md — Wave 0: test infrastructure, fixtures, helpers, package.json scripts patch
-- [ ] 04-02-PLAN.md — Wave 1 (TDD): retry helper + FigmaApiError + client types
+- [x] 04-02-PLAN.md — Wave 1 (TDD): retry helper + FigmaApiError + client types
 - [ ] 04-03-PLAN.md — Wave 2 (TDD): FigmaClient class with X-Figma-Token auth
 - [ ] 04-04-PLAN.md — Wave 2 (TDD): normalizeTokens (Variables → Token IR + two-pass alias resolution)
 - [ ] 04-05-PLAN.md — Wave 2 (TDD): document-tree extractor + names utilities
