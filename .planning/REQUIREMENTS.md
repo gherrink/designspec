@@ -13,7 +13,7 @@ The 9 numbered v1 acceptance criteria from `docs/v1-scope.md` map 1:1 to roadmap
 
 - [ ] **REQ-figma-fetch**: Fetch a Figma file by ID using a personal access token via the Figma REST API. Auth via `FIGMA_TOKEN` env var; authenticated REST call against a configured `fileId` returns a typed file response. Scope: `@designspec/figma`, REST client, auth.
 - [ ] **REQ-token-extract**: Extract Figma Variables (collections, variables, modes, aliases) and emit a Style Dictionary–compatible source format. All collections/modes/variables in the Figma file appear in the Token IR; aliases resolve to internal IR IDs; multi-mode tokens (e.g. light/dark) round-trip through SD. Scope: `@designspec/figma`, Token IR, `@designspec/style-dictionary`.
-- [ ] **REQ-component-extract**: Extract components and component sets, including properties (variant, boolean, instance swap, text, slot) and produce a normalized Component IR. Variant defs feed the `VariantMatrix`, never `Prop[]`; `BOOLEAN`/`TEXT`/`INSTANCE_SWAP` properties become `Prop` entries; `SLOT` properties become `Slot` entries (native Figma Slots only — no heuristic inference). Slot fields populated: sanitized `name`, `description`, `preferredComponents` (resolved from `preferredValues`), `hasDefaultContent`, `nodeId` (used by `validate`, never serialized by emitters). Figma component description read verbatim into `Component.description`. Scope: `@designspec/figma`, Component IR.
+- [x] **REQ-component-extract**: Extract components and component sets, including properties (variant, boolean, instance swap, text, slot) and produce a normalized Component IR. Variant defs feed the `VariantMatrix`, never `Prop[]`; `BOOLEAN`/`TEXT`/`INSTANCE_SWAP` properties become `Prop` entries; `SLOT` properties become `Slot` entries (native Figma Slots only — no heuristic inference). Slot fields populated: sanitized `name`, `description`, `preferredComponents` (resolved from `preferredValues`), `hasDefaultContent`, `nodeId` (used by `validate`, never serialized by emitters). Figma component description read verbatim into `Component.description`. Scope: `@designspec/figma`, Component IR.
 - [ ] **REQ-token-reference-detection**: Detect token references on fills, strokes, effects, and typography only when Figma's API reports `boundVariables` for the property. No value-based inference (a raw hex matching a token's value does NOT produce a reference). Strict matching, no floating-point tolerance. An opt-in `transforms.inferTokens()` is available for users who need to backfill in pre-variable files; not default normalizer behavior. Scope: `@designspec/figma`, Token IR.
 
 ### Core / Pipeline
@@ -93,7 +93,7 @@ Every v1 requirement maps to exactly one phase. Phase derivation follows the bac
 | REQ-pipeline-transforms | Phase 3 | Pending |
 | REQ-figma-fetch | Phase 4 | Pending |
 | REQ-token-extract | Phase 4 | Pending |
-| REQ-component-extract | Phase 4 | Pending |
+| REQ-component-extract | Phase 4 | Complete |
 | REQ-token-reference-detection | Phase 4 | Pending |
 | REQ-mdx-emit | Phase 5 | Pending |
 | REQ-style-dictionary-wrap | Phase 6 | Pending |
