@@ -26,6 +26,7 @@
   },
   "scripts": {
     "build": "tsup && node ../../scripts/post-build.mjs index",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
