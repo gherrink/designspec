@@ -43,26 +43,30 @@ export function extractSlots(
 
   const issues: Omit<Issue, 'source'>[] = []
   const slots: Slot[] = []
-  const usedNames = new Map<string, number>() // for dedup (Pitfall 6)
+  // WR-03: track FINAL emitted names so dedup re-checks against already-
+  // emitted suffix variants. The previous Map<base, count> indexed only the
+  // base name — three slots with raw keys `content#0:1`, `content#0:2`,
+  // `content2` would emit two slots both named `content2`.
+  const finalNames = new Set<string>()
 
   for (const [rawName, def] of slotEntries) {
-    let slotName = sanitizeSlotName(rawName)
+    const baseName = sanitizeSlotName(rawName)
 
-    // Pitfall 6 — dedup post-suffix-strip
-    const previousCount = usedNames.get(slotName)
-    if (previousCount !== undefined) {
-      const next = previousCount + 1
-      usedNames.set(slotName, next)
-      const dedupedName = `${slotName}${next}`
+    // WR-03: Pitfall 6 — dedup post-suffix-strip. Increment until we find a
+    // suffix that does not collide with any prior FINAL name (not just the
+    // base). Skips suffix `1` per established convention (first dup → `…2`).
+    let slotName = baseName
+    if (finalNames.has(baseName)) {
+      let i = 2
+      while (finalNames.has(`${baseName}${i}`)) i++
+      const dedupedName = `${baseName}${i}`
       issues.push(warn(
-        `slot '${slotName}' on '${node.name ?? '<unknown>'}' has duplicate name after suffix-strip; renamed to '${dedupedName}' (raw key='${rawName}')`,
+        `slot '${baseName}' on '${node.name ?? '<unknown>'}' has duplicate name after suffix-strip; renamed to '${dedupedName}' (raw key='${rawName}')`,
         { componentName: node.name, slotName: dedupedName },
       ))
       slotName = dedupedName
     }
-    else {
-      usedNames.set(slotName, 1)
-    }
+    finalNames.add(slotName)
 
     // Resolve preferredValues (Pitfall 7 — keys, not ids)
     const preferredComponents: string[] = []

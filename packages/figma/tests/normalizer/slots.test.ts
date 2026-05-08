@@ -101,6 +101,41 @@ describe('extractSlots (D4-14, D4-15, D4-16, Pitfalls 6, 7)', () => {
     expect(warn).toBeDefined()
   })
 
+  it('test 6b (WR-03): three slots `content#0:1`, `content#0:2`, `content2` → emits three UNIQUE names (no duplicate-`content2` collision)', () => {
+    // Repro of the WR-03 collision: previous dedup tracked only base name,
+    // so when iter 2 produced `content2` (deduped) AND iter 3's raw key was
+    // already `content2`, both slots ended up named `content2`. With the fix,
+    // iter 3's `content2` (already in finalNames) deduplicates by suffix-
+    // appending → `content22`. The exact suffix is impl detail; the load-
+    // bearing assertion is THREE DISTINCT NAMES.
+    const node: FigmaComponentNode = {
+      id: 'x',
+      name: 'TripleDup',
+      type: 'COMPONENT',
+      key: 'x-key',
+      componentPropertyDefinitions: {
+        'content#0:1': { type: 'SLOT', description: 'first' },
+        'content#0:2': { type: 'SLOT', description: 'second' },
+        'content2': { type: 'SLOT', description: 'third' },
+      },
+      children: [],
+    }
+    const { logger } = silentLogger()
+    const { slots, issues } = extractSlots(node, new Map(), logger)
+    expect(slots).toHaveLength(3)
+    const names = slots.map(s => s.name)
+    // Critical assertion: three DISTINCT names — no collision-induced duplicate.
+    expect(new Set(names).size).toBe(3)
+    // The first two iters emit `content` and `content2`; the third (raw key
+    // `content2` collides with the prior dedup output) is renamed by the
+    // suffix-append loop. Assert all three names are non-empty unique strings
+    // and at least one was renamed via the dedup warn path.
+    expect(names).toContain('content')
+    expect(names).toContain('content2')
+    const warns = issues.filter(i => i.severity === 'warn' && i.message.toLowerCase().includes('duplicate'))
+    expect(warns.length).toBeGreaterThanOrEqual(1)
+  })
+
   it('test 7: description and preferredComponents populate when present', () => {
     const fixture = loadFixture<GetFileResponse>('components/slot-with-defaults.json')
     const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
