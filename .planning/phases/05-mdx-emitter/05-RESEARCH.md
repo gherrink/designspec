@@ -808,22 +808,19 @@ export function mdxEmitter(_opts: MdxEmitterOptions = {}): Emitter {
 
 ---
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **`keyOrder.ts` four-group rule — exact group boundaries**
+1. **`keyOrder.ts` four-group rule — exact group boundaries** — **RESOLVED in Plan 05-02.**
    - What we know: D5-05 states "four-group explicit order: `designspec.schemaVersion → designspec.source → component.{name,variants,props,slots,tokensUsed}`"
-   - What's unclear: At what nesting level does "alphabetical fallback" apply? Within `designspec.source`? Within array items?
-   - Recommendation: The comparator receives full `Pair` nodes — it can inspect the nesting path by examining the key value. The planner should define the exact group ranking table as a constant (e.g., a `Record<string, number>` for the explicit group keys, fallback to alphabetical for anything not in the table). The fixture `single-button.mdx` will make any ordering mistake immediately visible.
+   - **RESOLVED:** Plan 05-02 implements `keyOrder.ts` as a `Record<string, number>` table for the explicit group keys; fallback alphabetical at all nested levels (within `designspec.source`, within `component.*`, within array items where applicable). The committed `single-button.mdx` fixture in Plan 05-04 makes any ordering regression immediately visible.
 
-2. **`component.source` frontmatter shape — which fields survive `stripForEmit`?**
-   - What we know: D5-11 says keep `fileId`, `fileVersion`; drop `pulledAt`, `fileName`, `designspecVersion`. Technical-spec shows `designspec.source: { fileId, fileVersion, nodeId }`.
-   - What's unclear: `nodeId` in the frontmatter schema refers to `Component.source.nodeId` (the component's Figma node, not `Slot.nodeId`). This is a different field. `Component.source.nodeId` should be serialized. Confirm with technical-spec lines 249-253.
-   - Recommendation: `SerializableSource = { fileId: string; fileVersion: string }` at the Ir level. Per-component `designspec.source.nodeId` = `Component.source.nodeId` (not stripped). This is consistent with the technical-spec frontmatter example.
+2. **`component.source` frontmatter shape — which fields survive `stripForEmit`?** — **RESOLVED in Plan 05-02 + Plan 05-04.**
+   - What we know: D5-11 says drop `pulledAt`, `fileName`, `designspecVersion` at the IR level. Technical-spec shows `designspec.source: { fileId, fileVersion, nodeId }` per-component.
+   - **RESOLVED:** `Component.source.nodeId` (the component's Figma node ID) IS serialized into per-component frontmatter (Plan 05-04 `render.ts buildFrontmatterValue`). This is distinct from `Slot.nodeId` (which IS stripped per D2-23). The two fields share a name but live on different IR types — emitter strips `Slot.nodeId` only; preserves `Component.source.nodeId`. Plan 05-02 `stripForEmit` codifies the distinction; Plan 05-04 render fixture asserts `Component.source.nodeId` survives.
 
-3. **Variant entry `default` field — how emitted?**
-   - What we know: Technical-spec frontmatter example shows `variants[].default: primary`. The IR `VariantMatrix.axes` has `{ name, values }` but no `default` field in `packages/core/src/ir/types.ts`.
-   - What's unclear: Where does `default` come from in the frontmatter? The IR type does not include it.
-   - Recommendation: This appears to be a discrepancy between the technical-spec example and the actual IR type. The planner should emit variants without `default` unless the IR type is extended. The `single-button.ts` fixture's `axes: [{ name: 'tone', values: ['primary', 'secondary'] }]` has no default field. Confirm with `packages/core/src/ir/types.ts:125-131`.
+3. **Variant entry `default` field — how emitted?** — **RESOLVED in Plan 05-04.**
+   - What we know: Technical-spec frontmatter example shows `variants[].default: primary`. The IR `VariantMatrix.axes` has `{ name, values }` only.
+   - **RESOLVED:** Plan 05-04 emits variants WITHOUT a `default` field (the IR type does not carry one). The technical-spec example is informational/aspirational; the IR is authoritative. Adding a `default` field to `VariantMatrix.axes` is deferred to a future ADR. The `single-button.mdx` snapshot in Plan 05-04 omits `default` accordingly.
 
 ---
 

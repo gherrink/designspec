@@ -102,7 +102,13 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   3. **Determinism is observable**: two runs against the same IR produce byte-identical output (CON-mdx-stability-rules — keys sorted alphabetically except for the explicit ordering, arrays sorted by `name` where applicable, variant value order preserved from Figma, no timestamps, `source.pulledAt` stripped before writing, `Slot.nodeId` never serialized).
   4. **Round-trip preservation**: when a user has edited content outside the delimiters in an existing MDX file, the emitter overwrites only the delimited region and preserves the user's edits intact.
   5. The emitter exposes a cleanup capability so removed components result in deletion of their MDX files; `mdxEmitter(opts) => Emitter` factory is exported; snapshot tests live alongside fixtures (counts toward v1 acceptance criterion #7).
-**Plans**: TBD
+**Plans:** 6 plans
+- [ ] 05-01-PLAN.md — Wave 0: yaml dep + test script + silentLogger + 7 IR fixtures + smoke-test bridge
+- [ ] 05-02-PLAN.md — Wave 1 (TDD): stripForEmit + keyOrderComparator + serializeFrontmatter (T-5-01 mitigated structurally)
+- [ ] 05-03-PLAN.md — Wave 2 (TDD): table renderers + spliceReference + composeBody (T-5-02 + 4 D5-08 edge cases)
+- [ ] 05-04-PLAN.md — Wave 3 (TDD): toKebabCase + renderComponent + 3 committed .mdx snapshot fixtures (T-5-03)
+- [ ] 05-05-PLAN.md — Wave 4: writer/write + writer/cleanup + mdxEmitter() factory + dryrun/roundtrip/determinism integration tests
+- [ ] 05-06-PLAN.md — Wave 5: src/index.ts barrel rewrite + public-surface drift test + bundled minor changeset (0.3.0 -> 0.4.0)
 **UI hint**: yes
 
 ### Phase 6: Style Dictionary emitter
