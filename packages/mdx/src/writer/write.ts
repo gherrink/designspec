@@ -20,6 +20,7 @@ import type { Issue } from '@designspec/core'
 import type { RenderComponentInput } from '../render.js'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
+import { error } from '@designspec/core'
 import { renderComponent } from '../render.js'
 
 export interface WriteComponentOptions {
@@ -59,9 +60,26 @@ export async function writeComponent(opts: WriteComponentOptions): Promise<Write
   }
 
   if (!dryRun) {
-    // Ensure the output directory exists.
-    await fs.mkdir(outDir, { recursive: true })
-    await fs.writeFile(filePath, fileContent, 'utf8')
+    // Ensure the output directory exists and write the file.
+    // Errors (EACCES, disk-full, read-only FS) are caught and surfaced as an
+    // error Issue rather than thrown as unhandled rejections (WR-01).
+    try {
+      await fs.mkdir(outDir, { recursive: true })
+      await fs.writeFile(filePath, fileContent, 'utf8')
+    }
+    catch (err) {
+      return {
+        filePath,
+        issues: [
+          ...issues,
+          error(
+            `failed to write ${path.basename(filePath)}: ${err instanceof Error ? err.message : String(err)}`,
+            { componentName: renderInput.component.name },
+          ),
+        ],
+        refusedOverwrite: false,
+      }
+    }
   }
 
   return { filePath, issues, refusedOverwrite: false }
