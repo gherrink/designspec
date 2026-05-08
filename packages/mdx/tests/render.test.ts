@@ -60,7 +60,14 @@ describe('renderComponent (D5-10, D5-11)', () => {
     expect(r.fileContent).toContain('primary')
     expect(r.fileContent).toContain('secondary')
     // Specifically: under `variants:` there should be no `default:` key.
-    const variantsBlock = r.fileContent.match(/variants:[\s\S]*?(?=\n[a-zA-Z]|---)/)?.[0] ?? ''
+    // Extract the YAML frontmatter, then isolate just the variants block lines.
+    const fmMatch = r.fileContent.match(/^---\n([\s\S]+?)\n---\n/)
+    const fm = fmMatch ? fmMatch[1]! : ''
+    // Split on `  props:` (the sibling that follows variants) to get only the variants content.
+    const variantsStart = fm.indexOf('  variants:')
+    const propsStart = fm.indexOf('  props:')
+    const variantsEnd = propsStart !== -1 ? propsStart : fm.length
+    const variantsBlock = variantsStart !== -1 ? fm.slice(variantsStart, variantsEnd) : ''
     expect(variantsBlock).not.toMatch(/^\s*default:/m)
   })
   it('test 7 — description verbatim in body', () => {

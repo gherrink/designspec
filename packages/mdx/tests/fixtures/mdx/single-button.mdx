@@ -1,0 +1,61 @@
+---
+designspec:
+  schemaVersion: 1
+  source:
+    fileId: fixture-single-button
+    fileVersion: "1"
+    nodeId: 1:2
+component:
+  name: Button
+  variants:
+    - name: tone
+      values:
+        - primary
+        - secondary
+  props:
+    - name: disabled
+      kind: boolean
+      default: false
+    - name: icon
+      kind: instanceSwap
+      allowedComponents:
+        - IconStar
+        - IconArrow
+    - name: label
+      kind: text
+      default: Click me
+  slots:
+    - name: content
+      description: Inner content of the button.
+      preferredComponents:
+        - IconStar
+      hasDefaultContent: true
+  tokensUsed:
+    - property: background
+      tokenName: color.brand.primary
+---
+
+Primary call-to-action button.
+
+<!-- designspec:reference:start -->
+| Axis | Values |
+| --- | --- |
+| tone | primary, secondary |
+
+| Name | Kind | Default / Allowed |
+| --- | --- | --- |
+| disabled | boolean | false |
+| icon | instanceSwap | IconStar, IconArrow |
+| label | text | Click me |
+
+| Name | Description | Preferred | Default content? |
+| --- | --- | --- | --- |
+| content | Inner content of the button. | IconStar | yes |
+
+| Property | Token |
+| --- | --- |
+| background | color.brand.primary |
+
+## Notes
+- Use Title Case for button labels.
+<!-- designspec:reference:end -->

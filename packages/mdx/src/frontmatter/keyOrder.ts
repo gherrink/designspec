@@ -7,6 +7,11 @@
  *   Top level:    designspec → component
  *   designspec.*: schemaVersion → source
  *   component.*:  name → variants → props → slots → tokensUsed
+ *   prop.*:       name → kind → default → allowedComponents
+ *   slot.*:       name → description → preferredComponents → hasDefaultContent
+ *   variant.*:    name → values
+ *   tokenRef.*:   property → tokenName
+ *   source.*:     fileId → fileVersion → nodeId
  *
  * The comparator receives full Pair nodes from yaml v2 (Pitfall 1: pair.key is
  * a YAML Scalar with .value, not a plain string — accessor is defensive).
@@ -33,8 +38,49 @@ const COMPONENT_ORDER: Record<string, number> = {
   slots: 3,
   tokensUsed: 4,
 }
+// Prop-field ordering (matches docs/technical-spec.md:246-283 shape):
+//   name → kind → default → allowedComponents
+const PROP_FIELD_ORDER: Record<string, number> = {
+  name: 0,
+  kind: 1,
+  default: 2,
+  allowedComponents: 3,
+}
+// Slot-field ordering:
+//   name → description → preferredComponents → hasDefaultContent
+const SLOT_FIELD_ORDER: Record<string, number> = {
+  name: 0,
+  description: 1,
+  preferredComponents: 2,
+  hasDefaultContent: 3,
+}
+// Variant-axis ordering: name → values
+const VARIANT_FIELD_ORDER: Record<string, number> = {
+  name: 0,
+  values: 1,
+}
+// TokenRef-field ordering: property → tokenName
+const TOKEN_FIELD_ORDER: Record<string, number> = {
+  property: 0,
+  tokenName: 1,
+}
+// Source-field ordering: fileId → fileVersion → nodeId
+const SOURCE_FIELD_ORDER: Record<string, number> = {
+  fileId: 0,
+  fileVersion: 1,
+  nodeId: 2,
+}
 
-const ALL_TABLES: Record<string, number>[] = [TOP_LEVEL_ORDER, DESIGNSPEC_ORDER, COMPONENT_ORDER]
+const ALL_TABLES: Record<string, number>[] = [
+  TOP_LEVEL_ORDER,
+  DESIGNSPEC_ORDER,
+  COMPONENT_ORDER,
+  PROP_FIELD_ORDER,
+  SLOT_FIELD_ORDER,
+  VARIANT_FIELD_ORDER,
+  TOKEN_FIELD_ORDER,
+  SOURCE_FIELD_ORDER,
+]
 
 function pairKey(p: Pair): string {
   const k = p.key as unknown
