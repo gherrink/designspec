@@ -1,24 +1,25 @@
 /**
- * Smoke test (Wave 0 form per D5-03).
+ * Smoke test — D5-03: replace the Phase 1 placeholder assertion with a real
+ * `mdxEmitter()` shape assertion.
  *
- * Phase 1 shipped a placeholder constant (`__designspec_mdx_placeholder`) that
- * this file used to assert against. Phase 5 / Plan 05 ships `mdxEmitter()` and
- * Plan 05 Task 3 replaces THIS FILE with the real shape assertion:
- *   `expect(mdxEmitter({}).name).toBe('mdx')`.
+ * Verifies:
+ *   - `mdxEmitter()` returns an Emitter-shaped object (`{ name: 'mdx', emit: function }`).
+ *   - The placeholder export `__designspec_mdx_placeholder` is GONE.
  *
- * Until then, this Wave 0 form keeps the mdx test project exit-code-0 and
- * asserts the import-from-source path is wired (so Wave 1+ TDD plans can
- * `import { ... } from '../src/...'` without a fresh `vitest` configuration
- * regression).
- *
- * Pattern: mirrors packages/figma/tests/smoke.test.ts (the wave-0 form figma
- * used between its scaffold plan and Plan 04-10 barrel rewrite).
+ * Pattern: mirrors packages/figma/tests/smoke.test.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { __designspec_mdx_placeholder } from '../src/index.js'
+import { mdxEmitter } from '../src/index.js'
 
-describe('@designspec/mdx smoke (Wave 0 — D5-03 bridge)', () => {
-  it('placeholder still imports — Plan 05 Task 3 replaces this file with the real mdxEmitter() shape assertion', () => {
-    expect(__designspec_mdx_placeholder).toBe('phase-1-scaffold')
+describe('@designspec/mdx smoke (D5-03)', () => {
+  it('mdxEmitter() returns an Emitter-shaped object with name: "mdx"', () => {
+    const emitter = mdxEmitter({})
+    expect(emitter.name).toBe('mdx')
+    expect(typeof emitter.emit).toBe('function')
+  })
+
+  it('mdxEmitter() is callable with no arguments (default opts)', () => {
+    const emitter = mdxEmitter()
+    expect(emitter.name).toBe('mdx')
   })
 })
