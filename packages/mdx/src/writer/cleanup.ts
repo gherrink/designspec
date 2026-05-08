@@ -43,16 +43,22 @@ function extractFrontmatterYaml(head: string): string | null {
 }
 
 /**
- * Returns `true` if the YAML text contains a `schemaVersion:` key under
- * the `designspec:` mapping — which confirms the file was produced by this emitter.
+ * Returns `true` if the YAML parses to an object with `designspec.schemaVersion`
+ * as a number — which confirms the file was produced by this emitter (schemaVersion=1).
  *
- * Uses `/^designspec:/m` line-anchored regex to avoid false-positives on keys
- * like `related_designspec:` that contain `designspec:` as a substring (CR-02).
+ * Uses structural yaml.parse() to eliminate all substring false-positives:
+ * - CR-02: keys like `related_designspec:` no longer match (yamlParse resolves structure)
+ * - IN-04: keys like `my_schemaVersion:` no longer match (value must be a number under
+ *   the `designspec` mapping, not a sibling key with a similar name)
  */
 function hasDesignspecDiscriminator(yamlText: string): boolean {
-  // Require 'designspec:' at the START of a line (no prefix) to avoid false-positives on
-  // keys like 'related_designspec:' which contain 'designspec:' as a substring.
-  return /^designspec:/m.test(yamlText) && yamlText.includes('schemaVersion:')
+  try {
+    const parsed = yamlParse(yamlText)
+    return typeof parsed?.designspec?.schemaVersion === 'number'
+  }
+  catch {
+    return false
+  }
 }
 
 /**
