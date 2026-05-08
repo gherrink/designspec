@@ -1,8 +1,8 @@
 ---
 phase: 4
 slug: figma-source-adapter
-status: draft
-nyquist_compliant: false
+status: approved
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-05-08
 ---
@@ -36,13 +36,35 @@ created: 2026-05-08
 
 ## Per-Task Verification Map
 
-> Populated by the planner during Step 8. Each task plan emits rows here matching `{phase}-{plan}-{task}` IDs and the `<automated>` verify command.
+22 tasks across 10 plans (6 waves). Threat T-04-01 = token leakage via `Logger.meta`/error messages (load-bearing security boundary per `packages/core/src/interfaces/logger.ts:13-16` + D4-30).
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| TBD     | TBD  | TBD  | TBD         | TBD        | TBD             | TBD       | TBD               | TBD         | ⬜ pending |
+| 04-01-01 | 01 | 0 | ALL | — | N/A (infra) | smoke | `pnpm --filter @designspec/figma typecheck && pnpm --filter @designspec/figma test -- tests/smoke.test.ts` | ❌ W0 | ⬜ pending |
+| 04-01-02 | 01 | 0 | ALL | T-04-01 | silentLogger never echoes meta | smoke | `pnpm --filter @designspec/figma typecheck` | ❌ W0 | ⬜ pending |
+| 04-01-03 | 01 | 0 | ALL | — | Fixtures contain no real `FIGMA_TOKEN` strings | smoke | `! grep -rE 'figd_[A-Za-z0-9_-]+' packages/figma/tests/fixtures/` | ❌ W0 | ⬜ pending |
+| 04-02-01 | 02 | 1 | REQ-figma-fetch | T-04-01 | `FigmaApiError.toString()` does NOT contain token | unit (RED) | `pnpm --filter @designspec/figma test -- tests/client/retry.test.ts` (must FAIL) | ❌ W0 | ⬜ pending |
+| 04-02-02 | 02 | 1 | REQ-figma-fetch | T-04-01 | Retry-After cap 60s; jittered backoff; 4xx no-retry | unit (GREEN) | `pnpm --filter @designspec/figma test -- tests/client/retry.test.ts` | ❌ W0 | ⬜ pending |
+| 04-03-01 | 03 | 2 | REQ-figma-fetch | T-04-01 | Token in `X-Figma-Token` header only; never in `Logger.meta` or error messages | unit (RED) | `pnpm --filter @designspec/figma test -- tests/client/client.test.ts` (must FAIL) | ❌ W0 | ⬜ pending |
+| 04-03-02 | 03 | 2 | REQ-figma-fetch | T-04-01 | `FigmaClient.getFile/getFileMeta/getLocalVariables` typed; baseUrl override scoped | unit (GREEN) | `pnpm --filter @designspec/figma test -- tests/client/client.test.ts` | ❌ W0 | ⬜ pending |
+| 04-04-01 | 04 | 2 | REQ-token-extract | — | Aliases resolved via numeric→key Map; unsupported types `warn` not throw | unit (RED) | `pnpm --filter @designspec/figma test -- tests/normalizer/tokens.test.ts` (must FAIL) | ❌ W0 | ⬜ pending |
+| 04-04-02 | 04 | 2 | REQ-token-extract | — | TokenCollection.id = key; multi-mode round-trip; unknown remote alias `warn` | unit (GREEN) | `pnpm --filter @designspec/figma test -- tests/normalizer/tokens.test.ts` | ❌ W0 | ⬜ pending |
+| 04-05-01 | 05 | 2 | REQ-component-extract | — | Walks document tree; no recursion stack overflow | unit (RED) | `pnpm --filter @designspec/figma test -- 'tests/extractor/**' 'tests/normalizer/names.test.ts'` (must FAIL) | ❌ W0 | ⬜ pending |
+| 04-05-02 | 05 | 2 | REQ-component-extract | — | Pass-1 lookup populated; trailing `=…` markers stripped from names | unit (GREEN) | `pnpm --filter @designspec/figma test -- 'tests/extractor/**' 'tests/normalizer/names.test.ts'` | ❌ W0 | ⬜ pending |
+| 04-06-01 | 06 | 2 | REQ-component-extract | — | Empty slots[] is debug log only (NOT warn); out-of-scope refs `warn`+drop | unit (RED) | `pnpm --filter @designspec/figma test -- 'tests/normalizer/{props,slots}.test.ts'` (must FAIL) | ❌ W0 | ⬜ pending |
+| 04-06-02 | 06 | 2 | REQ-component-extract | — | `#0:N` suffix stripped; dedup-with-warn on collision | unit (GREEN) | `pnpm --filter @designspec/figma test -- 'tests/normalizer/{props,slots}.test.ts'` | ❌ W0 | ⬜ pending |
+| 04-07-01 | 07 | 2 | REQ-token-reference-detection | — | No value-based inference (D4-20); typography `node.style.boundVariables` ONLY | unit (RED) | `pnpm --filter @designspec/figma test -- 'tests/normalizer/tokenRefs.test.ts' 'tests/transforms/inferTokens.test.ts'` (must FAIL) | ❌ W0 | ⬜ pending |
+| 04-07-02 | 07 | 2 | REQ-token-reference-detection | — | `boundVariables` only; styleOverrideTable iterated by key (Record); `inferTokens` returns sync Transform | unit (GREEN) | `pnpm --filter @designspec/figma test -- 'tests/normalizer/tokenRefs.test.ts' 'tests/transforms/inferTokens.test.ts'` | ❌ W0 | ⬜ pending |
+| 04-08-01 | 08 | 3 | REQ-component-extract | — | Composition is pure; output IR fragments validated by `validateIr` | unit (RED) | `pnpm --filter @designspec/figma test -- tests/normalizer/components.test.ts` (must FAIL) | ❌ W0 | ⬜ pending |
+| 04-08-02 | 08 | 3 | REQ-component-extract | — | `Component.description` verbatim; `notes` populated for non-universal members | unit (GREEN) | `pnpm --filter @designspec/figma test -- tests/normalizer/components.test.ts` | ❌ W0 | ⬜ pending |
+| 04-09-01 | 09 | 4 | ALL | T-04-01 | defaultNormalizer imperative (NOT runPipeline); issues stamped `source: 'source'` | unit | `pnpm --filter @designspec/figma test -- tests/normalizer/index.test.ts` | ❌ W0 | ⬜ pending |
+| 04-09-02 | 09 | 4 | ALL | T-04-01 | `figmaSource()` reads token from env; `it.skipIf` gates live test on env | unit + live-skipif | `pnpm --filter @designspec/figma test -- tests/source.test.ts` | ❌ W0 | ⬜ pending |
+| 04-10-01 | 10 | 5 | ALL | — | Public surface drift test enforces exact runtime export shape | unit | `pnpm --filter @designspec/figma test -- tests/public-surface.test.ts` | ❌ W0 | ⬜ pending |
+| 04-10-02 | 10 | 5 | ALL | — | Bundled minor changeset bumps all 5 packages → 0.3.0; ROADMAP updated | manifest | `cat .changeset/*.md \| grep -E '^\"@designspec/(core\|figma\|mdx\|style-dictionary\|cli)\"' \| wc -l` (= 5) | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+*File Exists: ❌ W0 = file/test will exist after Wave 0+ executes (test plans create files alongside fixtures); ✅ = exists today*
 
 ---
 
@@ -68,11 +90,11 @@ created: 2026-05-08
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 30s
-- [ ] `nyquist_compliant: true` set in frontmatter (set by planner once per-task map is populated)
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (per-task map populated above; Wave 0 = Plan 04-01)
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify (every TDD task has its own vitest invocation)
+- [x] Wave 0 covers all MISSING references (Plan 04-01 creates 14 fixtures + 2 helpers + script patch + placeholder cleanup)
+- [x] No watch-mode flags (all commands use `vitest run` semantics via `pnpm test`)
+- [x] Feedback latency < 30s (figma project ~5–15s; full suite ~30s)
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-05-08 (per-task map populated; ready for execution)

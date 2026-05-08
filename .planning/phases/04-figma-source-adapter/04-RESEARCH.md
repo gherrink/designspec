@@ -746,32 +746,32 @@ export function silentLogger(): { logger: Logger, captured: CapturedLog[] } {
 
 ---
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Non-color effect bindings — emit, skip silently, or skip-with-info?**
    - What we know: Figma exposes shadow bindings for `radius`, `spread`, `color`, `offsetX`, `offsetY` (OpenAPI line 5031-5045). CONTEXT.md D4-17 only sketches `effects[i].color`.
    - What's unclear: How common are non-color effect bindings? What `property` string format would they use (e.g. `effects[i].radius`)?
-   - Recommendation: V1 emits color only (the case CONTEXT.md mentions). Other shadow fields skip silently. Reserve `effects[i].radius` etc. as additive v1.x. Document in the Issue message: "non-color effect bindings not yet surfaced." This matches the v1 minimum-viable-coverage discipline.
+   - **RESOLVED:** V1 emits color only (the case CONTEXT.md mentions). Other shadow fields skip silently. Reserve `effects[i].radius` etc. as additive v1.x. Document in the Issue message: "non-color effect bindings not yet surfaced." This matches the v1 minimum-viable-coverage discipline. Adopted in Plan 04-07.
 
 2. **Multi-axis variant grouping — how to discriminate within a single COMPONENT_SET?**
    - What we know: `groupVariantsHelper` is single-axis v1 (D3-19). Figma allows multi-axis variant sets (e.g. `tone × size`). The default normalizer's `axis` and `valueFromName` are scalars in `GroupVariantsOpts`.
    - What's unclear: For a 2-axis Button set, what does the v1 default produce? One axis with concatenated values (e.g. `primary,md`)? One axis only (drop the second)?
-   - Recommendation: For v1, parse the COMPONENT_SET's `componentPropertyDefinitions` to find all VARIANT-typed properties. If exactly one VARIANT property → use it as the single axis. If two-or-more → emit `warn` Issue ("multi-axis variant set 'X' grouped on axis 'Y' only; other axes flattened into `notes`") and proceed with first VARIANT axis. Document non-universal members per Resolved Q#3 (technical-spec line 555). Multi-axis grouping is v1.x.
+   - **RESOLVED:** For v1, parse the COMPONENT_SET's `componentPropertyDefinitions` to find all VARIANT-typed properties. If exactly one VARIANT property → use it as the single axis. If two-or-more → emit `warn` Issue ("multi-axis variant set 'X' grouped on axis 'Y' only; other axes flattened into `notes`") and proceed with first VARIANT axis. Document non-universal members per Resolved Q#3 (technical-spec line 555). Multi-axis grouping is v1.x. Adopted in Plan 04-09.
 
 3. **Slot name dedup strategy — append numeric or warn-and-drop?**
    - What we know: Pitfall #6 — two slots can collide after `#0:N` strip.
    - What's unclear: Which approach is least surprising — `content` + `content2`, or warn + drop the second?
-   - Recommendation: Dedup-with-warn. Append `2`, `3`, … to subsequent collisions; emit `warn` with both Figma keys for traceability. The MDX emitter (Phase 5) will produce a clean slots table either way.
+   - **RESOLVED:** Dedup-with-warn. Append `2`, `3`, … to subsequent collisions; emit `warn` with both Figma keys for traceability. The MDX emitter (Phase 5) will produce a clean slots table either way. Adopted in Plan 04-06.
 
 4. **Should the figma adapter accumulate Issues in a private array for Phase 7's `validate`?**
    - What we know: D4-29 says "ship the `ctx.log` route only; the accumulation channel is added in Phase 7."
    - What's unclear: Does Phase 7 introduce a `SourceContext` extension (e.g. `ctx.report?: (issue) => void`), or does it wrap `ctx.log` to capture?
-   - Recommendation: Phase 4 ships `ctx.log` only. Phase 7's discuss-phase will decide the extension shape — adapter-side accumulation is a v1.0 concern, not v0.3. Confirmed in CONTEXT.md D4-29 final paragraph.
+   - **RESOLVED:** Phase 4 ships `ctx.log` only. Phase 7's discuss-phase will decide the extension shape — adapter-side accumulation is a v1.0 concern, not v0.3. Confirmed in CONTEXT.md D4-29 final paragraph. Honored across all Wave 2/3 plans.
 
 5. **Where does `PascalCase` normalization happen — name normalization, or user transform?**
    - What we know: `docs/examples/designspec.config.ts:34` shows `Btn/Primary` → `Button` as a USER `rename` transform (commented-out example). Component IR docs say `Component.name` is "normalized PascalCase" (types.ts:74).
    - What's unclear: Does the default normalizer enforce PascalCase, or accept whatever Figma provides?
-   - Recommendation: Default normalizer leaves `name` alone except for stripping known internal markers (e.g. trailing `=…` annotations from variant components). Figma's component naming is canonical; users rename via transforms when they need to. This matches Claude's Discretion in CONTEXT.md.
+   - **RESOLVED:** Default normalizer leaves `name` alone except for stripping known internal markers (e.g. trailing `=…` annotations from variant components). Figma's component naming is canonical; users rename via transforms when they need to. This matches Claude's Discretion in CONTEXT.md. Adopted in Plan 04-05 (`names.ts`).
 
 ---
 
