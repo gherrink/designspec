@@ -43,7 +43,23 @@ findings:
   warning: 7
   info: 6
   total: 13
-status: issues_found
+status: fixed
+fixed_at: 2026-05-08T00:00:00Z
+fixed:
+  - WR-01
+  - WR-02
+  - WR-03
+  - WR-04
+  - WR-05
+  - WR-06
+  - WR-07
+deferred:
+  - IN-01
+  - IN-02
+  - IN-03
+  - IN-04
+  - IN-05
+  - IN-06
 ---
 
 # Phase 4: Code Review Report
