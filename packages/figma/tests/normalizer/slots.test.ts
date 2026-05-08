@@ -136,6 +136,53 @@ describe('extractSlots (D4-14, D4-15, D4-16, Pitfalls 6, 7)', () => {
     expect(warns.length).toBeGreaterThanOrEqual(1)
   })
 
+  it('test 6c (WR-04): duplicate slot renamed to `content2` still locates the SlotNode child (named `content` in tree)', () => {
+    // Repro: Figma puts the `#0:N` disambiguator ONLY on the property key,
+    // NOT on the SlotNode's `name`. Both `content#0:1` and `content#0:2`
+    // resolve to a SlotNode child with `name: 'content'`. The previous
+    // implementation looked up the SlotNode by the post-dedup name
+    // (`content2`), which always missed — leaving the second slot with
+    // `hasDefaultContent: false` AND no `nodeId`. With WR-04, lookup uses
+    // the PRE-dedup baseName (`content`), so both slots resolve.
+    const node: FigmaComponentNode = {
+      id: 'card-id',
+      name: 'Card',
+      type: 'COMPONENT',
+      key: 'card-key',
+      componentPropertyDefinitions: {
+        'content#0:1': { type: 'SLOT', description: 'first' },
+        'content#0:2': { type: 'SLOT', description: 'second' },
+      },
+      children: [
+        // ONE Figma SlotNode named `content` — Figma does not split SlotNodes
+        // per disambiguator. Both slot defs resolve to this single node.
+        {
+          id: '1:42',
+          name: 'content',
+          type: 'SLOT',
+          children: [
+            { id: '1:43', name: 'Default', type: 'TEXT' },
+          ],
+        },
+      ],
+    }
+    const { logger } = silentLogger()
+    const { slots, issues } = extractSlots(node, new Map(), logger)
+    expect(slots).toHaveLength(2)
+    // Both slots locate the SlotNode → both have nodeId AND hasDefaultContent.
+    expect(slots[0]!.nodeId).toBe('1:42')
+    expect(slots[0]!.hasDefaultContent).toBe(true)
+    expect(slots[1]!.nodeId).toBe('1:42') // shared SlotNode given Figma's model
+    expect(slots[1]!.hasDefaultContent).toBe(true)
+    // Critically: NO `info` Issue saying "SlotNode child not found" for the
+    // renamed slot. Before WR-04 the second slot would have produced one.
+    const notFound = issues.find(i => i.severity === 'info' && i.message.includes('SlotNode child not found'))
+    expect(notFound).toBeUndefined()
+    // Dedup warn STILL fires — names diverged.
+    const dupWarn = issues.find(i => i.severity === 'warn' && i.message.toLowerCase().includes('duplicate'))
+    expect(dupWarn).toBeDefined()
+  })
+
   it('test 7: description and preferredComponents populate when present', () => {
     const fixture = loadFixture<GetFileResponse>('components/slot-with-defaults.json')
     const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node

@@ -83,8 +83,14 @@ export function extractSlots(
       }
     }
 
-    // Find SlotNode child (D4-16)
-    const slotNode = findSlotNode(node.children ?? [], slotName)
+    // WR-04: Find SlotNode child by the PRE-dedup base name. Figma's
+    // SlotNode child in the document tree is named after the original
+    // slot (the `#0:N` disambiguator only attaches to the property key in
+    // `componentPropertyDefinitions`, not the visible SlotNode's `name`).
+    // Looking up by the post-dedup `slotName` would always miss for the
+    // second-and-later duplicates, leaving them with `hasDefaultContent:
+    // false`, no `nodeId`, and a spurious "SlotNode child not found" info.
+    const slotNode = findSlotNode(node.children ?? [], baseName)
     let hasDefaultContent = false
     let nodeIdField: { nodeId?: string } = {}
     if (slotNode) {
