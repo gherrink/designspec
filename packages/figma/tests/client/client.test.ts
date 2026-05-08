@@ -78,6 +78,32 @@ describe('figmaClient (D4-03, D4-04)', () => {
     expect(String(fetchMock.mock.calls[0]![0])).toBe('https://test.example/api/v1/files/id')
   })
 
+  it('test 4b (WR-02): fileId with slashes/special chars is encodeURIComponent-encoded into the URL path', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ name: 'X', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    await client.getFile('file/with/slashes')
+    // `/` MUST be encoded to `%2F` so it cannot shift the request path.
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/file%2Fwith%2Fslashes')
+  })
+
+  it('test 4c (WR-02): fileId with `?` and `#` is encoded — no query/fragment leak', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ file: { name: 'X', lastModified: 'x', version: 'v1' } }))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    await client.getFileMeta('a?b#c')
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/a%3Fb%23c/meta')
+  })
+
+  it('test 4d (WR-02): getLocalVariables encodes fileId before suffixing /variables/local', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ status: 200, error: false, meta: { variables: {}, variableCollections: {} } }))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    await client.getLocalVariables('foo bar')
+    // Whitespace MUST be encoded — fetch otherwise mangles silently.
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/foo%20bar/variables/local')
+  })
+
   it('test 5: 401 response → FigmaApiError(status: 401, retryable: false)', async () => {
     fetchMock.mockResolvedValueOnce(status(401, { err: 'unauthorized' }))
     const { logger } = silentLogger()

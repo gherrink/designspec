@@ -46,15 +46,19 @@ export class FigmaClient {
   }
 
   async getFile(fileId: string): Promise<GetFileResponse> {
-    return this.request<GetFileResponse>(`/v1/files/${fileId}`)
+    // WR-02: `encodeURIComponent` on the user-supplied id so values like
+    // `'abc/../variables'`, `'foo?bar'`, or whitespace-containing ids do not
+    // shift the request path / attach unintended query strings / get
+    // silently mangled by `fetch`.
+    return this.request<GetFileResponse>(`/v1/files/${encodeURIComponent(fileId)}`)
   }
 
   async getFileMeta(fileId: string): Promise<GetFileMetaResponse> {
-    return this.request<GetFileMetaResponse>(`/v1/files/${fileId}/meta`)
+    return this.request<GetFileMetaResponse>(`/v1/files/${encodeURIComponent(fileId)}/meta`)
   }
 
   async getLocalVariables(fileId: string): Promise<GetLocalVariablesResponse> {
-    return this.request<GetLocalVariablesResponse>(`/v1/files/${fileId}/variables/local`)
+    return this.request<GetLocalVariablesResponse>(`/v1/files/${encodeURIComponent(fileId)}/variables/local`)
   }
 
   private async request<T>(path: string): Promise<T> {
