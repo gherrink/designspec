@@ -1,0 +1,50 @@
+import type { Pair } from 'yaml'
+import { describe, expect, it } from 'vitest'
+import { Scalar, stringify } from 'yaml'
+import { keyOrderComparator } from '../../src/frontmatter/keyOrder.js'
+
+// Helper to build a fake Pair with a scalar key.
+const pair = (key: string): Pair => ({ key: new Scalar(key), value: new Scalar(null) } as Pair)
+
+describe('keyOrderComparator (D5-05)', () => {
+  it('test 1 — top level: designspec < component', () => {
+    expect(keyOrderComparator(pair('designspec'), pair('component'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('component'), pair('designspec'))).toBeGreaterThan(0)
+  })
+  it('test 2 — within designspec: schemaVersion < source', () => {
+    expect(keyOrderComparator(pair('schemaVersion'), pair('source'))).toBeLessThan(0)
+  })
+  it('test 3 — within component: name < variants < props < slots < tokensUsed', () => {
+    const order = ['name', 'variants', 'props', 'slots', 'tokensUsed']
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(keyOrderComparator(pair(order[i]!), pair(order[i + 1]!))).toBeLessThan(0)
+    }
+  })
+  it('test 4 — alphabetical fallback for unknown keys', () => {
+    expect(keyOrderComparator(pair('apple'), pair('zebra'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('zebra'), pair('apple'))).toBeGreaterThan(0)
+    expect(keyOrderComparator(pair('apple'), pair('apple'))).toBe(0)
+  })
+  it('test 5 — known key sorts before unknown key (any nesting)', () => {
+    // 'name' is in COMPONENT_ORDER; 'zebra' is not.
+    expect(keyOrderComparator(pair('name'), pair('zebra'))).toBeLessThan(0)
+  })
+  it('test 6 — accepts plain-string Pair key (defensive Pitfall 1)', () => {
+    const plainPair = (k: string): Pair => ({ key: k, value: null } as unknown as Pair)
+    expect(keyOrderComparator(plainPair('designspec'), plainPair('component'))).toBeLessThan(0)
+  })
+  it('test 7 — integration: yaml.stringify emits four-group order', () => {
+    const yaml = stringify({
+      designspec: { schemaVersion: 1, source: { fileId: 'x', fileVersion: 'y' } },
+      component: { tokensUsed: [], slots: [], props: [], variants: null, name: 'Btn' },
+    }, { sortMapEntries: keyOrderComparator, directives: false })
+    // designspec: appears before component:
+    expect(yaml.indexOf('designspec:')).toBeLessThan(yaml.indexOf('component:'))
+    // Within component: name, variants, props, slots, tokensUsed in order
+    const i = (s: string) => yaml.indexOf(s)
+    expect(i('  name:')).toBeLessThan(i('  variants:'))
+    expect(i('  variants:')).toBeLessThan(i('  props:'))
+    expect(i('  props:')).toBeLessThan(i('  slots:'))
+    expect(i('  slots:')).toBeLessThan(i('  tokensUsed:'))
+  })
+})
