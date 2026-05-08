@@ -142,6 +142,53 @@ describe('figmaClient (D4-03, D4-04)', () => {
     expect(logsSerialized.includes(SENTINEL_TOKEN)).toBe(false)
   })
 
+  it('test 5c (WR-01): fetch is invoked with an AbortSignal (signal object on init)', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ name: 'X', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    await client.getFile('id')
+    const init = fetchMock.mock.calls[0]![1] as RequestInit
+    expect(init.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('test 5d (WR-01): timeout fires → AbortError → FigmaApiError(status: 0, retryable: true, message includes timeoutMs)', async () => {
+    // Force fetch to reject with an AbortError when the controller aborts.
+    // We simulate a hung response by waiting for the signal then rejecting.
+    fetchMock.mockImplementationOnce((_url: unknown, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        const sig = init?.signal as AbortSignal | undefined
+        if (!sig)
+          return reject(new Error('no signal passed'))
+        sig.addEventListener('abort', () => {
+          const err = new Error('aborted')
+          err.name = 'AbortError'
+          reject(err)
+        })
+      })
+    })
+    const { logger, captured } = silentLogger()
+    // Use a tiny timeout so the test runs fast.
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger, timeoutMs: 10 })
+    let caught: unknown = null
+    try {
+      await client.getFile('id')
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(FigmaApiError)
+    const err = caught as FigmaApiError
+    expect(err.status).toBe(0)
+    expect(err.retryable).toBe(true)
+    expect(err.figmaMessage).toContain('request timeout')
+    expect(err.figmaMessage).toContain('10ms')
+    // T-04-01: token never appears in error fields OR captured logs.
+    const errSerialized = JSON.stringify(err, Object.getOwnPropertyNames(err))
+    expect(errSerialized.includes(SENTINEL_TOKEN)).toBe(false)
+    const logsSerialized = JSON.stringify(captured)
+    expect(logsSerialized.includes(SENTINEL_TOKEN)).toBe(false)
+  })
+
   it('test 6 (security — Logger.ts:13-16, D4-30): token NEVER lands in any log entry meta', async () => {
     fetchMock.mockResolvedValueOnce(ok({ name: 'X', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
     const { logger, captured } = silentLogger()

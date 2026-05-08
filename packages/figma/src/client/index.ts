@@ -30,19 +30,31 @@ export interface FigmaClientOpts {
   token: string
   baseUrl?: string
   logger: Logger
+  /**
+   * Per-attempt fetch timeout in milliseconds (WR-01). Defaults to 30_000.
+   * Each retry attempt gets its own timer; on `AbortError` the client throws
+   * `FigmaApiError({ status: 0, retryable: true, figmaMessage: 'request
+   * timeout (Nms)' })` so a hung Figma response cannot stall `pull()`
+   * indefinitely (vitest's per-test timeout is the only safety net otherwise).
+   * Set lower in tests to keep them fast.
+   */
+  timeoutMs?: number
 }
 
 const DEFAULT_BASE_URL = 'https://api.figma.com'
+const DEFAULT_TIMEOUT_MS = 30_000
 
 export class FigmaClient {
   private readonly token: string
   private readonly baseUrl: string
   private readonly logger: Logger
+  private readonly timeoutMs: number
 
   constructor(opts: FigmaClientOpts) {
     this.token = opts.token
     this.baseUrl = opts.baseUrl ?? DEFAULT_BASE_URL
     this.logger = opts.logger
+    this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
   }
 
   async getFile(fileId: string): Promise<GetFileResponse> {
@@ -63,16 +75,50 @@ export class FigmaClient {
 
   private async request<T>(path: string): Promise<T> {
     const url = `${this.baseUrl}${path}`
+    const timeoutMs = this.timeoutMs
     return retry<T>(async (attempt) => {
       // NEVER pass `token` in logger meta; only the path + attempt count.
       this.logger.debug(`GET ${path}`, { attempt })
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'X-Figma-Token': this.token,
-          'Accept': 'application/json',
-        },
-      })
+      // WR-01: per-attempt AbortController + timeout. A hung Figma response
+      // would otherwise leave `pull()` waiting indefinitely (no built-in
+      // fetch timeout in Node 22). On `AbortError`, throw a structured
+      // `FigmaApiError` so callers catching it get a typed error AND the
+      // CLI exit-code mapping still applies.
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), timeoutMs)
+      let response: Response
+      try {
+        response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'X-Figma-Token': this.token,
+            'Accept': 'application/json',
+          },
+          signal: controller.signal,
+        })
+      }
+      catch (e) {
+        // AbortError when our timer fires; rethrow as FigmaApiError. Other
+        // errors (network failure, DNS) wrap into the same shape so callers
+        // never see raw Node fetch errors. Per T-04-01 the message MUST NOT
+        // include the token; `e.message` is the underlying fetch/abort
+        // string and never carries the request headers.
+        if (e instanceof Error && (e.name === 'AbortError' || (e as { code?: string }).code === 'ABORT_ERR')) {
+          throw new FigmaApiError({
+            status: 0,
+            retryable: true,
+            figmaMessage: `request timeout (${timeoutMs}ms)`,
+          })
+        }
+        throw new FigmaApiError({
+          status: 0,
+          retryable: true,
+          figmaMessage: `network error: ${e instanceof Error ? e.message : 'unknown'}`,
+        })
+      }
+      finally {
+        clearTimeout(timer)
+      }
       if (response.status >= 200 && response.status < 300) {
         // WR-06: malformed-JSON in a 2xx body would otherwise propagate as
         // a raw `SyntaxError` past `retry()` and out of `pull()`. Wrap so
