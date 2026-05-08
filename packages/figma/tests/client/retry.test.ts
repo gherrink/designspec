@@ -127,7 +127,90 @@ describe('retry — 429 + 5xx + 4xx semantics (D4-02)', () => {
     expect(attempts).toBe(1)
   })
 
-  it('test 9 (security): error never includes the token (D4-30, Logger.ts:13-16)', async () => {
+  it('test 9a (WR-07): Retry-After "120abc" → trailing garbage rejected; falls through to exp-backoff (NOT 120s)', async () => {
+    vi.useFakeTimers()
+    let attempts = 0
+    const promise = retry<string>(async () => {
+      attempts++
+      if (attempts === 1)
+        return { status: 429, retryAfter: '120abc' }
+      return { status: 200, result: 'ok' }
+    })
+    let caught: unknown = null
+    promise.catch((e: unknown) => {
+      caught = e
+    })
+    // If the parser had accepted 120, the helper would either throw
+    // (>60s ceiling) on attempt 1 OR sleep 120s. With strict parsing it must
+    // fall through to exp-backoff (≤500ms on attempt 0). Advance just past
+    // the backoff window and confirm we resolved on attempt 2 — NOT thrown.
+    await vi.advanceTimersByTimeAsync(550)
+    const result = await promise
+    expect(caught).toBeNull()
+    expect(result).toBe('ok')
+    expect(attempts).toBe(2)
+    vi.useRealTimers()
+  })
+
+  it('test 9b (WR-07): Retry-After "12.5" → non-integer rejected; falls through to exp-backoff', async () => {
+    vi.useFakeTimers()
+    let attempts = 0
+    const promise = retry<string>(async () => {
+      attempts++
+      if (attempts === 1)
+        return { status: 429, retryAfter: '12.5' }
+      return { status: 200, result: 'ok' }
+    })
+    let caught: unknown = null
+    promise.catch((e: unknown) => {
+      caught = e
+    })
+    await vi.advanceTimersByTimeAsync(550)
+    const result = await promise
+    expect(caught).toBeNull()
+    expect(result).toBe('ok')
+    expect(attempts).toBe(2)
+    vi.useRealTimers()
+  })
+
+  it('test 9c (WR-07): Retry-After "NaN" → string-NaN rejected; falls through to exp-backoff', async () => {
+    vi.useFakeTimers()
+    let attempts = 0
+    const promise = retry<string>(async () => {
+      attempts++
+      if (attempts === 1)
+        return { status: 429, retryAfter: 'NaN' }
+      return { status: 200, result: 'ok' }
+    })
+    let caught: unknown = null
+    promise.catch((e: unknown) => {
+      caught = e
+    })
+    await vi.advanceTimersByTimeAsync(550)
+    const result = await promise
+    expect(caught).toBeNull()
+    expect(result).toBe('ok')
+    expect(attempts).toBe(2)
+    vi.useRealTimers()
+  })
+
+  it('test 9d (WR-07): Retry-After "  3  " → whitespace tolerated; honored as 3s', async () => {
+    vi.useFakeTimers()
+    let attempts = 0
+    const promise = retry<string>(async () => {
+      attempts++
+      if (attempts === 1)
+        return { status: 429, retryAfter: '  3  ' }
+      return { status: 200, result: 'ok' }
+    })
+    await vi.advanceTimersByTimeAsync(3_500)
+    const result = await promise
+    expect(result).toBe('ok')
+    expect(attempts).toBe(2)
+    vi.useRealTimers()
+  })
+
+  it('test 10 (security): error never includes the token (D4-30, Logger.ts:13-16)', async () => {
     const cap = silentLogger()
     const logger: Logger = cap.logger
     let caught: unknown = null

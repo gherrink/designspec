@@ -42,7 +42,13 @@ export interface RetryOpts {
 
 export interface RetryFnResult<T> {
   status: number
-  /** `Retry-After` header value, if present. Parsed as integer seconds; non-integer → ignored (fall through to backoff). */
+  /**
+   * `Retry-After` header value, if present. Parsed as STRICT integer seconds
+   * (digits-only, optionally surrounded by whitespace) — values like `"120abc"`,
+   * `"12.5"`, `"NaN"`, or RFC-7231 HTTP-date strings are ignored and fall
+   * through to exponential backoff. HTTP-date support is documented as
+   * out-of-scope (WR-07).
+   */
   retryAfter?: string | null
   /** Present on 2xx; absent on retryable failures. */
   result?: T
@@ -87,7 +93,11 @@ export async function retry<T>(
 
       let waitMs: number
       const ra = res.retryAfter
-      const parsed = ra != null ? Number.parseInt(ra, 10) : Number.NaN
+      // Strict integer parse (WR-07): `parseInt` accepts trailing garbage
+      // (`"120abc"` → 120). Use a regex to enforce digits-only before
+      // converting via `Number`. Whitespace-tolerant for forgiving headers.
+      const trimmed = typeof ra === 'string' ? ra.trim() : ''
+      const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN
       if (Number.isFinite(parsed) && parsed > 0) {
         if (parsed > RETRY_AFTER_CAP_SECONDS) {
           throw new FigmaApiError({
