@@ -1,16 +1,23 @@
 /**
- * Wave 0 placeholder smoke test — replaces the Phase 1 placeholder-constant
- * test (per D4-23 placeholder cleanup). Plan 10 (Wave 5) replaces this file
- * again with `figmaSource()` shape assertions once the real barrel lands.
+ * Smoke test — `figmaSource()` returns a SourceAdapter-shaped object.
  *
- * Why this exists: keeps `pnpm --filter @designspec/figma test` exit-code-0
- * across Wave 0 → Wave 5; removing it would break the per-wave sampling-rate
- * gate (04-VALIDATION.md "Sampling Rate") before Plan 02 wires real tests.
+ * The Wave 0 placeholder (Plan 01) was a trivial `expect(true).toBe(true)` to
+ * keep the figma project's vitest run exit-code-0 across Wave 0 → Wave 4.
+ * Plan 10 replaces it with a real shape assertion now that the public barrel
+ * is wired.
+ *
+ * For richer coverage see:
+ *   - tests/source.test.ts (5 tests covering env-var fallback, baseUrl, token leakage)
+ *   - tests/public-surface.test.ts (D4-22 drift test)
+ *   - tests/live/figma-source.live.test.ts (gated live integration)
  */
 import { describe, expect, it } from 'vitest'
+import { figmaSource } from '../src/index.js'
 
-describe('@designspec/figma — Wave 0 smoke', () => {
-  it('vitest is wired and runs in the figma project', () => {
-    expect(true).toBe(true)
+describe('@designspec/figma smoke', () => {
+  it('figmaSource(opts) returns a SourceAdapter-shaped object with name: "figma"', () => {
+    const adapter = figmaSource({ fileId: 'smoke-test', token: 'smoke-test-token' })
+    expect(adapter.name).toBe('figma')
+    expect(typeof adapter.pull).toBe('function')
   })
 })
