@@ -1,0 +1,112 @@
+import type {
+  GetLocalVariablesResponse,
+} from '../../src/client/types.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FigmaApiError } from '../../src/client/errors.js'
+import { FigmaClient } from '../../src/client/index.js'
+import { loadFixture } from '../helpers/loadFixture.js'
+import { silentLogger } from '../helpers/silentLogger.js'
+
+const SENTINEL_TOKEN = 'sentinel-figma-token-DO-NOT-LEAK-via-logs'
+
+describe('figmaClient (D4-03, D4-04)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  let originalFetch: typeof globalThis.fetch | undefined
+
+  beforeEach(() => {
+    fetchMock = vi.fn()
+    originalFetch = globalThis.fetch
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    if (originalFetch)
+      globalThis.fetch = originalFetch
+  })
+
+  function ok(body: unknown): Response {
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+
+  function status(code: number, body: unknown = {}): Response {
+    return new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } })
+  }
+
+  it('test 1: getFile() issues GET /v1/files/<id> with X-Figma-Token header', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ name: 'Test', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    const res = await client.getFile('test-file-id')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(String(url)).toBe('https://api.figma.com/v1/files/test-file-id')
+    const headers = new Headers((init as RequestInit | undefined)?.headers)
+    expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
+    expect(res.name).toBe('Test')
+  })
+
+  it('test 2: getFileMeta() hits /v1/files/<id>/meta with auth', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ file: { name: 'Test', lastModified: 'x', version: 'v1' } }))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    const res = await client.getFileMeta('test-file-id')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/test-file-id/meta')
+    const headers = new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers)
+    expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
+    expect(res.file.name).toBe('Test')
+  })
+
+  it('test 3: getLocalVariables() hits /variables/local + returns fixture body unchanged', async () => {
+    const fixture = loadFixture<GetLocalVariablesResponse>('variables/single-mode-collection.json')
+    fetchMock.mockResolvedValueOnce(ok(fixture))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    const res = await client.getLocalVariables('test-file-id')
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/test-file-id/variables/local')
+    expect(res).toEqual(fixture)
+    // Verifies the typing does not narrow the response — full body round-trips.
+    expect(Object.keys(res.meta.variables).length).toBeGreaterThan(0)
+  })
+
+  it('test 4: baseUrl override prepends to the path', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ name: 'X', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, baseUrl: 'https://test.example/api', logger })
+    await client.getFile('id')
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://test.example/api/v1/files/id')
+  })
+
+  it('test 5: 401 response → FigmaApiError(status: 401, retryable: false)', async () => {
+    fetchMock.mockResolvedValueOnce(status(401, { err: 'unauthorized' }))
+    const { logger } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    let caught: unknown = null
+    try {
+      await client.getFile('id')
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(FigmaApiError)
+    expect((caught as FigmaApiError).status).toBe(401)
+    expect((caught as FigmaApiError).retryable).toBe(false)
+  })
+
+  it('test 6 (security — Logger.ts:13-16, D4-30): token NEVER lands in any log entry meta', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ name: 'X', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
+    const { logger, captured } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    await client.getFile('id')
+    // Every captured log entry's meta MUST NOT contain the token.
+    for (const entry of captured) {
+      const serialized = JSON.stringify(entry)
+      expect(serialized.includes(SENTINEL_TOKEN)).toBe(false)
+    }
+    // Also verify NO log entry's message contains the token (defense in depth).
+    for (const entry of captured) {
+      expect(entry.message.includes(SENTINEL_TOKEN)).toBe(false)
+    }
+  })
+})
