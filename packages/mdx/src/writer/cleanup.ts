@@ -22,6 +22,7 @@ import { Buffer } from 'node:buffer'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { info } from '@designspec/core'
+import { parse as yamlParse } from 'yaml'
 
 export interface CleanupResult {
   removed: string[]
@@ -45,24 +46,32 @@ function extractFrontmatterYaml(head: string): string | null {
  * Returns `true` if the YAML text contains a `schemaVersion:` key under
  * the `designspec:` mapping — which confirms the file was produced by this emitter.
  *
- * Uses simple substring/line scanning; no YAML parser needed for a discriminator.
+ * Uses `/^designspec:/m` line-anchored regex to avoid false-positives on keys
+ * like `related_designspec:` that contain `designspec:` as a substring (CR-02).
  */
 function hasDesignspecDiscriminator(yamlText: string): boolean {
-  // We need both "designspec:" and "schemaVersion:" to be present
-  return yamlText.includes('designspec:') && yamlText.includes('schemaVersion:')
+  // Require 'designspec:' at the START of a line (no prefix) to avoid false-positives on
+  // keys like 'related_designspec:' which contain 'designspec:' as a substring.
+  return /^designspec:/m.test(yamlText) && yamlText.includes('schemaVersion:')
 }
 
 /**
- * Extract `component.name` from the YAML frontmatter text.
- * Returns `null` if not found.
+ * Extract `component.name` from the YAML frontmatter text using `yaml.parse()`.
+ * Returns `null` if not found or if parsing fails.
+ *
+ * Uses yaml.parse() instead of regex to correctly handle YAML-quoted scalars
+ * (e.g. `"null"`, `"true"`, `"1"`, `"A: B"`) that the yaml library emits for
+ * ambiguous names (CR-01). The yaml package is already a runtime dependency.
  */
 function extractComponentName(yamlText: string): string | null {
-  // Look for "  name: <value>" under the "component:" key.
-  // Use a fixed-length quantifier instead of open-ended to avoid backtracking.
-  const nameMatch = yamlText.match(/^ {2}name: ([^\n]+)$/m)
-  if (!nameMatch)
+  try {
+    const parsed = yamlParse(yamlText)
+    const name = parsed?.component?.name
+    return typeof name === 'string' ? name : null
+  }
+  catch {
     return null
-  return nameMatch[1]!.trim()
+  }
 }
 
 export async function cleanup(strippedIr: SerializableIr, ctx: EmitContext): Promise<CleanupResult> {
@@ -123,15 +132,32 @@ export async function cleanup(strippedIr: SerializableIr, ctx: EmitContext): Pro
 
     if (!currentNames.has(componentName)) {
       // Emitter-produced file for a component no longer in the IR — remove it.
-      if (!ctx.dryRun) {
+      if (ctx.dryRun) {
+        // dryRun: record as planned-removal without actually deleting (D5-14).
+        removed.push(filePath)
+      }
+      else {
+        // Only push to removed[] when the file was actually deleted (WR-02).
+        let deleted = false
         try {
           await fs.unlink(filePath)
+          deleted = true
         }
-        catch {
-          // Best-effort — if deletion fails, still record as planned.
+        catch (err) {
+          const code = (err as NodeJS.ErrnoException).code
+          if (code === 'ENOENT') {
+            deleted = true // already gone — treat as success
+          }
+          else {
+            issues.push(info(
+              `failed to delete ${entry}: ${err instanceof Error ? err.message : String(err)}`,
+            ))
+          }
+        }
+        if (deleted) {
+          removed.push(filePath)
         }
       }
-      removed.push(filePath)
     }
   }
 
