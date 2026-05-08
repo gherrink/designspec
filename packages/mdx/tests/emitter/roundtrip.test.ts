@@ -114,4 +114,21 @@ describe('mdxEmitter round-trip', () => {
     const result2 = await emitter.emit(singleButton, ctx)
     expect(result2.written).toEqual(result1.written)
   })
+
+  it('file is byte-identical on consecutive re-emits (CR-03 determinism guard)', async () => {
+    const emitter = mdxEmitter()
+    const ctx = makeCtx()
+
+    // First emit — produces the file fresh.
+    await emitter.emit(singleButton, ctx)
+    const buttonFile = path.join(tmpDir, 'button.mdx')
+    const after1 = fs.readFileSync(buttonFile)
+
+    // Second emit — re-emits into the same file.
+    await emitter.emit(singleButton, ctx)
+    const after2 = fs.readFileSync(buttonFile)
+
+    // Must be byte-identical — no trailing-newline accumulation (D5-06, D5-10).
+    expect(after1.equals(after2)).toBe(true)
+  })
 })

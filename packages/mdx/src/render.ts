@@ -98,7 +98,11 @@ export function renderComponent(input: RenderComponentInput): RenderComponentRes
   })
 
   // Assemble the full file: ---\nFM---\n\nBODY\n
-  const fileContent = `---\n${fmYaml}---\n\n${bodyResult.body}\n`
+  // trimEnd() normalises any trailing whitespace from the body (e.g. accumulated
+  // from re-emits where stripFrontmatter preserves a trailing \n from the
+  // previous file) so every emit produces exactly one trailing newline (CR-03,
+  // D5-06 determinism contract).
+  const fileContent = `---\n${fmYaml}---\n\n${bodyResult.body.trimEnd()}\n`
 
   return {
     fileContent,
