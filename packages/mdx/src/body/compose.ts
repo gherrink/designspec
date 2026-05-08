@@ -86,6 +86,19 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
     ))
   }
 
+  // T-5-02 extended: notes[] entries are also rendered verbatim inside the
+  // delimited region, so a note containing a delimiter literal causes the same
+  // misparse on re-run that the description check guards against (WR-03).
+  for (const note of input.component.notes) {
+    if (note.includes(DELIMITER_START) || note.includes(DELIMITER_END)) {
+      issues.push(warn(
+        `component note contains reserved delimiter; rendering may misparse on re-run`,
+        { componentName: input.component.name },
+      ))
+      break // one warn per component is sufficient
+    }
+  }
+
   const referenceBlock = renderReferenceBlock(input.component)
 
   // No existing file: emit the full body template.
