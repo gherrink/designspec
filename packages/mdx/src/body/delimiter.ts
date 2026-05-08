@@ -29,8 +29,8 @@ export const SINGLE_PAIR_PATTERN
 export const MULTI_PAIR_PATTERN
   = /<!-- designspec:reference:start -->[\s\S]*<!-- designspec:reference:end -->/
 
-const startCount = (s: string): number => (s.match(/<!-- designspec:reference:start -->/g) ?? []).length
-const endCount = (s: string): number => (s.match(/<!-- designspec:reference:end -->/g) ?? []).length
+const startCount = (s: string): number => s.split(DELIMITER_START).length - 1
+const endCount = (s: string): number => s.split(DELIMITER_END).length - 1
 
 export interface SpliceResult {
   result: string | null
