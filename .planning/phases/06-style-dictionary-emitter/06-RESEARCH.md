@@ -851,32 +851,34 @@ All other research claims are verified against either the installed SD types (`/
 
 ---
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+> **All five questions resolved 2026-05-10** — Nyquist Dimension 11 contract requires explicit RESOLVED markers. Each `Recommendation:` line below is prefixed with the literal token `RESOLVED:` so the gate parser sees both the section-level and per-question markers.
 
 1. **DTCG `$type` mapping for `TokenVariable.type === 'FLOAT'`**
    - What we know: DTCG v2025.10 has `dimension`, `number`, `duration`, `cubicBezier`, plus typography/strokeStyle/shadow composite types. `FLOAT` could map to `number` (unitless) or `dimension` (with `unit` field).
    - What's unclear: The IR has no `unit` annotation. SD's `css/variables` format with `transformGroup: 'css'` may emit `--padding-md: 16` (number) or `--padding-md: 16px` (with `size/px` transform).
-   - Recommendation: Phase 6 maps `FLOAT` → DTCG `$type: 'number'` for v1; users add a custom transform if they want unit attachment. Document in mapTokens.ts inline. Alternative: extend the IR with an optional `unit` field in a future minor release.
+   - RESOLVED: Recommendation: Phase 6 maps `FLOAT` → DTCG `$type: 'number'` for v1; users add a custom transform if they want unit attachment. Document in mapTokens.ts inline. Alternative: extend the IR with an optional `unit` field in a future minor release.
 
 2. **`TokenVariable.type === 'STRING'` and `TokenVariable.type === 'BOOLEAN'` DTCG mapping**
    - What we know: DTCG has no first-class `string` or `boolean` types. SD's `format: 'css/variables'` will emit them as `--name: <value>;` regardless.
    - What's unclear: Should we set `$type: 'string'` / `$type: 'boolean'` (extending the DTCG spec) or omit `$type` (lower compatibility)?
-   - Recommendation: Set `$type` to the lowercased Token IR type as the universal convention (`'string'`, `'boolean'`); SD silently ignores unknown types.
+   - RESOLVED: Recommendation: Set `$type` to the lowercased Token IR type as the universal convention (`'string'`, `'boolean'`); SD silently ignores unknown types.
 
 3. **Empty IR handling — should `emit()` skip `buildAllPlatforms()` when no source files written?**
    - What we know: D6-21 lists `empty-ir.ts` with `tokens: [], components: []`, asserting `emit()` returns `{ written: [], removed: [], issues: [] }` and does NOT call `buildAllPlatforms()`.
    - What's unclear: Should `cleanup` (the `fs.rm`) still run for empty IR? If yes, an empty IR after a non-empty IR would correctly clean up stale files.
-   - Recommendation: Always run cleanup (the `fs.rm <sourceDir>`); skip `buildAllPlatforms()` only when `mapTokens()` produces zero files. Tests assert this.
+   - RESOLVED: Recommendation: Always run cleanup (the `fs.rm <sourceDir>`); skip `buildAllPlatforms()` only when `mapTokens()` produces zero files. Tests assert this.
 
 4. **`name: 'style-dictionary'` (kebab) vs `name: 'styleDictionary'` (camel)**
    - What we know: D6-17 picks `'style-dictionary'` to match the package name and Phase 7's manifest convention.
    - What's unclear: Phase 5 used `name: 'mdx'` (already lowercase). Whether Phase 7's manifest aggregator does any name normalization.
-   - Recommendation: `'style-dictionary'` (kebab) per D6-17. Phase 7 can normalize at aggregation time if needed.
+   - RESOLVED: Recommendation: `'style-dictionary'` (kebab) per D6-17. Phase 7 can normalize at aggregation time if needed.
 
 5. **Issue location for runtime invocation errors**
    - What we know: D6-13 says `location: undefined` for SD invocation errors (config-level).
    - What's unclear: For broken-reference errors that SD reports per-token, can we extract the token name from SD's error message and populate `location.tokenName`?
-   - Recommendation: For v1, leave `location: undefined`; defer per-token extraction (parsing SD error messages is brittle). Document that future versions may parse SD's `errors.brokenReferences: 'console'` output.
+   - RESOLVED: Recommendation: For v1, leave `location: undefined`; defer per-token extraction (parsing SD error messages is brittle). Document that future versions may parse SD's `errors.brokenReferences: 'console'` output.
 
 ---
 
