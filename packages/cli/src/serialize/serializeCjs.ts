@@ -6,9 +6,7 @@
  * `style-dictionary.config.cjs` from Phase 6's `defaultSdConfig`
  * (`Array<Config>` per D6-16 + RESEARCH Pitfall 1) — `JSON.stringify`
  * cannot emit the `module.exports = ` wrapper, double-quotes every key
- * (breaking SD users that assume bare-identifier keys are stable), and
- * cannot serialize FUNCTION values that user-edited platforms may carry
- * (e.g. a `filter: (token) => …` callback).
+ * (breaking SD users that assume bare-identifier keys are stable).
  *
  * Pitfall 6 (RESEARCH § Array<Config>): Array.isArray MUST be the FIRST
  * branch — `typeof [] === 'object'` would otherwise route arrays through
@@ -22,19 +20,47 @@
  *     JSON.stringify-quoted (handles hyphens like `'css-light'`).
  *   - Trailing comma after the last entry (CJS allows them; matches
  *     prettier's default for multi-line literals).
- *   - Functions emitted as `fn.toString()`. Arrow functions and method
- *     shorthand both round-trip cleanly through `new Function('return (' + … + ')')`.
+ *
+ * Function values — Phase 7 WR-06 fix: `fn.toString()` returns the source
+ * text of a function declaration. If the function captures any
+ * module-scope binding (`filter: (t) => allowedTags.has(t.tag)` where
+ * `allowedTags` is module-scope), the round-tripped `.cjs` file has NO
+ * such binding in scope and the function fails at SD invocation time.
+ * Pre-fix `serializeCjs` round-tripped functions blindly via `toString()`
+ * — invisible-to-the-author latent bug.
+ *
+ * Post-fix policy: `serializeCjs` THROWS on encountering a function value
+ * by default. `defaultSdConfig` (the only callsite today) contains no
+ * functions, so the throw is unreachable in v1. When/if the project
+ * extends `defaultSdConfig` with a callback, the author must either:
+ *   1. Inline the closure into the literal (no module-scope captures), AND
+ *   2. Pass `{ allowFunctions: true }` to opt in to round-tripping.
+ *
+ * The opt-in flag preserves the latent capability without making the
+ * unsafe path the default.
  *
  * Threat note (T-7-05): `serializeCjs` only runs against `defaultSdConfig`
  * imported from `@designspec/style-dictionary` — workspace-trusted source.
- * The function-value path is necessary for Phase 6 D6-16's eventual filter
- * callback addition; round-trip via `fn.toString()` is safe because the
- * source is workspace-internal, not user-input.
+ * Even with `allowFunctions: true`, no user-input ever flows in.
  */
 
 const BARE_IDENTIFIER_RE = /^[a-z_$][\w$]*$/i
 
-export function serializeCjs(value: unknown, indent: number = 0): string {
+export interface SerializeCjsOptions {
+  /**
+   * When true, function values round-trip via `fn.toString()`. When false
+   * (default), `serializeCjs` THROWS on encountering a function value —
+   * the author must explicitly opt in after confirming the function
+   * has no closure captures (Phase 7 WR-06 fix).
+   */
+  allowFunctions?: boolean
+}
+
+export function serializeCjs(
+  value: unknown,
+  indent: number = 0,
+  options: SerializeCjsOptions = {},
+): string {
   const pad = '  '.repeat(indent)
   const padInner = '  '.repeat(indent + 1)
 
@@ -53,6 +79,18 @@ export function serializeCjs(value: unknown, indent: number = 0): string {
   }
 
   if (t === 'function') {
+    // WR-06 fix: fail-loud unless the caller opted in. fn.toString() is
+    // unsafe for closures (captured identifiers won't exist in the
+    // re-evaluated `.cjs` scope) — the silent breakage was reachable as
+    // soon as anyone added a closure-bearing callback to defaultSdConfig.
+    if (!options.allowFunctions) {
+      const fnSource = (value as () => unknown).toString().slice(0, 80)
+      throw new Error(
+        `serializeCjs: refusing to serialize function value (round-trip via fn.toString() is unsafe for closures). `
+        + `Pass { allowFunctions: true } to opt in after confirming no module-scope captures. `
+        + `Function source preview: ${fnSource}${fnSource.length === 80 ? '…' : ''}`,
+      )
+    }
     return (value as () => unknown).toString()
   }
 
@@ -63,7 +101,7 @@ export function serializeCjs(value: unknown, indent: number = 0): string {
     if (value.length === 0) {
       return '[]'
     }
-    const items = value.map(v => `${padInner}${serializeCjs(v, indent + 1)}`)
+    const items = value.map(v => `${padInner}${serializeCjs(v, indent + 1, options)}`)
     return `[\n${items.join(',\n')},\n${pad}]`
   }
 
@@ -75,7 +113,7 @@ export function serializeCjs(value: unknown, indent: number = 0): string {
     }
     const entries = keys.map((k) => {
       const keyStr = BARE_IDENTIFIER_RE.test(k) ? k : JSON.stringify(k)
-      return `${padInner}${keyStr}: ${serializeCjs(obj[k], indent + 1)}`
+      return `${padInner}${keyStr}: ${serializeCjs(obj[k], indent + 1, options)}`
     })
     return `{\n${entries.join(',\n')},\n${pad}}`
   }
@@ -92,6 +130,12 @@ export function serializeCjs(value: unknown, indent: number = 0): string {
  * The output is consumed by `createRequire(...)(<absPath>)` in Phase 6's
  * `resolveConfig.ts` — the round-trip test in `serializeCjs.test.ts`
  * verifies deep equality against the original `defaultSdConfig`.
+ *
+ * `defaultSdConfig` is closure-free in v1 (verified at
+ * `packages/style-dictionary/src/defaultSdConfig.ts`); `serializeCjs`
+ * therefore THROWS if anyone adds a function value without explicitly
+ * opting in via `{ allowFunctions: true }`. This is the WR-06 fix's
+ * explicit safety net.
  */
 export function emitSdConfigCjs(defaultSdConfig: unknown): string {
   return `module.exports = ${serializeCjs(defaultSdConfig)}\n`

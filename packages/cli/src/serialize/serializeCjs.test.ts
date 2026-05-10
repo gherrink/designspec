@@ -78,9 +78,19 @@ describe('serializeCjs', () => {
     expect(out).toContain('transformGroup: "css"')
   })
 
-  it('serializes function values via fn.toString() (D7-14)', () => {
+  it('tHROWS on function values by default (Phase 7 WR-06 fix — closures unsafe)', () => {
+    // Pre-WR-06 the serializer round-tripped functions via `fn.toString()`
+    // unconditionally — but `toString()` does not capture closure
+    // bindings, so any function referencing module-scope state would
+    // fail at SD invocation time inside the re-evaluated `.cjs` file.
+    // The fix makes the unsafe path opt-in.
     const obj = { filter: (t: { filePath: string }) => t.filePath.endsWith('Light.json') }
-    const out = serializeCjs(obj)
+    expect(() => serializeCjs(obj)).toThrow(/refusing to serialize function value/)
+  })
+
+  it('serializes function values when explicitly opted in via { allowFunctions: true }', () => {
+    const obj = { filter: (t: { filePath: string }) => t.filePath.endsWith('Light.json') }
+    const out = serializeCjs(obj, 0, { allowFunctions: true })
     expect(out).toContain('filter')
     expect(out).toContain('endsWith') // function source preserved
     // Round-trip via Function — wrap in parens so JS treats it as expression.
