@@ -9,19 +9,27 @@
  * non-negotiable second half: without it, `--help` and `--version` would
  * terminate the runtime and KILL the vitest worker mid-test.
  *
- * Wave 0 keeps `main` minimal — only `--help` / `--version` / `--config <path>`
- * are wired here. Plans 03/04/05 attach `init`/`pull`/`validate` subcommands
- * by extending the `buildProgram()` helper (its return value is mutable
- * commander state).
+ * Wave 4 (Plan 07-06) wires the three subcommands. Each `register*Command`
+ * helper is exported by its respective Wave 1/2/3 plan:
+ *   - `init`     — Plan 07-03 (`commands/init.ts`)
+ *   - `pull`     — Plan 07-04 (`commands/pull.ts`); also exports `ExitError`
+ *   - `validate` — Plan 07-05 (`commands/validate.ts`)
  *
- * Failure routing:
- *   - CommanderError (e.g., unknown option, missing required arg, --help) →
- *     return commander's chosen `exitCode` directly. Commander already wrote
- *     help text or the structured error to its configured streams.
- *   - Anything else → run through `mapErrorToExitCode` (D7-20).
+ * Failure routing (3-branch catch):
+ *   - `ExitError` from a command's `.action()` callback → return `err.code`
+ *     verbatim (already mapped by `runPull` / `runValidate` — avoids
+ *     double-mapping a generic Error back through priority 1).
+ *   - `CommanderError` (e.g., unknown command, missing required arg, --help,
+ *     --version) → return commander's chosen `exitCode` directly. Commander
+ *     already wrote help text or the structured error to its configured streams.
+ *   - Anything else (raw throw from a command body that bypassed
+ *     ExitError-wrapping, e.g. `init`'s "refused to overwrite" Error) → run
+ *     through `mapErrorToExitCode` (D7-20).
  */
 import { Command, CommanderError } from 'commander'
-import { ExitError } from './commands/pull.js'
+import { registerInitCommand } from './commands/init.js'
+import { ExitError, registerPullCommand } from './commands/pull.js'
+import { registerValidateCommand } from './commands/validate.js'
 import { mapErrorToExitCode } from './errors/exitCode.js'
 
 export function buildProgram(): Command {
@@ -32,6 +40,11 @@ export function buildProgram(): Command {
     .version('0.6.0')
     .option('-c, --config <path>', 'path to designspec.config.{ts,js,mjs,cjs}')
     .exitOverride()
+  // Subcommand registration (Plan 07-06 Wave 4 wiring). Each helper attaches
+  // its own `.command(name)` chain plus the per-command options & action.
+  registerInitCommand(program)
+  registerPullCommand(program)
+  registerValidateCommand(program)
   return program
 }
 
