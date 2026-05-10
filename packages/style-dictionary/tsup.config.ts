@@ -15,6 +15,10 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: 'node22',
+  // shims: true rewrites `import.meta.url` in the CJS bundle so
+  // `createRequire(import.meta.url)` in resolveConfig.ts works after transpile.
+  // Without it, tsup emits `createRequire(undefined)` and require()-load crashes.
+  shims: true,
   outExtension({ format }) {
     return format === 'esm'
       ? { js: '.mjs', dts: '.d.mts' }
