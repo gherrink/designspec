@@ -1,0 +1,197 @@
+/**
+ * Integration tests for `runInit` + `registerInitCommand` (Plan 07-03 Task 2).
+ *
+ * Covers the D7-15 per-file overwrite-refusal contract (Backlog G4: "warns,
+ * leaves the existing file alone, continues with the rest of init, exits
+ * non-zero if any was skipped"), the `--force` override, and the commander
+ * subcommand wiring (Pitfall 2: program.exitOverride() so --help does NOT
+ * kill the test worker).
+ *
+ * Pitfall 7 (cwd leakage): every test uses a per-test `mkdtempSync` directory
+ * passed as `opts.cwd` — never `process.chdir(...)` (cross-test pollution).
+ */
+import * as fs from 'node:fs'
+import { createRequire } from 'node:module'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+import { defaultSdConfig } from '@designspec/style-dictionary'
+import { Command } from 'commander'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { AGENT_MD_TEMPLATE } from '../templates/AGENT.md.template.js'
+import { DESIGNSPEC_CONFIG_TEMPLATE } from '../templates/designspec.config.template.js'
+import { registerInitCommand, runInit } from './init.js'
+
+let tmpDir: string
+
+beforeEach(() => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'designspec-init-'))
+})
+
+afterEach(() => {
+  fs.rmSync(tmpDir, { recursive: true, force: true })
+})
+
+describe('runInit (happy path)', () => {
+  it('writes 3 files to cwd and returns { written, skipped: [] }', async () => {
+    const result = await runInit({ cwd: tmpDir })
+
+    expect(result.written).toEqual([
+      'designspec.config.ts',
+      'style-dictionary.config.cjs',
+      'AGENT.md',
+    ])
+    expect(result.skipped).toEqual([])
+
+    expect(fs.existsSync(path.join(tmpDir, 'designspec.config.ts'))).toBe(true)
+    expect(fs.existsSync(path.join(tmpDir, 'style-dictionary.config.cjs'))).toBe(true)
+    expect(fs.existsSync(path.join(tmpDir, 'AGENT.md'))).toBe(true)
+  })
+
+  it('writes designspec.config.ts equal to DESIGNSPEC_CONFIG_TEMPLATE with required imports', async () => {
+    await runInit({ cwd: tmpDir })
+    const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+
+    expect(content).toBe(DESIGNSPEC_CONFIG_TEMPLATE)
+    expect(content).toContain('import { defineConfig, transforms } from \'designspec\'')
+    expect(content).toContain('import { figmaSource } from \'designspec/figma\'')
+    expect(content).toContain('import { mdxEmitter } from \'designspec/mdx\'')
+    expect(content).toContain('import { styleDictionaryEmitter } from \'designspec/style-dictionary\'')
+  })
+
+  it('writes style-dictionary.config.cjs that round-trips to defaultSdConfig via createRequire', async () => {
+    await runInit({ cwd: tmpDir })
+    const sdPath = path.join(tmpDir, 'style-dictionary.config.cjs')
+    const content = fs.readFileSync(sdPath, 'utf8')
+
+    expect(content.startsWith('module.exports = [')).toBe(true)
+
+    const require = createRequire(fileURLToPath(import.meta.url))
+    const loaded = require(sdPath)
+    expect(loaded).toEqual(defaultSdConfig)
+  })
+
+  it('writes AGENT.md equal to AGENT_MD_TEMPLATE with the substring "designspec"', async () => {
+    await runInit({ cwd: tmpDir })
+    const content = fs.readFileSync(path.join(tmpDir, 'AGENT.md'), 'utf8')
+
+    expect(content).toBe(AGENT_MD_TEMPLATE)
+    expect(content).toContain('designspec')
+  })
+})
+
+describe('runInit (per-file overwrite refusal — D7-15 / Backlog G4)', () => {
+  it('skips designspec.config.ts when it already exists, writes the other two', async () => {
+    fs.writeFileSync(path.join(tmpDir, 'designspec.config.ts'), 'pre-existing', 'utf8')
+
+    const result = await runInit({ cwd: tmpDir })
+
+    expect(result.skipped).toEqual(['designspec.config.ts'])
+    expect(result.written).toEqual(['style-dictionary.config.cjs', 'AGENT.md'])
+
+    // The pre-existing file is unchanged.
+    expect(fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')).toBe('pre-existing')
+
+    // The other two files WERE written (Backlog G4: "continues with the rest of init").
+    expect(fs.existsSync(path.join(tmpDir, 'style-dictionary.config.cjs'))).toBe(true)
+    expect(fs.existsSync(path.join(tmpDir, 'AGENT.md'))).toBe(true)
+  })
+
+  it('returns written=[] skipped=all-three when all three files already exist', async () => {
+    fs.writeFileSync(path.join(tmpDir, 'designspec.config.ts'), 'a', 'utf8')
+    fs.writeFileSync(path.join(tmpDir, 'style-dictionary.config.cjs'), 'b', 'utf8')
+    fs.writeFileSync(path.join(tmpDir, 'AGENT.md'), 'c', 'utf8')
+
+    const result = await runInit({ cwd: tmpDir })
+
+    expect(result.written).toEqual([])
+    expect(result.skipped).toEqual([
+      'designspec.config.ts',
+      'style-dictionary.config.cjs',
+      'AGENT.md',
+    ])
+
+    // None of the pre-existing contents are touched.
+    expect(fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')).toBe('a')
+    expect(fs.readFileSync(path.join(tmpDir, 'style-dictionary.config.cjs'), 'utf8')).toBe('b')
+    expect(fs.readFileSync(path.join(tmpDir, 'AGENT.md'), 'utf8')).toBe('c')
+  })
+})
+
+describe('runInit (--force override)', () => {
+  it('overwrites all three files when force=true', async () => {
+    fs.writeFileSync(path.join(tmpDir, 'designspec.config.ts'), 'pre-existing', 'utf8')
+    fs.writeFileSync(path.join(tmpDir, 'AGENT.md'), 'old', 'utf8')
+
+    const result = await runInit({ cwd: tmpDir, force: true })
+
+    expect(result.skipped).toEqual([])
+    expect(result.written).toEqual([
+      'designspec.config.ts',
+      'style-dictionary.config.cjs',
+      'AGENT.md',
+    ])
+
+    // Pre-existing content is replaced with the template.
+    const cfg = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+    const agent = fs.readFileSync(path.join(tmpDir, 'AGENT.md'), 'utf8')
+    expect(cfg).toBe(DESIGNSPEC_CONFIG_TEMPLATE)
+    expect(agent).toBe(AGENT_MD_TEMPLATE)
+  })
+})
+
+describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
+  it('adds an `init` subcommand whose --help exits with CommanderError(0)', async () => {
+    const program = new Command()
+    program.exitOverride()
+    // Suppress commander's default stdout/stderr writes during the test.
+    program.configureOutput({
+      writeOut: () => {},
+      writeErr: () => {},
+    })
+    registerInitCommand(program)
+
+    await expect(
+      program.parseAsync(['node', 'designspec', 'init', '--help']),
+    ).rejects.toMatchObject({ exitCode: 0 })
+  })
+
+  it('the init subcommand documents the --force flag', () => {
+    const program = new Command()
+    program.exitOverride()
+    registerInitCommand(program)
+
+    const initCmd = program.commands.find(c => c.name() === 'init')
+    expect(initCmd).toBeDefined()
+    const helpText = initCmd!.helpInformation()
+    expect(helpText).toContain('--force')
+  })
+
+  it('the action callback throws when any file is skipped (routes to exit 1 in main)', async () => {
+    // Pre-create one file so init refuses to overwrite it.
+    fs.writeFileSync(path.join(tmpDir, 'designspec.config.ts'), 'pre-existing', 'utf8')
+
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    // The action runs in process.cwd() — chdir into tmpDir for the duration of this test.
+    // (Pitfall 7 normally avoids chdir, but here we test the EXACT code path the bin
+    // shim takes; restoring cwd in finally keeps cross-test isolation intact.)
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      // The thrown Error propagates out of parseAsync. main() (Plan 01) catches and
+      // hands it to mapErrorToExitCode → priority 1 (generic) → exit 1.
+      await expect(
+        program.parseAsync(['node', 'designspec', 'init']),
+      ).rejects.toThrow(/init refused to overwrite/)
+    }
+    finally {
+      process.chdir(origCwd)
+    }
+  })
+})
