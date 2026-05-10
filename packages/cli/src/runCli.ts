@@ -26,18 +26,50 @@
  *     ExitError-wrapping, e.g. `init`'s "refused to overwrite" Error) → run
  *     through `mapErrorToExitCode` (D7-20).
  */
+import { createRequire } from 'node:module'
 import { Command, CommanderError } from 'commander'
 import { registerInitCommand } from './commands/init.js'
 import { ExitError, registerPullCommand } from './commands/pull.js'
 import { registerValidateCommand } from './commands/validate.js'
 import { mapErrorToExitCode } from './errors/exitCode.js'
 
+/**
+ * `__DESIGNSPEC_VERSION__` is replaced at build time by tsup's `define` with
+ * the JSON-stringified `package.json#version` (see `tsup.config.ts`). The
+ * declaration here keeps `runCli.ts` typecheckable in vitest (where tsup
+ * does NOT run); the runtime fallback below fills the value when tsup's
+ * substitution didn't fire (e.g. unit tests importing this file directly).
+ *
+ * Phase 7 WR-02 fix: replaces the hand-coded `.version('0.6.0')` literal so
+ * `designspec --version` cannot drift from the published `package.json`
+ * version.
+ */
+declare const __DESIGNSPEC_VERSION__: string | undefined
+
+function resolveCliVersion(): string {
+  // Build-time path: tsup substitutes the identifier inline.
+  if (typeof __DESIGNSPEC_VERSION__ === 'string' && __DESIGNSPEC_VERSION__.length > 0)
+    return __DESIGNSPEC_VERSION__
+  // Test-time / unbundled path: read package.json relative to this module.
+  // `createRequire(import.meta.url)` resolves the package.json relative to
+  // the source file location, which works in vitest (source) AND in dist/
+  // (production) — though production uses the build-time path above.
+  try {
+    const require = createRequire(import.meta.url)
+    const pkg = require('../package.json') as { version: string }
+    return pkg.version
+  }
+  catch {
+    return '0.0.0'
+  }
+}
+
 export function buildProgram(): Command {
   const program = new Command()
   program
     .name('designspec')
     .description('Capture design intent as structured, diff-friendly specs')
-    .version('0.6.0')
+    .version(resolveCliVersion())
     .option('-c, --config <path>', 'path to designspec.config.{ts,js,mjs,cjs}')
     .exitOverride()
   // Subcommand registration (Plan 07-06 Wave 4 wiring). Each helper attaches

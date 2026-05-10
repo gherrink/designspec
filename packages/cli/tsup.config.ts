@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsup'
 
 // NOTE: tsup 8.5.x silently ignores the `dts` field of the outExtension callback —
@@ -8,6 +10,13 @@ import { defineConfig } from 'tsup'
 // to rename every ESM `.d.ts` → `.d.mts`, matching the four `exports.*.import.types`
 // paths in package.json. Without that post-rename, consumers fail with TS2307 at
 // install time (RESEARCH.md Pitfall 1 / threat T-01-03-01).
+
+// Read the version from package.json at BUILD time so `runCli.ts`'s
+// `--version` output cannot drift from the published package version
+// (Phase 7 WR-02 fix). Replaces the hand-coded `.version('0.6.0')` literal.
+const pkgPath = fileURLToPath(new URL('./package.json', import.meta.url))
+const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version: string }
+
 export default defineConfig({
   entry: {
     'index': 'src/index.ts',
@@ -21,6 +30,12 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: 'node22',
+  // tsup `define` substitutes the LHS identifier with the JSON-stringified
+  // RHS at build time. Reading via `__DESIGNSPEC_VERSION__` in `runCli.ts`
+  // avoids a runtime fs.readFileSync on the bin shim's startup path.
+  define: {
+    __DESIGNSPEC_VERSION__: JSON.stringify(pkg.version),
+  },
   outExtension({ format }) {
     return format === 'esm'
       ? { js: '.mjs', dts: '.d.mts' }
