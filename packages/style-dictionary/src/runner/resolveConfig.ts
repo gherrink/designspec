@@ -44,8 +44,11 @@ export async function resolveConfig(sdConfigPath: string): Promise<unknown> {
     throw new SdConfigMissingError({ configPath: absolutePath })
   }
 
-  if (absolutePath.endsWith('.cjs')) {
+  if (path.extname(absolutePath).toLowerCase() === '.cjs') {
     // SD v5's loadFile.js doesn't handle .cjs — load via Node's CJS loader.
+    // Case-insensitive match: case-insensitive filesystems (APFS default,
+    // NTFS) allow `.CJS` / `.Cjs`; lowercase the extension before matching
+    // so SD's downstream loader does not receive a `.CJS` it cannot parse.
     return require(absolutePath)
   }
 

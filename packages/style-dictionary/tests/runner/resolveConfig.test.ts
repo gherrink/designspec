@@ -130,4 +130,17 @@ describe('resolveConfig (D6-14 + RESEARCH Pitfall 2)', () => {
 
     expect(first).toBe(second)
   })
+
+  it('test 12 — `.CJS` (uppercase) extension is treated as `.cjs` (case-insensitive match — WR-04)', async () => {
+    // Case-insensitive filesystems (APFS default, NTFS) allow `.CJS`; the
+    // extension match must lowercase before comparing so SD's downstream
+    // loader does not receive a `.CJS` it cannot parse.
+    const tmpFile = path.join(tmpDir, 'config.CJS')
+    fs.writeFileSync(tmpFile, 'module.exports = { usesDtcg: true, marker: \'uppercase\' }')
+
+    const result = await resolveConfig(tmpFile)
+    expect(typeof result).toBe('object')
+    expect((result as { usesDtcg: boolean, marker: string }).usesDtcg).toBe(true)
+    expect((result as { usesDtcg: boolean, marker: string }).marker).toBe('uppercase')
+  })
 })
