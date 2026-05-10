@@ -21,6 +21,7 @@
  *   - Anything else → run through `mapErrorToExitCode` (D7-20).
  */
 import { Command, CommanderError } from 'commander'
+import { ExitError } from './commands/pull.js'
 import { mapErrorToExitCode } from './errors/exitCode.js'
 
 export function buildProgram(): Command {
@@ -44,6 +45,12 @@ export async function main(argv: string[]): Promise<number> {
     if (err instanceof CommanderError) {
       // commander already routed help/version/error text to its configured streams.
       return err.exitCode
+    }
+    if (err instanceof ExitError) {
+      // runPull (and any future runCommand) computed and mapped the exit code
+      // already; surface it verbatim to avoid double-mapping a generic Error
+      // back through priority 1.
+      return err.code
     }
     return mapErrorToExitCode([{ error: err }], [])
   }
