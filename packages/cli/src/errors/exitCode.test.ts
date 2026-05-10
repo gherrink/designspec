@@ -113,3 +113,66 @@ describe('mapErrorToExitCode', () => {
     expect(err).toBeInstanceOf(Error)
   })
 })
+
+/**
+ * Co-occurrence matrix (Plan 07-06 Task 2) — extends Plan 01's 16 cases with
+ * 6 explicit multi-error scenarios. The shipping mapper math says
+ * "max-priority wins" (lowest non-generic number), but Plan 01 only
+ * cross-checked it for ONE pair (auth+emitter → 2). This block enumerates
+ * the rest of the priority lattice so a future regression that swaps
+ * `Math.min` for `Math.max` in `mapErrorToExitCode` is caught immediately.
+ *
+ * Test 22 covers the issue-severity escalation channel: a generic-only
+ * `errors[]` plus an `error`-severity Issue must produce exit 7. Without
+ * this case, the issue branch is reachable only when an emitter ALSO
+ * threw — masking the contract for emitter-side `EmitResult.issues`
+ * reporting (Phase 6 D6-13).
+ */
+describe('mapErrorToExitCode — co-occurrence', () => {
+  // Shared error fixtures (mirror Plan 01's per-test construction so the
+  // co-occurrence reasoning is readable in isolation).
+  const figmaApi401 = new FigmaApiError({ status: 401, retryable: false, figmaMessage: 'Unauthorized' })
+  const figmaApi500 = new FigmaApiError({ status: 500, retryable: false, figmaMessage: 'Server Error' })
+  const figmaApi429RateLimit = new FigmaApiError({
+    status: 429,
+    retryable: false,
+    figmaMessage: 'rate limit exhausted after 3 retries',
+  })
+  const configValidation = new ConfigValidationError('/x/y', new Error('Invalid Config: missing source'))
+  const sdMissing = new SdConfigMissingError({ configPath: '/x/sd.cjs' })
+  const pipelineErr = new Error('pipeline boom')
+  const genericError = new Error('something else')
+
+  it('test 17 — auth + emitter → 2 (auth wins; 2 < 7)', () => {
+    expect(mapErrorToExitCode([{ error: figmaApi401 }, { error: sdMissing }], [])).toBe(2)
+  })
+
+  it('test 18 — config + emitter → 5 (config wins; 5 < 7)', () => {
+    expect(mapErrorToExitCode([{ error: configValidation }, { error: sdMissing }], [])).toBe(5)
+  })
+
+  it('test 19 — figma-api + config → 3 (figma-api wins; 3 < 5)', () => {
+    expect(mapErrorToExitCode([{ error: configValidation }, { error: figmaApi500 }], [])).toBe(3)
+  })
+
+  it('test 20 — ir/transform + emitter → 6 (ir wins; 6 < 7)', () => {
+    expect(
+      mapErrorToExitCode(
+        [{ error: pipelineErr, kind: 'pipeline' }, { error: sdMissing }],
+        [],
+      ),
+    ).toBe(6)
+  })
+
+  it('test 21 — rate-limit + config → 4 (rate-limit wins; 4 < 5)', () => {
+    expect(mapErrorToExitCode([{ error: figmaApi429RateLimit }, { error: configValidation }], [])).toBe(4)
+  })
+
+  it('test 22 — generic-only errors[] + error-severity issue → 7 (issue branch escalates from 1 to 7)', () => {
+    const code = mapErrorToExitCode(
+      [{ error: genericError }],
+      [{ severity: 'error', source: 'emitter', message: 'x' }],
+    )
+    expect(code).toBe(7)
+  })
+})
