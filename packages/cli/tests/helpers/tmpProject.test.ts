@@ -138,16 +138,17 @@ describe('committed Figma JSON fixtures', () => {
     expect(hasBadToken).toBe(true)
   })
 
-  it('test 7 — figma-snapshot-modified.json differs from canonical only in Card.description (id + name unchanged)', () => {
+  it('test 7 — figma-snapshot-modified.json differs from canonical only in Card.slots (id + name unchanged)', () => {
     const baseline = loadFixture('figma-snapshot.json')
     const modified = loadFixture('figma-snapshot-modified.json')
     expect(modified.components.length).toBe(baseline.components.length)
     expect(modified.components.map(c => c.id).sort()).toEqual(baseline.components.map(c => c.id).sort())
     expect(modified.components.map(c => c.name).sort()).toEqual(baseline.components.map(c => c.name).sort())
-    const baselineCard = baseline.components.find(c => c.id === 'C-CARD')
-    const modifiedCard = modified.components.find(c => c.id === 'C-CARD')
-    expect(modifiedCard?.description).not.toBe(baselineCard?.description)
-    // Other components are byte-identical (after JSON re-stringify with sorted keys).
+    const baselineCard = baseline.components.find(c => c.id === 'C-CARD') as unknown as { slots: unknown[] }
+    const modifiedCard = modified.components.find(c => c.id === 'C-CARD') as unknown as { slots: unknown[] }
+    expect(baselineCard.slots).toEqual([])
+    expect(modifiedCard.slots.length).toBe(1)
+    // Other components are byte-identical.
     const baselineButton = baseline.components.find(c => c.id === 'C-BUTTON')
     const modifiedButton = modified.components.find(c => c.id === 'C-BUTTON')
     expect(modifiedButton).toEqual(baselineButton)

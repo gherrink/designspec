@@ -36,7 +36,9 @@ import { mapErrorToExitCode } from '../errors/exitCode.js'
 import { LoggerWithCapture } from '../log/loggerCapture.js'
 import {
   buildManifest,
+  readPreviousIr,
   readPreviousManifest,
+  writeIr,
   writeManifest,
 } from '../manifest/buildManifest.js'
 import { runEmitters } from '../runEmitters.js'
@@ -196,17 +198,25 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
     ...results.flatMap(r => r.result.issues),
   ]
 
-  // Step 8 — write manifest (only on non-dryRun; safe to write even when
-  // every emitter failed — the manifest is the change record, not the build
-  // output).
+  // Step 8 — write manifest + persist IR (only on non-dryRun; safe to write
+  // even when every emitter failed — the manifest is the change record, not
+  // the build output).
+  //
+  // Previous-IR resolution priority (REQ-change-manifest 4-bucket diff):
+  //   1. opts.__testPreviousIr (test seam — Plan 04 unit-style integration)
+  //   2. readPreviousIr(configDir) — the persisted IR from the last run
+  //      written by writeIr below. Without this, every CLI-driven pull
+  //      would fall back to "everything added" and ROADMAP criteria #3/#4
+  //      would be unobservable.
   if (!dryRun) {
     const fileId = resolveFileId(config, opts.__testFileId)
-    const previous = opts.__testPreviousIr !== undefined
-      ? undefined
-      : await readPreviousManifest(configDir)
+    const previous = await readPreviousManifest(configDir)
+    const previousIr = opts.__testPreviousIr !== undefined
+      ? opts.__testPreviousIr
+      : await readPreviousIr(configDir)
     const manifest = buildManifest({
       previous,
-      previousIr: opts.__testPreviousIr,
+      previousIr,
       ir: irForEmit,
       fileId,
       issues: allIssues,
@@ -214,6 +224,10 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
     })
     try {
       await writeManifest(configDir, manifest)
+      // Persist the post-stripPulledAt IR so the next run can compute
+      // bucket assignments. Stripped IR (no pulledAt) keeps the persisted
+      // file deterministic across runs that pulled at different times.
+      await writeIr(configDir, irForEmit)
     }
     catch (err) {
       // Manifest write failure routes through the emitter exit-code path

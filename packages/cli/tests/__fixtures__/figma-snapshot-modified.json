@@ -2,8 +2,8 @@
   "source": {
     "fileId": "F-SNAPSHOT",
     "fileName": "Snapshot Example",
-    "fileVersion": "v2",
-    "pulledAt": "2026-05-10T12:05:00.000Z",
+    "fileVersion": "v1",
+    "pulledAt": "2026-05-10T12:00:00.000Z",
     "designspecVersion": "0.6.0"
   },
   "tokens": [
@@ -25,7 +25,6 @@
     {
       "id": "C-BUTTON",
       "name": "Button",
-      "description": "",
       "source": { "figmaKey": "F-SNAPSHOT", "figmaName": "Button", "nodeId": "1:1" },
       "props": [],
       "slots": [],
@@ -36,10 +35,15 @@
     {
       "id": "C-CARD",
       "name": "Card",
-      "description": "Updated description",
       "source": { "figmaKey": "F-SNAPSHOT", "figmaName": "Card", "nodeId": "1:2" },
       "props": [],
-      "slots": [],
+      "slots": [
+        {
+          "name": "header",
+          "preferredComponents": ["Button"],
+          "hasDefaultContent": false
+        }
+      ],
       "tokensUsed": [],
       "variants": null,
       "notes": []
@@ -47,7 +51,6 @@
     {
       "id": "C-MODAL",
       "name": "Modal",
-      "description": "",
       "source": { "figmaKey": "F-SNAPSHOT", "figmaName": "Modal", "nodeId": "1:3" },
       "props": [],
       "slots": [],
