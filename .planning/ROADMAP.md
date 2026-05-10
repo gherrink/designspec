@@ -139,7 +139,15 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   4. **Removal flow** (v1 acceptance criterion #4): deleting a component in Figma and re-running `pull` removes its MDX file and lists it under `components.removed`.
   5. **Validate command** (v1 acceptance criterion #6): `designspec validate` against a deliberately broken Figma file produces a structured report listing each issue with severity and location; default text output renders one issue per line prefixed by severity and ending with a `figmaUrl` deep link when available; `--json` emits `{ issues: Issue[] }` (CON-issue-shape, REQ-validate-hygiene). `validate` writes nothing.
   6. **Failure semantics, exit codes, partial failure**: `pull` runs both token and component flows; failure of one does not silently skip the other (REQ-cli-commands partial-failure); exit codes are categorized per CON-error-handling (auth=2, Figma API=3, rate-limit-after-retries=4, config=5, IR/transform=6, emitter=7, generic=1); the change-manifest schema is committed under semver from v1 (CON-change-manifest-schema).
-**Plans**: TBD
+**Plans:** 8 plans
+- [ ] 07-01-PLAN.md — Wave 0: package scaffold (commander v14 + jiti v2 + chalk v5 + ora v9), error/exit-code primitives (mapErrorToExitCode + ConfigNotFound/Load/ValidationError), main(argv) stub + runCli/silentLogger helpers + public-surface drift test (D7-30)
+- [ ] 07-02-PLAN.md — Wave 1 (TDD): config loader — jiti walk-up resolution + ConfigValidationError wrap (Pitfall 1) + resolveConfig(absolute outDir per D2-15)
+- [ ] 07-03-PLAN.md — Wave 1 (TDD): init command — serializeCjs (Array<Config> + function values for Pitfall 6) + 3 templates + per-file overwrite refusal + --force
+- [ ] 07-04-PLAN.md — Wave 2 (TDD): pull command — runEmitters partial-failure + stripPulledAt determinism + buildManifest (id-based 4-bucket diff per D7-24) + writeManifest + fakeFigmaSource fixtures
+- [ ] 07-05-PLAN.md — Wave 2 (TDD): validate command — LoggerWithCapture (D4-29 channel) + buildFigmaUrl + 2 hygiene checks + text/JSON formatters + 3-stream aggregation
+- [ ] 07-06-PLAN.md — Wave 2 (TDD): exit-code integration — wire init/pull/validate into main(argv); end-to-end runCli matrix covering all 8 priority codes + max-priority co-occurrence
+- [ ] 07-07-PLAN.md — Wave 3 (TDD): e2e tests — tmpProject helper + 4 committed Figma JSON fixtures; ROADMAP success criteria #1, #2, #3, #4, #6 + partial-failure
+- [ ] 07-08-PLAN.md — Wave 3: bin shim + src/cli.ts entry + README.md + bundled minor changeset (0.5.0 → 0.6.0)
 
 ### Phase 8: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
