@@ -62,6 +62,28 @@ function dtcgTypeFor(type: TokenVariable['type']): string {
  * Insert `leaf` at `dotPath` in `tree`, creating intermediate objects in
  * declaration-order. Mutates `tree` in place (caller owns it).
  *
+ * WR-01 — collision detection. Two failure modes silently lost data before
+ * this guard existed:
+ *   1. **Leaf-then-subtree**: `color.bg` (a leaf with `$value`) is declared
+ *      first, then `color.bg.primary` walks INTO the leaf and assigns
+ *      `node.primary`, producing a non-DTCG hybrid `{ $value, $type, primary
+ *      : { $value, $type } }` that SD cannot resolve.
+ *   2. **Subtree-then-leaf**: `color.bg.primary` is declared first, then
+ *      `color.bg` (a leaf) replaces the entire `bg` subtree — `primary` is
+ *      lost.
+ *
+ * The function pushes an `error`-Issue into `issues` and returns WITHOUT
+ * mutating the tree if either condition is detected. Caller stamps
+ * `source: 'emitter'` on the returned Issues at the emitter boundary.
+ *
+ * Detection rules:
+ *   - During the walk, if `existing` is non-object, non-null, OR is an object
+ *     containing `$value` (DTCG leaf shape), the new path would clobber a
+ *     leaf → reject.
+ *   - At the final segment, if `node[last]` is already defined, the new
+ *     insert would overwrite either a leaf (silently replacing $value) or a
+ *     subtree (silently dropping descendants) → reject.
+ *
  * Note: dot-path navigation uses string `.split('.')`. The IR's
  * `TokenVariable.name` is already a normalized dot-path (per D2-04 doc on
  * `TokenVariable.name`), so we don't escape dots.
@@ -70,17 +92,49 @@ function insertAtDotPath(
   tree: Record<string, unknown>,
   dotPath: string,
   leaf: Record<string, unknown>,
+  tokenName: string,
+  issues: Array<Omit<Issue, 'source'>>,
 ): void {
   const parts = dotPath.split('.')
   let node: Record<string, unknown> = tree
   for (let i = 0; i < parts.length - 1; i++) {
     const key = parts[i]!
+    const existing = node[key]
+    if (existing !== undefined) {
+      // Two non-undefined cases reject the insert:
+      //   (a) `existing` is non-object (or null) → an earlier leaf wrote a
+      //       primitive at this segment (shouldn't happen given the leaf
+      //       shape, but guard defensively).
+      //   (b) `existing` is an object with a `$value` key → a DTCG leaf,
+      //       walking INTO it would produce a hybrid leaf/subtree that SD
+      //       cannot resolve.
+      const isNonObject = typeof existing !== 'object' || existing === null
+      const isLeaf = !isNonObject && '$value' in (existing as object)
+      if (isNonObject || isLeaf) {
+        const segment = parts.slice(0, i + 1).join('.')
+        issues.push(error(
+          `token '${tokenName}' overlaps with another token at dot-path segment '${segment}' (a leaf already exists there); rename to disambiguate`,
+          { tokenName },
+        ))
+        return
+      }
+    }
     if (typeof node[key] !== 'object' || node[key] === null) {
       node[key] = {}
     }
     node = node[key] as Record<string, unknown>
   }
-  node[parts[parts.length - 1]!] = leaf
+  const last = parts[parts.length - 1]!
+  if (node[last] !== undefined) {
+    // Final segment already has a value: either a leaf (overwrite $value) or
+    // a subtree (drop descendants). Both are silent data loss.
+    issues.push(error(
+      `token '${tokenName}' overwrites a previously-defined dot-path; rename to disambiguate`,
+      { tokenName },
+    ))
+    return
+  }
+  node[last] = leaf
 }
 
 /**
@@ -150,7 +204,7 @@ export function mapTokens(strippedIr: SerializableIr): MapTokensResult {
         if (variable.description !== undefined) {
           leaf.$description = variable.description
         }
-        insertAtDotPath(tree, variable.name, leaf)
+        insertAtDotPath(tree, variable.name, leaf, variable.name, issues)
       }
       files.push({
         relativePath: `${sanitizeName(collection.name)}/${sanitizeName(mode.name)}.json`,

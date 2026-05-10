@@ -260,4 +260,111 @@ describe('mapTokens (D6-08 / D6-10)', () => {
     expect(file).toBeDefined()
     expect(dtcg(file!.content, 'color.x').$value).toBe('#FFFFFF')
   })
+
+  it('test 14 — overlapping dot-paths emit error Issue (leaf-then-subtree direction) — WR-01', () => {
+    // After stripForEmit's per-collection name sort, 'color.bg' comes before
+    // 'color.bg.primary'. The leaf 'color.bg' is inserted first; the deeper
+    // path 'color.bg.primary' walks INTO the leaf and would silently produce
+    // a hybrid `{ $value, $type, primary: { ... } }` node. WR-01 detects
+    // this and emits an error Issue instead.
+    const ir: Ir = {
+      source: {
+        fileId: 'collision-1',
+        fileName: 'Collision1',
+        fileVersion: '1',
+        pulledAt: '2026-05-10T00:00:00Z',
+        designspecVersion: '0.1.0',
+      },
+      tokens: [
+        {
+          id: 'col-color',
+          name: 'color',
+          modes: [{ id: 'mode-light', name: 'Light' }],
+          variables: [
+            // 'color.bg' (leaf) — alphabetically first.
+            {
+              id: 't-bg',
+              name: 'color.bg',
+              type: 'COLOR',
+              values: { 'mode-light': { kind: 'literal', value: '#000000' } },
+            },
+            // 'color.bg.primary' (deeper path) — would walk INTO the leaf.
+            {
+              id: 't-bg-primary',
+              name: 'color.bg.primary',
+              type: 'COLOR',
+              values: { 'mode-light': { kind: 'literal', value: '#ffffff' } },
+            },
+          ],
+        },
+      ],
+      components: [],
+    } satisfies Ir
+
+    const result = mapTokens(stripForEmit(ir))
+    const errs = result.issues.filter(i => i.severity === 'error')
+    expect(errs).toHaveLength(1)
+    expect(errs[0]!.message).toContain('color.bg')
+    expect(errs[0]!.message).toMatch(/(overlap|overwrite)/)
+    expect(errs[0]!.location).toEqual({ tokenName: 'color.bg.primary' })
+
+    // The conflicting deeper path is NOT inserted: the leaf at 'color.bg'
+    // remains intact (no `primary` child).
+    const file = result.files.find(f => f.relativePath === 'color/Light.json')
+    expect(file).toBeDefined()
+    const bg = (file!.content as { color?: { bg?: Record<string, unknown> } }).color?.bg
+    expect(bg).toBeDefined()
+    expect(bg!.$value).toBe('#000000')
+    expect(bg!.primary).toBeUndefined()
+  })
+
+  it('test 15 — overlapping dot-paths emit error Issue (subtree-then-leaf direction) — WR-01', () => {
+    // Bypass stripForEmit's sort by passing a hand-crafted SerializableIr
+    // directly to mapTokens with 'color.bg.primary' first and 'color.bg'
+    // second. The deeper path establishes a subtree; the shorter path
+    // would replace it. WR-01 detects the final-segment overwrite and
+    // emits an error Issue without mutating the tree.
+    const stripped = {
+      source: { fileId: 'collision-2', fileVersion: '1' },
+      tokens: [
+        {
+          id: 'col-color',
+          name: 'color',
+          modes: [{ id: 'mode-light', name: 'Light' }],
+          variables: [
+            // Note: explicit ORDER — primary first to build subtree before leaf.
+            {
+              id: 't-bg-primary',
+              name: 'color.bg.primary',
+              type: 'COLOR' as const,
+              values: { 'mode-light': { kind: 'literal' as const, value: '#ffffff' } },
+            },
+            {
+              id: 't-bg',
+              name: 'color.bg',
+              type: 'COLOR' as const,
+              values: { 'mode-light': { kind: 'literal' as const, value: '#000000' } },
+            },
+          ],
+        },
+      ],
+    }
+
+    const result = mapTokens(stripped)
+    const errs = result.issues.filter(i => i.severity === 'error')
+    expect(errs).toHaveLength(1)
+    expect(errs[0]!.message).toContain('color.bg')
+    expect(errs[0]!.message).toMatch(/overwrite/)
+    expect(errs[0]!.location).toEqual({ tokenName: 'color.bg' })
+
+    // The pre-existing subtree 'color.bg.primary' remains intact; the
+    // conflicting leaf was NOT applied.
+    const file = result.files.find(f => f.relativePath === 'color/Light.json')
+    expect(file).toBeDefined()
+    const bg = (file!.content as { color?: { bg?: Record<string, unknown> } }).color?.bg
+    expect(bg).toBeDefined()
+    // Subtree shape: 'primary' exists with $value; the parent has NO $value.
+    expect((bg as { primary?: { $value?: unknown } }).primary?.$value).toBe('#ffffff')
+    expect((bg as { $value?: unknown }).$value).toBeUndefined()
+  })
 })
