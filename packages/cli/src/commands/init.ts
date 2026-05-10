@@ -137,13 +137,31 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
  *     (commander's parseAsync resolves → main() returns 0).
  *   - skippedCount > 0   → print summary on stdout, then THROW a plain
  *     Error so main()'s catch routes through `mapErrorToExitCode` → 1.
+ *
+ * Phase 7 WR-07 fix: the root program declares `-c, --config <path>` as a
+ * top-level option (`runCli.ts:41`). `pull` and `validate` consume it via
+ * `cmd.parent?.opts().config`; `init` does NOT (it has no config to
+ * load). Pre-fix, users running `designspec --config ./alt.config.ts init`
+ * got NO indication that `--config` was inert here — silently surprising.
+ * The fix emits a stderr warning so the user knows the flag was ignored.
  */
 export function registerInitCommand(program: Command): void {
   program
     .command('init')
-    .description('Scaffold designspec.config.ts, style-dictionary.config.cjs, and AGENT.md in the current directory')
+    .description('Scaffold designspec.config.ts, style-dictionary.config.cjs, and AGENT.md in the current directory (NOTE: --config has no effect)')
     .option('--force', 'Overwrite existing files')
-    .action(async (options: { force?: boolean }) => {
+    .action(async (options: { force?: boolean }, cmd: Command) => {
+      // WR-07: surface that --config is inert for init. The flag exists at
+      // the root program level for pull/validate; init has no config to
+      // load. Warn to stderr (visible in CI logs) but do NOT fail — the
+      // command still succeeds, the flag is just a no-op.
+      const rootConfig = (cmd.parent?.opts() as { config?: string } | undefined)?.config
+      if (rootConfig !== undefined) {
+        process.stderr.write(
+          `⚠ --config has no effect on \`init\` (init scaffolds files; it does not load a config). Ignoring \`--config ${rootConfig}\`.\n`,
+        )
+      }
+
       const result = await runInit({ cwd: process.cwd(), force: options.force })
       const writtenCount = result.written.length
       const skippedCount = result.skipped.length

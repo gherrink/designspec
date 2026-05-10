@@ -10,6 +10,7 @@
  * Pitfall 7 (cwd leakage): every test uses a per-test `mkdtempSync` directory
  * passed as `opts.cwd` — never `process.chdir(...)` (cross-test pollution).
  */
+import { Buffer } from 'node:buffer'
 import * as fs from 'node:fs'
 import { createRequire } from 'node:module'
 import * as os from 'node:os'
@@ -167,6 +168,76 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
     expect(initCmd).toBeDefined()
     const helpText = initCmd!.helpInformation()
     expect(helpText).toContain('--force')
+  })
+
+  it('warns to stderr when --config is passed (WR-07: --config has no effect on init)', async () => {
+    const program = new Command()
+    program.exitOverride()
+    // Capture commander's writeErr so we can assert on the warning text.
+    const errChunks: string[] = []
+    program.configureOutput({
+      writeOut: () => {},
+      writeErr: chunk => void errChunks.push(chunk),
+    })
+    program.option('-c, --config <path>', 'path to designspec.config.{ts,js,mjs,cjs}')
+    registerInitCommand(program)
+
+    // Capture process.stderr.write directly — that's where init's WR-07
+    // warning emits (NOT commander's writeErr). Replace just for this
+    // test, restore on finally.
+    const origStderrWrite = process.stderr.write.bind(process.stderr)
+    const stderrChunks: string[] = []
+    process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+      stderrChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
+      // Always claim success — tests never block on backpressure.
+      const cb = rest.find(r => typeof r === 'function')
+      if (typeof cb === 'function')
+        (cb as (e?: Error) => void)()
+      return true
+    }) as typeof process.stderr.write
+
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await program.parseAsync(['node', 'designspec', '--config', './alt.ts', 'init'])
+      const stderr = stderrChunks.join('')
+      expect(stderr).toContain('--config has no effect on `init`')
+      expect(stderr).toContain('./alt.ts')
+    }
+    finally {
+      process.chdir(origCwd)
+      process.stderr.write = origStderrWrite
+    }
+  })
+
+  it('does NOT warn when --config is absent', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    program.option('-c, --config <path>', 'path to designspec.config.{ts,js,mjs,cjs}')
+    registerInitCommand(program)
+
+    const origStderrWrite = process.stderr.write.bind(process.stderr)
+    const stderrChunks: string[] = []
+    process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+      stderrChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
+      const cb = rest.find(r => typeof r === 'function')
+      if (typeof cb === 'function')
+        (cb as (e?: Error) => void)()
+      return true
+    }) as typeof process.stderr.write
+
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await program.parseAsync(['node', 'designspec', 'init'])
+      const stderr = stderrChunks.join('')
+      expect(stderr).not.toContain('--config has no effect')
+    }
+    finally {
+      process.chdir(origCwd)
+      process.stderr.write = origStderrWrite
+    }
   })
 
   it('the action callback throws when any file is skipped (routes to exit 1 in main)', async () => {
