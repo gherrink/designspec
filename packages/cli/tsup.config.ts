@@ -14,6 +14,7 @@ export default defineConfig({
     'figma': 'src/figma.ts',
     'mdx': 'src/mdx.ts',
     'style-dictionary': 'src/style-dictionary.ts',
+    'cli': 'src/cli.ts',
   },
   format: ['esm', 'cjs'],
   dts: true,
