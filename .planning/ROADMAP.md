@@ -121,12 +121,12 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   3. `defaultSdConfig` is exported as a real CommonJS configuration object (CSS custom properties output) that Phase 7's `init` can scaffold; `styleDictionaryEmitter(opts) => Emitter` factory is exported; multi-mode tokens (e.g. light/dark) from a fixture round-trip through SD with the default config (counts toward v1 acceptance criterion #7 and verifies REQ-token-extract end-to-end).
 **Plans:** 1/7 plans executed
 - [x] 06-01-PLAN.md — Wave 0: install style-dictionary@^5.4.0, scaffold fixtures + helpers + scripts.test
-- [ ] 06-02-PLAN.md — Wave 1 (TDD): stripForEmit pre-pass (drops source.* fields, sorts collections/variables/modes)
-- [ ] 06-03-PLAN.md — Wave 1 (TDD): sanitizeName + detectCollectionCollisions + layoutFor (filename derivation)
-- [ ] 06-04-PLAN.md — Wave 1 (TDD): mapTokens — Token IR → DTCG envelope, alias resolution, orphan handling
-- [ ] 06-05-PLAN.md — Wave 1 (TDD): SdConfigMissingError + resolveConfig with createRequire .cjs loader
-- [ ] 06-06-PLAN.md — Wave 2: invokeStyleDictionary (function-local dyn-import + array-of-configs) + defaultSdConfig + emitter factory + dryrun/cleanup/determinism integration tests
-- [ ] 06-07-PLAN.md — Wave 3: public-surface barrel + drift test + round-trip integration test (ROADMAP #3) + bundled minor changeset (0.4.0 → 0.5.0)
+- [x] 06-02-PLAN.md — Wave 1 (TDD): stripForEmit pre-pass (drops source.* fields, sorts collections/variables/modes)
+- [x] 06-03-PLAN.md — Wave 1 (TDD): sanitizeName + detectCollectionCollisions + layoutFor (filename derivation)
+- [x] 06-04-PLAN.md — Wave 1 (TDD): mapTokens — Token IR → DTCG envelope, alias resolution, orphan handling
+- [x] 06-05-PLAN.md — Wave 1 (TDD): SdConfigMissingError + resolveConfig with createRequire .cjs loader
+- [x] 06-06-PLAN.md — Wave 2: invokeStyleDictionary (function-local dyn-import + array-of-configs) + defaultSdConfig + emitter factory + dryrun/cleanup/determinism integration tests
+- [x] 06-07-PLAN.md — Wave 3: public-surface barrel + drift test + round-trip integration test (ROADMAP #3) + bundled minor changeset (0.4.0 → 0.5.0)
 
 ### Phase 7: CLI integration
 **Goal**: The `designspec` CLI orchestrates source + pipeline + emitters end-to-end, providing the user-facing `init`, `pull` (with `--dry-run`, partial-failure semantics, and the change manifest), and `validate` (with `--json`) commands. This is where v1 acceptance criteria 1–4 and 6 are observable.

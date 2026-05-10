@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-05-10T07:15:07.034Z"
+stopped_at: Completed 06-07-PLAN.md (Phase 6 closed)
+last_updated: "2026-05-10T08:04:26.106Z"
 last_activity: 2026-05-10
 progress:
   total_phases: 8
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 45
-  completed_plans: 39
-  percent: 87
+  completed_plans: 45
+  percent: 100
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 ## Current Position
 
 Phase: 05 (MDX emitter) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-05-10
 
-Progress: [█████████░] 87%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -59,6 +59,7 @@ Progress: [█████████░] 87%
 | Phase 04 P09 | 8m | 2 tasks | 5 files |
 | Phase 04 P10 | 3min | 2 tasks | 5 files |
 | Phase 06 P01 | 5min | 3 tasks | 10 files |
+| Phase 06 P07 | 5min | 4 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -80,6 +81,7 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - [Phase ?]: Plan 06-01: Pin style-dictionary at ^5.4.0 (D6-04) — caret-minor over patch-only because v5 is fast-evolving
 - [Phase ?]: Plan 06-01: Use array-of-configs SD-config fixture shape (RESEARCH Pitfall 1) — separate config per mode, not single config + filter callback
 - [Phase ?]: Plan 06-01: All IR fixtures use bare-package import 'from @designspec/core' (D6-29) and 'as const satisfies Ir' for type-safety (D6-21)
+- [Phase ?]: Plan 06-07: Closed Phase 6 — public-surface barrel ships 2 runtime + 1 type-only (D6-02 split-form); bundled minor changeset bumps all 5 packages 0.4.0 → 0.5.0 (ADR-0007 fixed-versioning / D6-30); ROADMAP success criterion #3 observable via round-trip test.
 
 ### Pending Todos
 
@@ -101,6 +103,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-10T07:15:07.027Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-05-10T08:04:16.558Z
+Stopped at: Completed 06-07-PLAN.md (Phase 6 closed)
 Resume file: 
+None
