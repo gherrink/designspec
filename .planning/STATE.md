@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 6 context gathered (assumptions mode)
-last_updated: "2026-05-10T07:06:17.581Z"
-last_activity: 2026-05-10 -- Phase 06 planning complete
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-05-10T07:15:07.034Z"
+last_activity: 2026-05-10
 progress:
   total_phases: 8
   completed_phases: 5
   total_plans: 45
-  completed_plans: 38
-  percent: 84
+  completed_plans: 39
+  percent: 87
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 ## Current Position
 
 Phase: 05 (MDX emitter) — EXECUTING
-Plan: 1 of 6
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-05-10 -- Phase 06 planning complete
+Last activity: 2026-05-10
 
-Progress: [██████████] 100%
+Progress: [█████████░] 87%
 
 ## Performance Metrics
 
@@ -58,6 +58,7 @@ Progress: [██████████] 100%
 | Phase 04 P08 | 3 minutes | 2 tasks | 2 files |
 | Phase 04 P09 | 8m | 2 tasks | 5 files |
 | Phase 04 P10 | 3min | 2 tasks | 5 files |
+| Phase 06 P01 | 5min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -76,6 +77,9 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - [Phase 04]: Plan 04-09: figmaSource() factory wires FigmaClient + defaultNormalizer behind SourceAdapter; token from opts.token ?? process.env.FIGMA_TOKEN, never written to disk (T-04-09-01) and never reaches log meta (T-04-09-02 — verified by sentinel-token assertion).
 - [Phase 04]: Plan 04-09: Fixed latent Phase 1 bug in vitest.live.config.ts — pinned root via import.meta.url so 'pnpm test:live' resolves the relative include glob correctly. Phase 1 left this latent because tests/live/ was empty until Plan 04-09.
 - [Phase ?]: [Phase 04]: Plan 04-10: Closed Phase 4 — public-surface barrel of @designspec/figma ships 4 symbols (figmaSource, inferTokens runtime + FigmaSourceOptions, InferTokensOpts types) per D4-07 flat split-form pattern; per-package drift test (D4-22) mirrors Phase 2/3 exactly; bundled minor changeset bumps all 5 packages to 0.3.0 under fixed-versioning (ADR-0007 / D4-31).
+- [Phase ?]: Plan 06-01: Pin style-dictionary at ^5.4.0 (D6-04) — caret-minor over patch-only because v5 is fast-evolving
+- [Phase ?]: Plan 06-01: Use array-of-configs SD-config fixture shape (RESEARCH Pitfall 1) — separate config per mode, not single config + filter callback
+- [Phase ?]: Plan 06-01: All IR fixtures use bare-package import 'from @designspec/core' (D6-29) and 'as const satisfies Ir' for type-safety (D6-21)
 
 ### Pending Todos
 
@@ -97,6 +101,6 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-10T06:03:48.072Z
-Stopped at: Phase 6 context gathered (assumptions mode)
-Resume file: .planning/phases/06-style-dictionary-emitter/06-CONTEXT.md
+Last session: 2026-05-10T07:15:07.027Z
+Stopped at: Completed 06-01-PLAN.md
+Resume file: 

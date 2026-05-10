@@ -119,8 +119,8 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   1. The emitter maps filtered Token IR to SD source JSON (one file per collection, mode handling per SD's documented patterns) and invokes Style Dictionary programmatically against the user's SD config (per CON-token-pipeline / ADR-0001).
   2. **No in-package runtime fallback**: when the configured SD config path is missing at emit time, the emitter raises a clear error pointing the user at `designspec init` (the `designspec init` command itself lands in Phase 7 — Phase 6 verifies the error path with a fixture in which the path is absent).
   3. `defaultSdConfig` is exported as a real CommonJS configuration object (CSS custom properties output) that Phase 7's `init` can scaffold; `styleDictionaryEmitter(opts) => Emitter` factory is exported; multi-mode tokens (e.g. light/dark) from a fixture round-trip through SD with the default config (counts toward v1 acceptance criterion #7 and verifies REQ-token-extract end-to-end).
-**Plans:** 7 plans
-- [ ] 06-01-PLAN.md — Wave 0: install style-dictionary@^5.4.0, scaffold fixtures + helpers + scripts.test
+**Plans:** 1/7 plans executed
+- [x] 06-01-PLAN.md — Wave 0: install style-dictionary@^5.4.0, scaffold fixtures + helpers + scripts.test
 - [ ] 06-02-PLAN.md — Wave 1 (TDD): stripForEmit pre-pass (drops source.* fields, sorts collections/variables/modes)
 - [ ] 06-03-PLAN.md — Wave 1 (TDD): sanitizeName + detectCollectionCollisions + layoutFor (filename derivation)
 - [ ] 06-04-PLAN.md — Wave 1 (TDD): mapTokens — Token IR → DTCG envelope, alias resolution, orphan handling
@@ -164,6 +164,6 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 3. Pipeline & built-in transforms | 7/7 | Complete   | 2026-05-07 |
 | 4. Figma source adapter | 10/10 | Complete   | 2026-05-08 |
 | 5. MDX emitter | 0/TBD | Not started | - |
-| 6. Style Dictionary emitter | 0/TBD | Not started | - |
+| 6. Style Dictionary emitter | 1/7 | In Progress|  |
 | 7. CLI integration | 0/TBD | Not started | - |
 | 8. Documentation & worked example | 0/TBD | Not started | - |

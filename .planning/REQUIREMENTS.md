@@ -24,7 +24,7 @@ The 9 numbered v1 acceptance criteria from `docs/v1-scope.md` map 1:1 to roadmap
 ### Emitters
 
 - [ ] **REQ-mdx-emit**: Emit each component as an MDX document with a stable, diff-friendly format. One file per top-level component (not per variant) at `<componentsOutDir>/<kebab-name>.mdx`. Frontmatter contains structured metadata (name, variants, props, slots, tokens used, source). Body contains the verbatim Figma description plus a generated reference section delimited by `<!-- designspec:reference:start -->` / `<!-- designspec:reference:end -->`. User content outside the delimiters is preserved across regenerations. Output is deterministic: stable key ordering, no timestamps in emitted output (`source.pulledAt` is consumed by the change manifest only and is stripped by emitters). Scope: `@designspec/mdx`.
-- [ ] **REQ-style-dictionary-wrap**: Wrap Style Dictionary execution as part of the pull command, with a default config that the user can extend. `designspec init` writes a real `style-dictionary.config.cjs` (CSS custom properties output) to the project root. User owns and edits the file freely thereafter. **No in-package runtime fallback** — if the configured SD config path is missing at pull time, the CLI errors out and points the user at `designspec init`. Scope: `@designspec/style-dictionary`, `designspec init`.
+- [x] **REQ-style-dictionary-wrap**: Wrap Style Dictionary execution as part of the pull command, with a default config that the user can extend. `designspec init` writes a real `style-dictionary.config.cjs` (CSS custom properties output) to the project root. User owns and edits the file freely thereafter. **No in-package runtime fallback** — if the configured SD config path is missing at pull time, the CLI errors out and points the user at `designspec init`. Scope: `@designspec/style-dictionary`, `designspec init`.
 
 ### CLI
 
@@ -96,7 +96,7 @@ Every v1 requirement maps to exactly one phase. Phase derivation follows the bac
 | REQ-component-extract | Phase 4 | Complete |
 | REQ-token-reference-detection | Phase 4 | Complete |
 | REQ-mdx-emit | Phase 5 | Pending |
-| REQ-style-dictionary-wrap | Phase 6 | Pending |
+| REQ-style-dictionary-wrap | Phase 6 | Complete |
 | REQ-cli-commands | Phase 7 | Pending |
 | REQ-error-messages | Phase 7 | Pending |
 | REQ-validate-hygiene | Phase 7 | Pending |
