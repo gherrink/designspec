@@ -110,20 +110,60 @@ export async function writeManifest(configDir: string, manifest: ChangeManifest)
  * Returns `undefined` on first run (file does not exist) or if the file
  * cannot be parsed. The caller treats undefined as "no previous state" and
  * reports every entity as `added`.
- *
- * IMPORTANT: this returns the *manifest* — not the IR. Bucket assignment in
- * `buildManifest` requires the previous IR (to recompute hashes), which is
- * NOT serialized into the manifest. Plan 04's CLI `runPull` therefore relies
- * on this only for schema-evolution paths (future versions). For diff
- * computation it would need to keep the previous IR in memory across runs;
- * v1 accepts the limitation and falls back to a full-`added` first-run
- * behavior whenever the previous IR is unavailable.
  */
 export async function readPreviousManifest(configDir: string): Promise<ChangeManifest | undefined> {
   const filePath = path.join(configDir, '.designspec', 'last-pull.json')
   try {
     const content = await fs.readFile(filePath, 'utf8')
     return JSON.parse(content) as ChangeManifest
+  }
+  catch {
+    return undefined
+  }
+}
+
+/**
+ * Path to the persisted previous-IR JSON inside `.designspec/`.
+ *
+ * The IR is persisted alongside the manifest so the next `pull` can compute
+ * a real 4-bucket diff (previous vs current) without keeping in-memory
+ * state across CLI invocations. Without this persistence, every CLI-driven
+ * `pull` would fall back to "everything added" — making ROADMAP success
+ * criteria #3 (localized diff) and #4 (removal flow) unobservable in CI.
+ *
+ * The persisted IR is INTERNAL to the manifest mechanism. It is NOT part
+ * of the public `ChangeManifest` schema (CON-change-manifest-schema commits
+ * `last-pull.json` only); future schema changes to this internal file do
+ * not require a major version bump.
+ */
+const IR_FILENAME = 'last-pull.ir.json'
+
+/**
+ * Persist the IR (post-pipeline, post-stripPulledAt) to
+ * `<configDir>/.designspec/last-pull.ir.json` so the next `pull` can recover
+ * it for diff computation. Idempotent on the directory creation; overwrites
+ * the file unconditionally (it tracks the latest pull's IR only).
+ */
+export async function writeIr(configDir: string, ir: Ir): Promise<string> {
+  const dir = path.join(configDir, '.designspec')
+  const filePath = path.join(dir, IR_FILENAME)
+  await fs.mkdir(dir, { recursive: true })
+  await fs.writeFile(filePath, `${JSON.stringify(ir, null, 2)}\n`, 'utf8')
+  return filePath
+}
+
+/**
+ * Read the persisted previous-run IR if it exists.
+ *
+ * Returns `undefined` when the file is missing (first run) or cannot be
+ * parsed (corrupted on-disk state — caller treats as "no previous state"
+ * and falls back to "everything added").
+ */
+export async function readPreviousIr(configDir: string): Promise<Ir | undefined> {
+  const filePath = path.join(configDir, '.designspec', IR_FILENAME)
+  try {
+    const content = await fs.readFile(filePath, 'utf8')
+    return JSON.parse(content) as Ir
   }
   catch {
     return undefined

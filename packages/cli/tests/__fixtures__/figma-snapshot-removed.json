@@ -1,0 +1,46 @@
+{
+  "source": {
+    "fileId": "F-SNAPSHOT",
+    "fileName": "Snapshot Example",
+    "fileVersion": "v1",
+    "pulledAt": "2026-05-10T12:00:00.000Z",
+    "designspecVersion": "0.6.0"
+  },
+  "tokens": [
+    {
+      "id": "COL-COLOR",
+      "name": "color",
+      "modes": [{ "id": "M-LIGHT", "name": "Light" }],
+      "variables": [
+        {
+          "id": "V-PRIMARY",
+          "name": "color.primary",
+          "type": "COLOR",
+          "values": { "M-LIGHT": { "kind": "literal", "value": "#0066FF" } }
+        }
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "C-BUTTON",
+      "name": "Button",
+      "source": { "figmaKey": "F-SNAPSHOT", "figmaName": "Button", "nodeId": "1:1" },
+      "props": [],
+      "slots": [],
+      "tokensUsed": [],
+      "variants": null,
+      "notes": []
+    },
+    {
+      "id": "C-MODAL",
+      "name": "Modal",
+      "source": { "figmaKey": "F-SNAPSHOT", "figmaName": "Modal", "nodeId": "1:3" },
+      "props": [],
+      "slots": [],
+      "tokensUsed": [],
+      "variants": null,
+      "notes": []
+    }
+  ]
+}

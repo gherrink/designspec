@@ -16,17 +16,59 @@
  *   priority 1 — generic      (everything else — fallback only)
  *   priority 0 — success      (no errors and no error-severity Issues)
  *
- * Discrimination is by `instanceof` against the CLASS IDENTITY shared across
- * the workspace (D1-04 fixed-versioning). The cross-package error classes
- * (FigmaApiError, SdConfigMissingError) are publicly exported from their
- * source packages so the THROW site and this MAP site bind to the same
- * constructor.
+ * Discrimination uses a TWO-TIER STRATEGY:
+ *
+ *   1. Primary: `instanceof` against the CLASS IDENTITY shared across the
+ *      workspace (D1-04 fixed-versioning). Production callers — bin shim,
+ *      production CLI invocations — bind to a single module-graph class
+ *      identity.
+ *   2. Secondary: structural duck-typing on stable observable fields
+ *      (`error.name`, `error.code`, `error.status`, `error.retryable`). This
+ *      catches cross-realm scenarios where the throw site and the map site
+ *      bind to *different* class identities — for example, when jiti loads a
+ *      user config inside an e2e test and produces an error from a separately-
+ *      cached module instance. Plan 07-07's e2e test surfaced this in the
+ *      partial-failure case: SdConfigMissingError thrown via the
+ *      jiti-resolved emitter failed `instanceof` against the test-runtime's
+ *      mapper-side import. The structural fallback closes the gap without
+ *      compromising the primary `instanceof` path for production callers.
+ *
+ *   Field-stability contract (CON-error-handling-stable-shapes): the public
+ *   error-class fields used here (`name`, `code`, `status`, `retryable`,
+ *   `figmaMessage`) are committed under semver from v1; renaming or repurpos-
+ *   ing them is a breaking change that requires a major version bump.
  */
 import type { Issue } from '@designspec/core'
 import { FigmaApiError } from '@designspec/figma'
 import { SdConfigMissingError } from '@designspec/style-dictionary'
 
 import { ConfigLoadError, ConfigNotFoundError, ConfigValidationError } from './index.js'
+
+/**
+ * Cross-realm structural matchers. Each returns `true` when the error has
+ * the public field shape of the named class — even if `instanceof` returns
+ * `false` because the error was constructed in a different module-graph
+ * realm (jiti-loaded user code, multiple ESM instances under vitest, etc).
+ */
+function isFigmaApiErrorShape(e: unknown): e is FigmaApiError {
+  return e instanceof Error
+    && e.name === 'FigmaApiError'
+    && typeof (e as { status?: unknown }).status === 'number'
+    && typeof (e as { retryable?: unknown }).retryable === 'boolean'
+}
+
+function isSdConfigMissingErrorShape(e: unknown): e is SdConfigMissingError {
+  return e instanceof Error
+    && e.name === 'SdConfigMissingError'
+    && (e as { code?: unknown }).code === 'SD_CONFIG_NOT_FOUND'
+}
+
+function isConfigErrorShape(e: unknown): boolean {
+  if (!(e instanceof Error))
+    return false
+  const code = (e as { code?: unknown }).code
+  return code === 'CONFIG_NOT_FOUND' || code === 'CONFIG_LOAD_FAILED' || code === 'CONFIG_INVALID'
+}
 
 export interface ErrorEntry {
   /** Optional emitter name when the error came out of an emitter (Phase 6 contract). */
@@ -47,18 +89,21 @@ export function mapErrorToExitCode(errors: readonly ErrorEntry[], allIssues: rea
   for (const entry of errors) {
     const e = entry.error
 
-    if (e instanceof FigmaApiError) {
+    if (e instanceof FigmaApiError || isFigmaApiErrorShape(e)) {
+      const status = (e as { status: number }).status
+      const retryable = (e as { retryable: boolean }).retryable
+      const figmaMessage = (e as { figmaMessage?: string }).figmaMessage
       // Auth (401/403) is the highest urgency — fix the token before anything else.
-      if (e.status === 401 || e.status === 403) {
+      if (status === 401 || status === 403) {
         candidates.push(2)
       }
       // 429 with retryable=false means retries were exhausted (or 60s ceiling hit).
       // The retry layer reports `figmaMessage` containing "rate limit exhausted"
       // for that path; either signal means rate-limit (4).
-      else if (e.status === 429 && e.retryable === false) {
+      else if (status === 429 && retryable === false) {
         candidates.push(4)
       }
-      else if (e.figmaMessage?.includes('rate limit exhausted')) {
+      else if (figmaMessage?.includes('rate limit exhausted')) {
         candidates.push(4)
       }
       // Everything else from FigmaApiError (5xx, transient 429, network errors) → figma-api (3).
@@ -66,10 +111,15 @@ export function mapErrorToExitCode(errors: readonly ErrorEntry[], allIssues: rea
         candidates.push(3)
       }
     }
-    else if (e instanceof ConfigNotFoundError || e instanceof ConfigLoadError || e instanceof ConfigValidationError) {
+    else if (
+      e instanceof ConfigNotFoundError
+      || e instanceof ConfigLoadError
+      || e instanceof ConfigValidationError
+      || isConfigErrorShape(e)
+    ) {
       candidates.push(5)
     }
-    else if (e instanceof SdConfigMissingError) {
+    else if (e instanceof SdConfigMissingError || isSdConfigMissingErrorShape(e)) {
       candidates.push(7)
     }
     else if (entry.kind === 'pipeline') {
