@@ -1,0 +1,228 @@
+import type {
+  Issue,
+  Logger,
+  ResolvedConfig,
+} from '@designspec/core'
+/**
+ * `validate` command (Phase 7 Plan 05 D7-16 + REQ-validate-hygiene).
+ *
+ * Execution path mirrors `pull` BUT invokes NO emitters and writes nothing
+ * to disk. Steps:
+ *
+ *   1. Load config (Plan 02 `loadConfig`) or use the `__testConfig` seam.
+ *   2. Wrap the inner logger with `LoggerWithCapture` so source-adapter
+ *      `ctx.log.{info,warn,error}` calls surface in the validate output's
+ *      `source: 'source'` group (Phase 4 D4-29 channel).
+ *   3. `source.pull(ctx)` → IR (FigmaApiError → exit 2/3/4 via mapper).
+ *   4. `runPipeline(ir, config.pipeline, { config, log: captureLog })` —
+ *      both `config` AND `log` are REQUIRED on the runCtx (per
+ *      `packages/core/src/pipeline/types.ts:20-24`). Pipeline-reported
+ *      Issues are already stamped `source: 'transform'` by the runner.
+ *   5. Run validate-side hygiene checks via `runChecks(piped.ir)` — each
+ *      result Issue is stamped `source: 'validate'` at the check site.
+ *   6. Aggregate three streams in CANONICAL ORDER (RESEARCH Pitfall 12):
+ *      `source → transform → validate`. (Emitter Issues are absent here
+ *      because validate runs no emitters.)
+ *   7. Decorate Issues whose `location.figmaNodeId` is set with `figmaUrl`
+ *      via `buildFigmaUrl(fileId, nodeId)` — ONLY when the source adapter
+ *      is `'figma'` AND the fileId is readable.
+ *   8. Output: text via `formatIssuesText` (default) or JSON via
+ *      `formatIssuesJson` (`--json`).
+ *   9. Exit 0 on no error-severity issues; exit 6 otherwise (D7-16 step 10
+ *      default — warns are non-blocking).
+ *
+ * The plan-checker requirements are honoured:
+ *   - B1: `silentLogger` is imported from `'../log/silentLogger.js'`
+ *     (production source — NOT from `'../../tests/helpers/silentLogger.js'`).
+ *   - B2: `runPipeline(...)` is invoked with `{ config, log: captureLog }`
+ *     — both fields REQUIRED.
+ *   - LoggerWithCapture is imported from `'../log/loggerCapture.js'` (Plan 04
+ *     ships the canonical class).
+ *
+ * REQ-validate-hygiene: this command writes NOTHING to disk. The
+ * post-condition `git status --porcelain` returns empty after a run on a
+ * broken fixture.
+ */
+import type { Command } from 'commander'
+import process from 'node:process'
+import { consoleLogger, runPipeline } from '@designspec/core'
+import { loadConfig } from '../config/loadConfig.js'
+import { mapErrorToExitCode } from '../errors/exitCode.js'
+import { formatIssuesJson } from '../format/jsonFormatter.js'
+import { formatIssuesText } from '../format/textFormatter.js'
+import { LoggerWithCapture } from '../log/loggerCapture.js'
+import { silentLogger } from '../log/silentLogger.js'
+import { runChecks } from '../validate/checks/index.js'
+import { buildFigmaUrl } from '../validate/figmaUrl.js'
+import { ExitError } from './pull.js'
+
+export interface ValidateOptions {
+  /** Output `{ issues: Issue[] }` JSON to stdout instead of human text. */
+  json?: boolean
+  /** `--config <path>` override. Forwarded to loadConfig. */
+  configOverride?: string
+  /** Default `process.cwd()`. */
+  cwd?: string
+  /**
+   * Inner logger for `LoggerWithCapture`. Default `consoleLogger`; in
+   * `--json` mode the default flips to `silentLogger()` so console writes
+   * don't interleave with the JSON output on stdout.
+   */
+  log?: Logger
+  /**
+   * Test seams — bypass `loadConfig` for unit-style integration tests.
+   * Production callers MUST NOT pass these.
+   */
+  __testConfig?: ResolvedConfig & { outDir: string }
+  __testFileId?: string
+}
+
+/**
+ * Decorate Issues whose `location.figmaNodeId` is set with a pre-built
+ * `figmaUrl`. ONLY runs when:
+ *   - the source adapter's `name` is exactly `'figma'`, AND
+ *   - a non-empty `fileId` is available.
+ *
+ * Non-Figma sources (hypothetical in v1; v2 candidate) get no URL — the
+ * `figmaUrl` field is intentionally Figma-specific (CON-issue-shape).
+ */
+function decorateWithFigmaUrl(
+  issues: Issue[],
+  sourceName: string,
+  fileId: string | undefined,
+): Issue[] {
+  if (sourceName !== 'figma' || !fileId)
+    return issues
+  return issues.map((issue) => {
+    const nodeId = issue.location?.figmaNodeId
+    if (!nodeId)
+      return issue
+    return {
+      ...issue,
+      location: { ...issue.location, figmaUrl: buildFigmaUrl(fileId, nodeId) },
+    }
+  })
+}
+
+/**
+ * Best-effort fileId extraction (mirrors `pull.ts:resolveFileId`).
+ *
+ * Phase 4's `figmaSource()` factory captures `opts.fileId` in a closure and
+ * does NOT expose it on the returned `SourceAdapter`. Production callers
+ * therefore cannot read it back from `config.source` reliably; we attempt
+ * a defensive read in case future adapters surface it.
+ */
+function resolveFileId(
+  config: ResolvedConfig & { outDir?: string },
+  testFileId: string | undefined,
+): string | undefined {
+  if (testFileId !== undefined)
+    return testFileId
+  const sourceAny = config.source as { opts?: { fileId?: string } }
+  if (typeof sourceAny.opts?.fileId === 'string')
+    return sourceAny.opts.fileId
+  return undefined
+}
+
+export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
+  const cwd = opts.cwd ?? process.cwd()
+  // In --json mode, default the inner logger to silentLogger so the JSON on
+  // stdout is not polluted by interleaved console output.
+  const innerLog: Logger = opts.log ?? (opts.json ? silentLogger() : consoleLogger)
+
+  // Step 1 — load config (or use the test seam).
+  let config: ResolvedConfig & { outDir?: string }
+  if (opts.__testConfig !== undefined) {
+    config = opts.__testConfig
+  }
+  else {
+    try {
+      const loaded = await loadConfig({
+        cwd,
+        ...(opts.configOverride !== undefined ? { configOverride: opts.configOverride } : {}),
+      })
+      config = loaded.config
+    }
+    catch (err) {
+      return mapErrorToExitCode([{ error: err }], [])
+    }
+  }
+
+  // Step 2 — wrap logger to capture source-adapter Issues (Phase 4 D4-29 channel).
+  const captureLog = new LoggerWithCapture(innerLog)
+
+  // Step 3 — source.pull. May throw FigmaApiError → exit 2/3/4 via mapper.
+  let ir
+  try {
+    ir = await config.source.pull({ log: captureLog })
+  }
+  catch (err) {
+    return mapErrorToExitCode([{ error: err }], [])
+  }
+
+  // Step 4 — pipeline. Synchronous; throws on transform error → exit 6.
+  // BOTH `config` AND `log` REQUIRED on the runCtx (Plan-checker B2).
+  let piped
+  try {
+    piped = runPipeline(ir, config.pipeline, { config, log: captureLog })
+  }
+  catch (err) {
+    return mapErrorToExitCode([{ error: err, kind: 'pipeline' }], [])
+  }
+
+  // Step 5 — run validate-side hygiene checks (each Issue stamped `source: 'validate'`).
+  const validateIssues = runChecks(piped.ir)
+
+  // Step 6 — aggregate 3 streams in canonical order: source → transform → validate.
+  // Stamp `source: 'source'` on the captured records here (mirrors the
+  // pull-side stamping at packages/cli/src/commands/pull.ts:192).
+  const sourceIssues: Issue[] = captureLog.captured.map(c => ({ ...c, source: 'source' as const }))
+  const allIssues: Issue[] = [
+    ...sourceIssues,
+    ...piped.issues,
+    ...validateIssues,
+  ]
+
+  // Step 7 — decorate with figmaUrl when the source is Figma + fileId known.
+  const fileId = resolveFileId(config, opts.__testFileId)
+  const decorated = decorateWithFigmaUrl(allIssues, config.source.name, fileId)
+
+  // Step 8 — output. Default: human text (one-line per Issue, grouped by source).
+  // --json: structured `{ issues: Issue[] }` matching CON-issue-shape.
+  if (opts.json) {
+    process.stdout.write(formatIssuesJson(decorated))
+  }
+  else {
+    const text = formatIssuesText(decorated)
+    if (text.length > 0)
+      process.stdout.write(`${text}\n`)
+  }
+
+  // Step 9 — exit code: 0 on no error-severity, 6 on any error-severity
+  // (D7-16 step 10 default policy — warns are non-blocking).
+  const hasError = decorated.some(i => i.severity === 'error')
+  return hasError ? 6 : 0
+}
+
+/**
+ * Wire `validate [--json]` onto a commander Program.
+ *
+ * Reads the root program's `--config` option (set by
+ * `runCli.buildProgram()`) so users can run e.g.
+ * `designspec --config ./alt.config.ts validate --json`.
+ */
+export function registerValidateCommand(program: Command): void {
+  program
+    .command('validate')
+    .description('Validate Figma file hygiene; reports Issue[] in text or --json')
+    .option('--json', 'Output structured Issue[] as JSON to stdout')
+    .action(async (options: { json?: boolean }, cmd: Command) => {
+      const config = (cmd.parent?.opts() as { config?: string } | undefined)?.config
+      const code = await runValidate({
+        ...(options.json !== undefined ? { json: options.json } : {}),
+        ...(config !== undefined ? { configOverride: config } : {}),
+      })
+      if (code !== 0)
+        throw new ExitError(code)
+    })
+}
