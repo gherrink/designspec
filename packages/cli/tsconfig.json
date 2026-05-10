@@ -5,5 +5,9 @@
     "outDir": "dist"
   },
   "include": ["src/**/*", "tests/**/*"],
-  "exclude": ["dist", "node_modules"]
+  "exclude": [
+    "dist",
+    "node_modules",
+    "tests/__fixtures__/designspec.config.template.ts"
+  ]
 }

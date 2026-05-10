@@ -1,0 +1,55 @@
+{
+  "source": {
+    "fileId": "F-BROKEN",
+    "fileName": "Broken Example",
+    "fileVersion": "v1",
+    "pulledAt": "2026-05-10T12:00:00.000Z",
+    "designspecVersion": "0.6.0"
+  },
+  "tokens": [
+    {
+      "id": "COL-COLOR",
+      "name": "color",
+      "modes": [{ "id": "M-LIGHT", "name": "Light" }],
+      "variables": [
+        {
+          "id": "V-BAD",
+          "name": "BadTokenName",
+          "type": "COLOR",
+          "values": { "M-LIGHT": { "kind": "literal", "value": "#FF0000" } }
+        }
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "C-OK",
+      "name": "OkComponent",
+      "description": "",
+      "source": { "figmaKey": "F-BROKEN", "figmaName": "OkComponent", "nodeId": "2:1" },
+      "props": [],
+      "slots": [
+        {
+          "name": "content",
+          "preferredComponents": [],
+          "hasDefaultContent": false,
+          "nodeId": "2:1:slot"
+        }
+      ],
+      "tokensUsed": [],
+      "variants": null,
+      "notes": []
+    },
+    {
+      "id": "C-BAD",
+      "name": "badName",
+      "description": "",
+      "source": { "figmaKey": "F-BROKEN", "figmaName": "badName", "nodeId": "2:2" },
+      "props": [],
+      "slots": [],
+      "tokensUsed": [],
+      "variants": null,
+      "notes": []
+    }
+  ]
+}
