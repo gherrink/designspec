@@ -1,17 +1,25 @@
-import type { Ir, TokenMode, TokenVariable } from '@designspec/core'
-
 /**
- * RED stub for `stripForEmit` (Plan 06-02 Task 1).
+ * stripForEmit — mandatory pre-pass that produces the SerializableIr view
+ * consumed by mapTokens (D6-09).
  *
- * Typechecks cleanly; throws at runtime so the Task 1 (RED) test suite fails
- * by construction. Task 2 (GREEN) replaces this body with the real
- * SerializableIr-producing pre-pass per D6-09.
+ * D2-24 invariant — emitters MUST strip the volatile / per-pull source fields:
+ *   - Drops `source.pulledAt` (volatile timestamp; breaks determinism).
+ *   - Drops `source.fileName` (not part of SD source JSON output).
+ *   - Drops `source.designspecVersion` (not part of SD source JSON output).
  *
- * Stub-pattern matches the Phase 4 / Phase 5 RED convention (e.g.
- * `packages/figma/src/normalizer/components.ts` at commit 900b8a4): the
- * monorepo's `pnpm -r typecheck` pre-commit hook stays green while the
- * failing tests still surface at `vitest` time.
+ * Determinism (D6-12 byte-identical gate):
+ *   - Sorts top-level `tokens` (collections) by `name` ASCII-lexicographic.
+ *   - Per-collection: sorts `variables` by `name`, sorts `modes` by `id`.
+ *   - Uses an explicit `<` / `>` comparator (NOT `localeCompare`) — locale-free.
+ *
+ * Mirrors the Phase 5 analog at `packages/mdx/src/frontmatter/stripForEmit.ts`
+ * (D5-11) but operates on the TOKEN slice instead of the COMPONENT slice.
+ * Components are not consumed by the SD emitter and therefore are NOT included
+ * in the SerializableIr view.
+ *
+ * Returns NEW objects/arrays — input ir is not mutated.
  */
+import type { Ir, TokenCollection, TokenMode, TokenVariable } from '@designspec/core'
 
 /** Source-IR shape post-strip (D6-09): drops pulledAt / fileName / designspecVersion. */
 export interface SerializableIrSource {
@@ -19,10 +27,17 @@ export interface SerializableIrSource {
   fileVersion: string
 }
 
-/** Per-collection shape post-sort: variables sorted by name, modes sorted by id. */
+/**
+ * Per-collection shape post-sort: variables sorted by name, modes sorted by id.
+ *
+ * Structurally identical to `TokenCollection` from `@designspec/core` — the
+ * pre-pass does not drop any per-collection field, only reorders the inner
+ * arrays. The fresh interface name documents the deterministic-ordering
+ * post-condition for downstream consumers (`mapTokens`).
+ */
 export interface SerializableTokenCollection {
-  id: string
-  name: string
+  id: TokenCollection['id']
+  name: TokenCollection['name']
   modes: TokenMode[]
   variables: TokenVariable[]
 }
@@ -33,6 +48,21 @@ export interface SerializableIr {
   tokens: SerializableTokenCollection[]
 }
 
-export function stripForEmit(_ir: Ir): SerializableIr {
-  throw new Error('stripForEmit: not implemented (RED stub — Plan 06-02 Task 2 implements)')
+const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+export function stripForEmit(ir: Ir): SerializableIr {
+  return {
+    source: {
+      fileId: ir.source.fileId,
+      fileVersion: ir.source.fileVersion,
+    },
+    tokens: [...ir.tokens]
+      .sort((a, b) => cmpStr(a.name, b.name))
+      .map<SerializableTokenCollection>(c => ({
+        id: c.id,
+        name: c.name,
+        modes: [...c.modes].sort((a, b) => cmpStr(a.id, b.id)),
+        variables: [...c.variables].sort((a, b) => cmpStr(a.name, b.name)),
+      })),
+  }
 }
