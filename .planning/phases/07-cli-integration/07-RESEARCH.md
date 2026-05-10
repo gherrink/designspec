@@ -1199,30 +1199,35 @@ export function mapToExitCode(
 
 ---
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should the CLI bundle ship `cli.ts` as ESM-only or dual ESM+CJS?**
    - What we know: the bin shim is `.mjs` and imports from `dist/cli.mjs` (ESM); CJS form exists only for power users who `require('designspec')` from a CJS context. chalk and ora are ESM-only, requiring async dynamic import in the CJS bundle. The other three subpath barrels (`figma`, `mdx`, `style-dictionary`) need dual ESM+CJS for `require('designspec/figma')`.
    - What's unclear: whether tsup successfully inlines chalk/ora as dynamic imports in the CJS bundle for `cli.ts`, or whether the CJS bundle of `cli.ts` will fail at build/load time.
    - Recommendation: in Wave 0, attempt the dual build for `cli.ts` AND verify `node -e "require('./packages/cli/dist/cli.cjs').main(['node','designspec','--help'])"` works. If it fails, ship `cli.ts` as ESM-only (the bin shim is `.mjs`-only anyway, and the four other entry points keep their dual builds). Document the chosen approach in a Plan 07-08 decision.
+   - **RESOLVED:** ESM-only for `cli.ts`. Node 20+ supports ESM natively; `chalk@5` and `ora@9` are ESM-only and would force dynamic imports in any CJS bundle; `packages/cli/package.json` already declares `"type": "module"`. Plan 01 sets `tsup` to emit `cli.{mjs,d.mts}` only (no `.cjs`). The four other subpath barrels (`index`, `figma`, `mdx`, `style-dictionary`) keep their dual ESM+CJS builds — only the entry-point `cli.ts` is ESM-only. The bin shim Plan 08 ships is `.mjs` and imports from `dist/cli.mjs`.
 
 2. **Should `init` create `.designspec/` and a `.gitignore` inside it?**
    - What we know: `.designspec/last-pull.json` lives there; CONTEXT D7-21 says users SHOULD commit it (so AI agents can read it from a fresh clone).
    - What's unclear: whether to scaffold the directory + a `.gitignore` (with `*.tmp` or similar exclusions) at `init` time, or leave it to the first `pull`.
    - Recommendation: defer until first `pull` writes it. `init`'s scope per Backlog G4 is the three files in the project root.
+   - **RESOLVED:** No. `init` writes ONLY the three documented files (`designspec.config.ts`, `style-dictionary.config.cjs`, `AGENT.md`) to the project root. The `.designspec/` directory is created lazily by the first `pull` (via `fs.mkdir(..., { recursive: true })` inside `writeManifest`). No `.gitignore` is scaffolded — users add `.designspec/last-pull.json` to their root `.gitignore` themselves, and the AGENT.md template mentions the manifest's role so users understand what they are committing/ignoring. Plan 03 enforces the 3-file scope.
 
 3. **Exact wording of error messages** (D7-09 Claude's Discretion).
    - Default sketches in CONTEXT D7-09; planner picks. Recommend mirroring Phase 6 `SdConfigMissingError` style: short message + actionable next step.
+   - **RESOLVED:** Use the wording sketched in CONTEXT D7-09 verbatim. Each typed error class (`ConfigNotFoundError`, `ConfigLoadError`, `ConfigValidationError`, plus the Phase 4 / Phase 6 errors `FigmaApiError`, `SdConfigMissingError`) exposes a `userMessage` getter (or equivalent toString form) returning the locked phrasing — short message + actionable next step, mirroring `SdConfigMissingError`'s style. Plan 01 Task 3 enforces this in the error-class definitions; the exit-code mapper preserves the `userMessage` when emitting to stderr.
 
 4. **Should `pull` reuse the previous manifest's issue array on dry-run, or omit issues entirely on dry-run?**
    - What we know: dry-run writes nothing.
    - What's unclear: whether `pull --dry-run` should print "would write manifest with N issues" or skip the manifest entirely.
    - Recommendation: skip the manifest write entirely (per "writes nothing"); print the planned manifest summary to stdout so users see the would-be diff.
+   - **RESOLVED:** Skip the manifest write entirely on `--dry-run`. The CLI prints a planned-manifest summary to stdout (counts of `components.{added,modified,removed,renamed}` and `tokens.{added,modified,removed,renamed}`) but never touches `.designspec/last-pull.json`. The previous manifest is still read for diff computation so the summary is meaningful, but no write occurs. Plan 04 Task 3 enforces this in the partial-failure / dry-run branch of `runPull`.
 
 5. **How does `pull tokens` / `pull components` behave when an emitter is missing from the user's config?**
    - What we know: filter by `Emitter.name`; if no emitters match, the filtered list is empty.
    - What's unclear: should `pull tokens` exit non-zero when no `style-dictionary` emitter is configured, or silently no-op?
    - Recommendation: warn to stderr ("No emitters matching scope 'tokens' (looking for `Emitter.name === 'style-dictionary'`)") and exit 0. The pipeline still ran; user sees the summary.
+   - **RESOLVED:** Warn to stderr and exit 0 when the matching emitter is missing OR when the matching emitter returns no results. The pipeline still runs (so transform-side issues surface and the user sees the summary). The other scope's flow runs to completion if both are requested. Plan 04 Task 3 enforces this in the filterEmitters / partial-failure logic.
 
 ---
 
