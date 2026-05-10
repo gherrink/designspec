@@ -186,6 +186,30 @@ describe('layoutFor (D6-07 / D6-11)', () => {
     expect(issueForUnderscore).toBeDefined()
   })
 
+  it('emits well-formed messages (no `\'\'`) for exact-duplicate collection names — WR-03', () => {
+    // Two collections with the *same* original name (e.g. `Color` / `Color`):
+    // `originals.filter(n => n !== name)` produced an empty array, and the
+    // rendered string contained `"and ''"`. The fix de-duplicates and
+    // special-cases the all-duplicates path with a "is duplicated" message.
+    const ir = makeStrippedIr([
+      { id: 'col-1', name: 'Color', modes: [{ id: 'm1', name: 'Light' }] },
+      { id: 'col-2', name: 'Color', modes: [{ id: 'm2', name: 'Light' }] },
+    ])
+
+    const result = layoutFor(ir)
+
+    expect(result.entries).toHaveLength(0)
+    expect(result.issues).toHaveLength(2)
+
+    for (const issue of result.issues) {
+      expect(issue.severity).toBe('error')
+      // The malformed `''` empty-string token must NEVER appear in the message.
+      expect(issue.message).not.toContain('\'\'')
+      expect(issue.message).toContain('\'Color\'')
+      expect(issue.message).toContain('is duplicated')
+    }
+  })
+
   it('emits an error issue and skips a collection whose sanitized name is empty', () => {
     const ir = makeStrippedIr([
       { id: 'col-bad', name: '___', modes: [{ id: 'm1', name: 'Light' }] },

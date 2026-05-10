@@ -95,12 +95,21 @@ export function layoutFor(strippedIr: SerializableIr): LayoutResult {
   const skipNames = new Set<string>()
 
   for (const [sanitized, originals] of collisions) {
+    // De-dup the originals once per collision group so the rendered message
+    // does not contain `''` (empty string) when the same name appears twice
+    // (e.g. `['Color', 'Color']`). The de-duplicated list is used both for
+    // skipping (Set) and for the per-name error message rendering.
+    const uniqueOriginals = [...new Set(originals)]
     for (const name of originals) {
       skipNames.add(name)
-      const others = originals.filter(n => n !== name)
+      const others = uniqueOriginals.filter(n => n !== name)
       const message = sanitized === ''
         ? `collection '${name}' sanitizes to an empty string; rename to use word characters or digits`
-        : `collection '${name}' and '${others.join('\', \'')}' both produce sanitized name '${sanitized}'; rename to disambiguate`
+        : others.length === 0
+          // All originals are the same string (exact-duplicate collection
+          // names): no "other" name to enumerate. Use a duplication message.
+          ? `collection '${name}' is duplicated; rename to disambiguate`
+          : `collection '${name}' and '${others.join('\', \'')}' both produce sanitized name '${sanitized}'; rename to disambiguate`
       issues.push(error(message))
     }
   }
