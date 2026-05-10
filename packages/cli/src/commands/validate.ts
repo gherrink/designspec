@@ -209,10 +209,15 @@ export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
       process.stdout.write(`${text}\n`)
   }
 
-  // Step 9 — exit code: 0 on no error-severity, 6 on any error-severity
-  // (D7-16 step 10 default policy — warns are non-blocking).
-  const hasError = decorated.some(i => i.severity === 'error')
-  return hasError ? 6 : 0
+  // Step 9 — exit code via the same mapper `pull` uses (Phase 7 WR-01 fix).
+  // Pre-fix `validate` hand-rolled `hasError ? 6 : 0`, which disagreed with
+  // `pull`'s `mapErrorToExitCode` for the same source-adapter Issue
+  // (pull → 7, validate → 6). With the per-source escalation in the mapper
+  // (`source` → 3, `transform`/`validate` → 6, `emitter` → 7), validate now
+  // emits the SAME exit code as pull for the SAME aggregated Issues —
+  // satisfying CON-error-handling's invariant that "the same condition
+  // produces the same exit code regardless of command".
+  return mapErrorToExitCode([], decorated)
 }
 
 /**

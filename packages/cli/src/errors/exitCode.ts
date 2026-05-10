@@ -136,10 +136,40 @@ export function mapErrorToExitCode(errors: readonly ErrorEntry[], allIssues: rea
     }
   }
 
-  // Phase 6 D6-13: emitters report errors via the Issue stream rather than throwing.
-  // Any `severity: 'error'` Issue at all → exit 7.
-  if (allIssues.some(i => i.severity === 'error')) {
-    candidates.push(7)
+  // Per-source escalation for `severity: 'error'` Issues (Phase 7 WR-01 fix).
+  //
+  // Pre-fix policy escalated EVERY error-severity Issue to exit 7 (emitter),
+  // regardless of `Issue.source`. That collapsed source-adapter errors,
+  // transform errors, and validate-hygiene errors into the emitter category —
+  // and crucially gave `pull` and `validate` divergent exit codes for the
+  // SAME source-adapter `ctx.log.error(...)` call (pull → 7, validate → 6).
+  //
+  // Post-fix mapping (CON-error-handling categories):
+  //   - Issue.source === 'source'    → 3 (figma-api / source-side)
+  //   - Issue.source === 'transform' → 6 (IR/transform)
+  //   - Issue.source === 'validate'  → 6 (IR/transform — validate hygiene
+  //     finding indicates a structural problem with the IR after transforms)
+  //   - Issue.source === 'emitter'   → 7 (emitter — Phase 6 D6-13 explicit
+  //     contract)
+  //
+  // Both `pull` and `validate` now route their aggregated Issues through
+  // this mapper; same condition → same exit code regardless of command.
+  for (const issue of allIssues) {
+    if (issue.severity !== 'error')
+      continue
+    switch (issue.source) {
+      case 'source':
+        candidates.push(3)
+        break
+      case 'transform':
+      case 'validate':
+        candidates.push(6)
+        break
+      case 'emitter':
+      default:
+        candidates.push(7)
+        break
+    }
   }
 
   if (candidates.length === 0) {

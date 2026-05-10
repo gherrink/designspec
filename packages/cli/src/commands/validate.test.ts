@@ -199,7 +199,7 @@ describe('runValidate (D7-16)', () => {
     }
   })
 
-  it('test 29 — error-severity injected via source.ctx.log.error: exit 6; issue surfaces under \'== source ==\'', async () => {
+  it('test 29 — error-severity injected via source.ctx.log.error: exit 3; issue surfaces under \'== source ==\'', async () => {
     const stdout = captureStdout()
     const errorSource: SourceAdapter = {
       name: 'figma',
@@ -218,8 +218,11 @@ describe('runValidate (D7-16)', () => {
         __testConfig: config,
         __testFileId: 'F-HAPPY',
       })
-      // Error-severity present → exit 6 per D7-16 step 10.
-      expect(code).toBe(6)
+      // Source-side error-severity Issue → exit 3 (figma-api / source-side)
+      // per Phase 7 WR-01 fix. Pre-fix this returned 6, but `pull` mapped the
+      // SAME condition to 7 — divergent. The mapper now escalates by
+      // `Issue.source` so source-side errors get exit 3 in BOTH commands.
+      expect(code).toBe(3)
       const out = stdout.output()
       expect(out).toContain('== source ==')
       expect(out).toContain('serious problem')
