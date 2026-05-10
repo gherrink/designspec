@@ -105,12 +105,21 @@ function decorateWithFigmaUrl(
 }
 
 /**
- * Best-effort fileId extraction (mirrors `pull.ts:resolveFileId`).
+ * Resolve the Figma fileId for `figmaUrl` deep-link decoration (mirrors
+ * `pull.ts:resolveFileId`).
  *
- * Phase 4's `figmaSource()` factory captures `opts.fileId` in a closure and
- * does NOT expose it on the returned `SourceAdapter`. Production callers
- * therefore cannot read it back from `config.source` reliably; we attempt
- * a defensive read in case future adapters surface it.
+ * Post Phase 7 CR-01 fix: `figmaSource()` (Phase 4 `@designspec/figma`) now
+ * exposes a read-only `fileId` field on the returned adapter. Production
+ * callers read it directly off `config.source.fileId` — no structural
+ * duck-typing through `opts`.
+ *
+ * The `__testFileId` test seam remains useful for tests that wire a
+ * `fakeFigmaSource` (which builds a generic `SourceAdapter` without a
+ * `fileId` field).
+ *
+ * Returns `undefined` (not a sentinel) when the source isn't Figma or
+ * doesn't expose `fileId` — `decorateWithFigmaUrl` early-returns and the
+ * issue's `figmaUrl` simply stays unset.
  */
 function resolveFileId(
   config: ResolvedConfig & { outDir?: string },
@@ -118,9 +127,11 @@ function resolveFileId(
 ): string | undefined {
   if (testFileId !== undefined)
     return testFileId
-  const sourceAny = config.source as { opts?: { fileId?: string } }
-  if (typeof sourceAny.opts?.fileId === 'string')
-    return sourceAny.opts.fileId
+  if (config.source.name === 'figma') {
+    const fileId = (config.source as { fileId?: unknown }).fileId
+    if (typeof fileId === 'string' && fileId.length > 0)
+      return fileId
+  }
   return undefined
 }
 

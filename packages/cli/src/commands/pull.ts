@@ -242,14 +242,22 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
 }
 
 /**
- * Best-effort fileId extraction.
+ * Resolve the Figma fileId for the change manifest.
  *
- * The Phase 4 `figmaSource` factory captures `opts.fileId` in a closure and
- * does NOT expose it on the returned SourceAdapter. Production callers
- * therefore cannot read it back from `config.source` — they must pass it
- * separately (or accept the `'unknown'` fallback). The CLI plumbs it via
- * the `__testFileId` test seam; downstream Plan 07 will wire a config-side
- * accessor if/when needed.
+ * Post Phase 7 CR-01 fix: `figmaSource()` (Phase 4 `@designspec/figma`) now
+ * exposes a read-only `fileId` field on the returned adapter (typed as
+ * `FigmaSourceAdapter`). Production callers read it directly off
+ * `config.source.fileId` — no structural duck-typing.
+ *
+ * The `__testFileId` test seam remains useful for tests that wire a
+ * `fakeFigmaSource` (which builds a generic `SourceAdapter` without a
+ * `fileId` field — adding one to every test fixture is friction-heavy).
+ *
+ * Production policy:
+ *   - For `source.name === 'figma'` adapters that DON'T expose `fileId`
+ *     (legacy or third-party), fall back to the `'unknown'` sentinel — this
+ *     keeps the manifest writer's contract (`fileId: string`) satisfied while
+ *     making the missing data observable. v2 may relax `fileId` to optional.
  */
 function resolveFileId(
   config: ResolvedConfig & { outDir: string },
@@ -257,11 +265,11 @@ function resolveFileId(
 ): string {
   if (testFileId !== undefined)
     return testFileId
-  // Some adapter implementations may surface opts on the public adapter
-  // object — try a defensive read.
-  const sourceAny = config.source as { opts?: { fileId?: string } }
-  if (typeof sourceAny.opts?.fileId === 'string')
-    return sourceAny.opts.fileId
+  if (config.source.name === 'figma') {
+    const fileId = (config.source as { fileId?: unknown }).fileId
+    if (typeof fileId === 'string' && fileId.length > 0)
+      return fileId
+  }
   return 'unknown'
 }
 

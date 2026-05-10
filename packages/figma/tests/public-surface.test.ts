@@ -12,7 +12,7 @@
  *   - Wrong VALUES at runtime — the unit tests in tests/normalizer/, tests/client/,
  *     tests/transforms/, tests/extractor/ cover behavior.
  */
-import type { FigmaApiErrorOpts, FigmaSourceOptions, InferTokensOpts } from '../src/index.ts'
+import type { FigmaApiErrorOpts, FigmaSourceAdapter, FigmaSourceOptions, InferTokensOpts } from '../src/index.ts'
 import { describe, expect, it } from 'vitest'
 import * as figma from '../src/index.js'
 
@@ -23,9 +23,11 @@ import * as figma from '../src/index.js'
 // header above promises to catch.
 //
 // Count check: D4-07 lists 2 type-only exports (FigmaSourceOptions,
-// InferTokensOpts); Phase 7 D7-08 adds FigmaApiErrorOpts as a third.
+// InferTokensOpts); Phase 7 D7-08 adds FigmaApiErrorOpts as a third; Phase 7
+// CR-01 fix adds FigmaSourceAdapter as a fourth (read-only `fileId` exposure).
 type _AssertTypeExports = [
   FigmaSourceOptions,
+  FigmaSourceAdapter,
   InferTokensOpts,
   FigmaApiErrorOpts,
 ]

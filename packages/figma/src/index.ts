@@ -30,7 +30,7 @@ export type { FigmaApiErrorOpts } from './client/errors.ts'
 // Source — runtime
 export { figmaSource } from './source.js'
 // Source — types
-export type { FigmaSourceOptions } from './source.ts'
+export type { FigmaSourceAdapter, FigmaSourceOptions } from './source.ts'
 
 // Transforms — runtime (Figma-source-specific; D4-10)
 export { inferTokens } from './transforms/inferTokens.js'
