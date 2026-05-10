@@ -26,9 +26,11 @@
   },
   "scripts": {
     "build": "tsup && node ../../scripts/post-build.mjs index",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@designspec/core": "workspace:*"
+    "@designspec/core": "workspace:*",
+    "style-dictionary": "^5.4.0"
   }
 }
