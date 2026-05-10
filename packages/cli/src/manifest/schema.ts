@@ -1,23 +1,40 @@
 /**
- * Placeholder type-only schema for the change manifest (Phase 7 D7-30).
+ * Concrete `ChangeManifest` schema (Phase 7 Plan 04 — REPLACES the Plan 01
+ * placeholder).
  *
- * Plan 07-01 ships these as type-only stubs so the public-surface drift test
- * for `@designspec/cli` (D7-30) can lock the export tuple now. The CONCRETE
- * schema — Zod validators, branded types, runtime serializer/parser — lands
- * in Plan 07-04 per `docs/technical-spec.md:511-545`.
+ * Source of truth: `docs/technical-spec.md:511-545`. CON-change-manifest-schema
+ * commits this shape under semver from v1; future schema changes require a
+ * major version bump.
  *
- * The shape mirrors what 07-04 will validate:
- *   - bucket diff lists for components and tokens
- *   - schemaVersion: 1 (semver-locked output schema)
- *   - source kind discriminator (only 'figma' in v1)
- *   - issues stream from the pull pipeline
+ * Public surface (locked by `tests/public-surface.test.ts` — D7-30):
+ *   - `ChangeManifest` (type)
+ *   - `ChangeManifestComponentBuckets` (type)
+ *   - `ChangeManifestTokenBuckets` (type)
+ *
+ * Plan 04 ALSO exports `MANIFEST_SCHEMA_VERSION` runtime constant for use by
+ * `buildManifest`; that constant is internal-only, NOT part of the public
+ * surface tuple.
  */
 import type { Issue } from '@designspec/core'
 
+/**
+ * Schema version constant. Always `1` in v1.
+ *
+ * Future schema changes require a major version bump per
+ * CON-change-manifest-schema. Kept as a typed const so a) `buildManifest`
+ * stamps it without a magic number, and b) `ChangeManifest.schemaVersion`
+ * narrows to the literal type at compile time.
+ */
+export const MANIFEST_SCHEMA_VERSION = 1 as const
+
 export interface ChangeManifestComponentBuckets {
+  /** Component names added since the previous run. */
   added: string[]
+  /** Component names removed since the previous run. */
   removed: string[]
+  /** Component renames as `{ from: oldName, to: newName }` pairs. */
   renamed: Array<{ from: string, to: string }>
+  /** Component names whose content hash changed (renames excluded — see D7-24). */
   modified: string[]
 }
 
@@ -28,11 +45,36 @@ export interface ChangeManifestTokenBuckets {
   modified: string[]
 }
 
+export interface ChangeManifestSource {
+  kind: 'figma'
+  fileId: string
+}
+
+/**
+ * `last-pull.json` schema (CON-change-manifest-schema, technical-spec lines
+ * 511-545).
+ *
+ * Aggregation contract (REQ-change-manifest):
+ *   - `issues` holds the Issue records collected from the source adapter,
+ *     pipeline transforms, and emitters during the pull. Each Issue's
+ *     `source` field is preserved verbatim — the manifest does NOT collapse
+ *     or re-stamp it.
+ *   - Component identity uses `Component.id` (Phase 4 D4-12 = stable Figma
+ *     component key), NOT the name. Renames are detected as `{from, to}`,
+ *     not as remove+add (PRD Resolved Decision #6).
+ *   - Token identity uses `TokenVariable.id` similarly.
+ */
 export interface ChangeManifest {
-  schemaVersion: 1
+  /** Always `1` in v1; future schema changes require a major version bump. */
+  schemaVersion: typeof MANIFEST_SCHEMA_VERSION
+  /** ISO timestamp at manifest write time. */
   pulledAt: string
-  source: { kind: 'figma', fileId: string }
+  source: ChangeManifestSource
   components: ChangeManifestComponentBuckets
   tokens: ChangeManifestTokenBuckets
+  /**
+   * Issue records aggregated across source/transform/emitter/validate.
+   * Each Issue's `source` field is preserved verbatim per REQ-change-manifest.
+   */
   issues: Issue[]
 }
