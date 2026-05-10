@@ -107,19 +107,46 @@ export async function writeManifest(configDir: string, manifest: ChangeManifest)
 /**
  * Read the previous manifest if it exists.
  *
- * Returns `undefined` on first run (file does not exist) or if the file
- * cannot be parsed. The caller treats undefined as "no previous state" and
- * reports every entity as `added`.
+ * ENOENT (first run) is the ONLY silent path: returns `undefined` and the
+ * caller treats it as "no previous state" → every entity reported as
+ * `added`.
+ *
+ * Phase 7 WR-03 fix: pre-fix `catch {}` swallowed every error class — corrupt
+ * JSON, EACCES, schemaVersion mismatches all silently looked like a first
+ * run, and the next pull would OVERWRITE the corrupt file with a fresh
+ * "everything added" manifest, losing the diff history. Now non-ENOENT I/O
+ * errors AND JSON parse errors AND schemaVersion mismatches re-throw with
+ * an actionable message; the manifest is a CON-change-manifest-schema
+ * public contract, so corruption must surface, not hide.
  */
 export async function readPreviousManifest(configDir: string): Promise<ChangeManifest | undefined> {
   const filePath = path.join(configDir, '.designspec', 'last-pull.json')
+  let content: string
   try {
-    const content = await fs.readFile(filePath, 'utf8')
-    return JSON.parse(content) as ChangeManifest
+    content = await fs.readFile(filePath, 'utf8')
   }
-  catch {
-    return undefined
+  catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT')
+      return undefined
+    throw new Error(
+      `Failed to read previous manifest at ${filePath}: ${(err as Error).message}`,
+    )
   }
+  let parsed: ChangeManifest
+  try {
+    parsed = JSON.parse(content) as ChangeManifest
+  }
+  catch (err) {
+    throw new Error(
+      `Failed to parse previous manifest at ${filePath}: ${(err as Error).message}`,
+    )
+  }
+  if (parsed.schemaVersion !== MANIFEST_SCHEMA_VERSION) {
+    throw new Error(
+      `Unsupported manifest schemaVersion ${String(parsed.schemaVersion)} at ${filePath}; expected ${MANIFEST_SCHEMA_VERSION}`,
+    )
+  }
+  return parsed
 }
 
 /**
@@ -155,17 +182,36 @@ export async function writeIr(configDir: string, ir: Ir): Promise<string> {
 /**
  * Read the persisted previous-run IR if it exists.
  *
- * Returns `undefined` when the file is missing (first run) or cannot be
- * parsed (corrupted on-disk state — caller treats as "no previous state"
- * and falls back to "everything added").
+ * ENOENT (first run) is the ONLY silent path: returns `undefined` and the
+ * caller falls back to "everything added".
+ *
+ * Phase 7 WR-03 fix: same rationale as `readPreviousManifest` — non-ENOENT
+ * I/O errors and JSON parse errors now surface with an actionable message
+ * rather than silently masking corruption (which would cause the next pull
+ * to overwrite the corrupt file with a fresh "first run" state, losing the
+ * previous diff anchor). The persisted IR has no schemaVersion field — it
+ * is an internal-only artifact (NOT part of CON-change-manifest-schema) —
+ * so no version check applies here.
  */
 export async function readPreviousIr(configDir: string): Promise<Ir | undefined> {
   const filePath = path.join(configDir, '.designspec', IR_FILENAME)
+  let content: string
   try {
-    const content = await fs.readFile(filePath, 'utf8')
+    content = await fs.readFile(filePath, 'utf8')
+  }
+  catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT')
+      return undefined
+    throw new Error(
+      `Failed to read previous IR at ${filePath}: ${(err as Error).message}`,
+    )
+  }
+  try {
     return JSON.parse(content) as Ir
   }
-  catch {
-    return undefined
+  catch (err) {
+    throw new Error(
+      `Failed to parse previous IR at ${filePath}: ${(err as Error).message}`,
+    )
   }
 }
