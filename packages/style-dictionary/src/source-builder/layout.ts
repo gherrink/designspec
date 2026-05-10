@@ -119,7 +119,51 @@ export function layoutFor(strippedIr: SerializableIr): LayoutResult {
       continue
     }
     const sanitizedCol = sanitizeName(collection.name)
+
+    // WR-02: detect intra-collection mode-name collisions before iterating
+    // modes. Two modes with the same sanitized name produce duplicate
+    // relative paths; the emitter's write loop would silently overwrite
+    // the first file. Flag the collision and skip ALL participating modes
+    // for this collection — no LayoutEntry is emitted, and one error Issue
+    // per offending sanitized name is added.
+    //
+    // Detection delegates to detectCollectionCollisions, which also flags
+    // single empty-sanitized names. We split the two cases:
+    //   - Multi-mode collisions (originals.length > 1): handled here with
+    //     a per-collection Issue, and the participating mode IDs are added
+    //     to modeSkipIds.
+    //   - Single empty-sanitized modes: NOT handled here (originals.length
+    //     === 1 and the per-mode empty-name branch below already emits the
+    //     'sanitizes to an empty string' Issue and skips the mode).
+    const modeNameCollisions = detectCollectionCollisions(collection.modes.map(m => m.name))
+    const modeSkipIds = new Set<string>()
+    for (const [sanitizedMode, originals] of modeNameCollisions) {
+      if (originals.length < 2) {
+        // Solo empty-sanitized mode: leave to the per-mode loop below.
+        continue
+      }
+      // Mark every mode whose name appears in `originals` as skipped, even
+      // if duplicate IDs map to the same name. We iterate all modes once
+      // and check Set-membership to avoid O(n^2) lookups on large mode
+      // counts (rare, but cheap to do correctly).
+      const offendingNames = new Set(originals)
+      for (const mode of collection.modes) {
+        if (offendingNames.has(mode.name)) {
+          modeSkipIds.add(mode.id)
+        }
+      }
+      const uniqueOriginals = [...new Set(originals)]
+      const message = sanitizedMode === ''
+        ? `collection '${collection.name}' has multiple modes with names that sanitize to an empty string [${uniqueOriginals.map(n => `'${n}'`).join(', ')}]; rename the Figma modes to disambiguate`
+        : `collection '${collection.name}' has multiple modes [${uniqueOriginals.map(n => `'${n}'`).join(', ')}] that produce sanitized name '${sanitizedMode}'; rename the Figma modes to disambiguate`
+      issues.push(error(message))
+    }
+
     for (const mode of collection.modes) {
+      if (modeSkipIds.has(mode.id)) {
+        // Already covered by the per-collection collision Issue above.
+        continue
+      }
       const sanitizedMode = sanitizeName(mode.name)
       if (sanitizedMode === '') {
         // Mode name itself is non-renderable — emit error and skip THIS mode only.

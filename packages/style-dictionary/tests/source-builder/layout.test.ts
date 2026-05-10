@@ -261,4 +261,89 @@ describe('layoutFor (D6-07 / D6-11)', () => {
     expect(result.entries).toEqual([])
     expect(result.issues).toEqual([])
   })
+
+  it('emits an error issue and skips ALL colliding modes inside a single collection — WR-02', () => {
+    // Two modes inside `color` with the same sanitized name (`Light`/`Light`).
+    // Both must be skipped (no LayoutEntry produced for either) and a single
+    // error Issue must be raised so the emitter never silently overwrites.
+    const ir = makeStrippedIr([
+      {
+        id: 'col-color',
+        name: 'color',
+        modes: [
+          { id: 'mode-1', name: 'Light' },
+          { id: 'mode-2', name: 'Light' },
+          { id: 'mode-3', name: 'Dark' },
+        ],
+      },
+    ])
+
+    const result = layoutFor(ir)
+
+    // Only `Dark` survives; both colliding `Light` modes are skipped.
+    expect(result.entries).toHaveLength(1)
+    expect(result.entries[0]!.relativePath).toBe('color/Dark.json')
+    expect(result.entries[0]!.modeId).toBe('mode-3')
+
+    const errorIssues = result.issues.filter(i => i.severity === 'error')
+    expect(errorIssues).toHaveLength(1)
+    expect(errorIssues[0]!.message).toContain('color')
+    expect(errorIssues[0]!.message).toContain('Light')
+    expect(errorIssues[0]!.message).toMatch(/multiple modes/)
+  })
+
+  it('emits an error issue when modes collide via sanitization (e.g. `Light Mode` vs `Light_Mode`) — WR-02', () => {
+    // sanitizeName('Light Mode') === 'Light-Mode' === sanitizeName('Light_Mode').
+    // Distinct original strings, same sanitized output → silent file overwrite
+    // without WR-02 enforcement. Both modes must be skipped.
+    const ir = makeStrippedIr([
+      {
+        id: 'col-color',
+        name: 'color',
+        modes: [
+          { id: 'mode-1', name: 'Light Mode' },
+          { id: 'mode-2', name: 'Light_Mode' },
+        ],
+      },
+    ])
+
+    const result = layoutFor(ir)
+
+    expect(result.entries).toHaveLength(0)
+
+    const errorIssues = result.issues.filter(i => i.severity === 'error')
+    expect(errorIssues).toHaveLength(1)
+    expect(errorIssues[0]!.message).toContain('color')
+    expect(errorIssues[0]!.message).toContain('Light-Mode')
+    expect(errorIssues[0]!.message).toContain('\'Light Mode\'')
+    expect(errorIssues[0]!.message).toContain('\'Light_Mode\'')
+  })
+
+  it('does NOT emit a per-collection mode-collision issue for a solo empty-sanitized mode — WR-02 boundary', () => {
+    // Single mode with empty-sanitized name is handled by the existing
+    // per-mode 'sanitizes to an empty string' branch, NOT the new
+    // per-collection collision branch. We must NOT double-emit.
+    const ir = makeStrippedIr([
+      {
+        id: 'col-1',
+        name: 'color',
+        modes: [
+          { id: 'm-good', name: 'Light' },
+          { id: 'm-bad', name: '___' },
+        ],
+      },
+    ])
+
+    const result = layoutFor(ir)
+
+    // Light survives; '___' is skipped.
+    expect(result.entries).toHaveLength(1)
+    expect(result.entries[0]!.modeId).toBe('m-good')
+
+    const errorIssues = result.issues.filter(i => i.severity === 'error')
+    expect(errorIssues).toHaveLength(1)
+    // Per-mode message — NOT the per-collection 'multiple modes' message.
+    expect(errorIssues[0]!.message).toMatch(/sanitizes to an empty string/)
+    expect(errorIssues[0]!.message).not.toMatch(/multiple modes/)
+  })
 })
