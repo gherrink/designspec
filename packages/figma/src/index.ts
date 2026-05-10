@@ -13,10 +13,19 @@
  *   - Runtime re-exports use the `.js` specifier (resolved at runtime under
  *     `module: NodeNext` without enabling `allowImportingTsExtensions`).
  *
- * Public surface (D4-07):
+ * Public surface (D4-07 + Phase 7 D7-08):
  *   - figmaSource (runtime) + FigmaSourceOptions (type)
  *   - inferTokens (runtime) + InferTokensOpts (type)
+ *   - FigmaApiError (runtime class) + FigmaApiErrorOpts (type) — Phase 7 D7-20
+ *     CLI mapErrorToExitCode discriminates auth/figma-api/rate-limit via
+ *     `instanceof FigmaApiError`; the class identity must cross the package
+ *     boundary so the mapper and the FigmaClient share one constructor.
  */
+
+// Errors — runtime (Phase 7 D7-08 / D7-20: required for CLI mapper instanceof checks)
+export { FigmaApiError } from './client/errors.js'
+// Errors — types
+export type { FigmaApiErrorOpts } from './client/errors.ts'
 
 // Source — runtime
 export { figmaSource } from './source.js'
