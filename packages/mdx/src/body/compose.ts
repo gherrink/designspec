@@ -211,6 +211,78 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
     }
   }
 
+  // WR-04: extend the T-5-02 substring scan to every other user-controllable
+  // string that compose.ts / schematic.ts / tables.ts render verbatim inside
+  // the delimited region. Originally the scan only covered description +
+  // notes; that left slot names / descriptions, variant axis names / values,
+  // prop names / text-prop defaults, instance-swap allowedComponents, token
+  // property / tokenName strings, and composition leaf names uncovered. A
+  // user-controllable string containing the literal delimiter substring in
+  // any of those fields would land inside the delimited region and corrupt
+  // the splice on re-emit.
+  //
+  // The check is one-warn-per-field-class (slot / variant / prop / token /
+  // composition). The user wants enough breadcrumbs to fix the Figma source,
+  // not a flood of duplicate issues.
+  const c = input.component
+  const containsDelimiter = (s: string): boolean =>
+    s.includes(DELIMITER_START) || s.includes(DELIMITER_END)
+
+  const slotFieldsHit = c.slots.some(s =>
+    containsDelimiter(s.name)
+    || (s.description !== undefined && containsDelimiter(s.description))
+    || s.preferredComponents.some(containsDelimiter),
+  )
+  if (slotFieldsHit) {
+    issues.push(warn(
+      `component slot name / description / preferredComponents contains reserved delimiter; rendering may misparse on re-run`,
+      { componentName: c.name },
+    ))
+  }
+
+  const variantFieldsHit = c.variants !== null && c.variants.axes.some(axis =>
+    containsDelimiter(axis.name) || axis.values.some(containsDelimiter),
+  )
+  if (variantFieldsHit) {
+    issues.push(warn(
+      `component variant axis name / value contains reserved delimiter; rendering may misparse on re-run`,
+      { componentName: c.name },
+    ))
+  }
+
+  const propFieldsHit = c.props.some((p) => {
+    if (containsDelimiter(p.name))
+      return true
+    if (p.kind === 'text' && p.default !== undefined && containsDelimiter(p.default))
+      return true
+    if (p.kind === 'instanceSwap' && p.allowedComponents.some(containsDelimiter))
+      return true
+    return false
+  })
+  if (propFieldsHit) {
+    issues.push(warn(
+      `component prop name / default / allowedComponents contains reserved delimiter; rendering may misparse on re-run`,
+      { componentName: c.name },
+    ))
+  }
+
+  const tokenFieldsHit = c.tokensUsed.some(t =>
+    containsDelimiter(t.property) || containsDelimiter(t.tokenName),
+  )
+  if (tokenFieldsHit) {
+    issues.push(warn(
+      `component tokensUsed property / tokenName contains reserved delimiter; rendering may misparse on re-run`,
+      { componentName: c.name },
+    ))
+  }
+
+  if (c.composition.some(containsDelimiter)) {
+    issues.push(warn(
+      `component composition leaf name contains reserved delimiter; rendering may misparse on re-run`,
+      { componentName: c.name },
+    ))
+  }
+
   const referenceBlock = renderReferenceBlock(input)
   // WR-03: surface schematic emitter-warns to the caller.
   for (const i of referenceBlock.issues) issues.push(i)
