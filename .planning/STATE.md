@@ -3,11 +3,11 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 7 context gathered (assumptions mode)
-last_updated: "2026-05-11T14:50:00.000Z"
-last_activity: 2026-05-11 -- Completed quick task 260511-mlv: designspec validate clear error messages + global --verbose flag (applies to validate and pull)
+stopped_at: Phase 8 context gathered (assumptions mode)
+last_updated: "2026-05-11T16:31:48.561Z"
+last_activity: "2026-05-11 -- Completed quick task 260511-mlv: designspec validate clear error messages + global --verbose flag"
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 7
   total_plans: 53
   completed_plans: 53
@@ -83,6 +83,12 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - [Phase ?]: Plan 06-01: All IR fixtures use bare-package import 'from @designspec/core' (D6-29) and 'as const satisfies Ir' for type-safety (D6-21)
 - [Phase ?]: Plan 06-07: Closed Phase 6 — public-surface barrel ships 2 runtime + 1 type-only (D6-02 split-form); bundled minor changeset bumps all 5 packages 0.4.0 → 0.5.0 (ADR-0007 fixed-versioning / D6-30); ROADMAP success criterion #3 observable via round-trip test.
 
+### Roadmap Evolution
+
+- Phase 8 (2026-05-11): MDX emitter output-format rewrite — ADR-0008 / technical-spec § MDX Output Format; smoketest-driven, motivated by `~/tmp/designspec-smoketest/specs/header-mobile.mdx`. Phase 5 shipped `@designspec/mdx` on 2026-05-08 with the legacy output shape; Phase 8 rewrites the emitter's output format (not the package surface) to the new ADR-0008 contract.
+- Phase 9 (2026-05-11): Documentation & worked example — formerly Phase 8, renumbered to depend on Phase 8's rewritten MDX format so the MDX format reference documents the new spec shape, not the legacy one.
+- Progress-table correction (2026-05-11): Phase 5 was stale-marked "Not started 0/TBD" — actually completed 2026-05-08 (6/6 plans, verification + code review passed, changeset 0.3.0 → 0.4.0). Table corrected.
+
 ### Pending Todos
 
 None yet.
@@ -112,7 +118,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-10T09:47:04.595Z
-Stopped at: Phase 7 context gathered (assumptions mode)
+Last session: 2026-05-11T16:31:48.553Z
+Stopped at: Phase 8 context gathered (assumptions mode)
 Resume file: 
-.planning/phases/07-cli-integration/07-CONTEXT.md
+.planning/phases/08-mdx-emitter-rewrite/08-CONTEXT.md
