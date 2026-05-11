@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 Phase: 07 (cli-integration) — EXECUTING
 Plan: 1 of 8
 Status: Executing Phase 07
-Last activity: 2026-05-10 -- Phase 07 execution started
+Last activity: 2026-05-11 -- Completed quick task 260511-l12: Figma API efficiency (drop /meta, surface headers, warn on low tier)
 
 Progress: [██████████] 100%
 
@@ -96,6 +96,7 @@ None yet.
 | Date | Slug | Summary |
 |------|------|---------|
 | 2026-05-11 | [figma-variables-fallback](quick/20260511-figma-variables-fallback/SUMMARY.md) | File-based variables fallback + warn-soft 402/403 for non-Enterprise Figma plans (proposal §2/§3) |
+| 2026-05-11 | [implement-figma-api-efficiency-drop-meta](quick/260511-l12-implement-figma-api-efficiency-drop-meta/260511-l12-SUMMARY.md) | Drop /meta call (-33% Tier 3 burn), surface rate-limit/plan-tier headers on FigmaApiError, warn proactively on rate-limit-type: low (proposal §1/§2/§3) |
 
 ## Deferred Items
 
