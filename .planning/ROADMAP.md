@@ -159,7 +159,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   3. Scope contract enforced: no descendant component data leaks into a component's spec.
   4. `header-mobile` smoketest produces a clean, scoped spec readable by an LLM coding agent without confusion.
 **Plans:** 7 plans
-- [ ] 08-01-PLAN.md — Wave 1 (TDD): Core IR additions — Component.composition + VariantMatrix.axes[].default (D8-01, D8-02, D8-06)
+- [x] 08-01-PLAN.md — Wave 1 (TDD): Core IR additions — Component.composition + VariantMatrix.axes[].default (D8-01, D8-02, D8-06)
 - [ ] 08-02-PLAN.md — Wave 2 (TDD): Figma extractor + normalizer extensions — INSTANCE-descendant collection (D8-04) + per-axis defaultValue threading via post-mutation (D8-05, Pitfall 6)
 - [ ] 08-03-PLAN.md — Wave 2: MDX Wave 0 — extend 7 IR fixtures + new header-mobile.ts IR fixture + scaffold RED test files for schematic/tokenGrouping/source (D8-34, D8-35, D8-38)
 - [ ] 08-04-PLAN.md — Wave 3 (TDD): Frontmatter layer extensions — keyOrder (D8-07/D8-09) + stripForEmit designspecVersion plumb-through (D8-30, Pitfall 1 test inversion) + composition sort
