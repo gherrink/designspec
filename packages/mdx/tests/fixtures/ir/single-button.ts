@@ -56,11 +56,16 @@ export const singleButton = {
         },
       ],
       tokensUsed: [{ property: 'background', tokenName: 'color.brand.primary' }],
+      // Phase 8 D8-01: axes[0] omits `default` to exercise the omit-default path
+      // (the populated-default path is exercised by single-button-with-notes / single-button-without-notes).
       variants: {
         axes: [{ name: 'tone', values: ['primary', 'secondary'] }],
         entries: { 'tone=secondary': { description: 'Secondary tone variant.' } },
       },
       notes: ['Use Title Case for button labels.'],
+      // Phase 8 D8-01 / D8-04: populated composition exercises the non-empty path
+      // (alphabetical, matching the figma extractor's sort contract).
+      composition: ['IconArrow', 'IconStar'],
     },
     {
       id: 'cmp-icon-star',
@@ -71,6 +76,7 @@ export const singleButton = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
     {
       id: 'cmp-icon-arrow',
@@ -81,6 +87,7 @@ export const singleButton = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
   ],
 } satisfies Ir

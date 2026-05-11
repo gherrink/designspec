@@ -26,6 +26,7 @@ export const multiComponent = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
     {
       id: 'cmp-card',
@@ -36,6 +37,7 @@ export const multiComponent = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
     {
       id: 'cmp-header',
@@ -46,6 +48,7 @@ export const multiComponent = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
   ],
 } satisfies Ir
