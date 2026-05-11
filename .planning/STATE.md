@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 7 context gathered (assumptions mode)
-last_updated: "2026-05-10T14:26:14.281Z"
-last_activity: 2026-05-10 -- Phase 07 execution started
+last_updated: "2026-05-11T14:10:00.000Z"
+last_activity: 2026-05-11 -- Completed quick task 260511-lr3: restructure default dir layout under .designspec/ and fix SD outDir clobber
 progress:
   total_phases: 8
   completed_phases: 7
@@ -97,6 +97,7 @@ None yet.
 |------|------|---------|
 | 2026-05-11 | [figma-variables-fallback](quick/20260511-figma-variables-fallback/SUMMARY.md) | File-based variables fallback + warn-soft 402/403 for non-Enterprise Figma plans (proposal §2/§3) |
 | 2026-05-11 | [implement-figma-api-efficiency-drop-meta](quick/260511-l12-implement-figma-api-efficiency-drop-meta/260511-l12-SUMMARY.md) | Drop /meta call (-33% Tier 3 burn), surface rate-limit/plan-tier headers on FigmaApiError, warn proactively on rate-limit-type: low (proposal §1/§2/§3) |
+| 2026-05-11 | [restructure-default-dir-layout-under-des](quick/260511-lr3-restructure-default-dir-layout-under-des/260511-lr3-SUMMARY.md) | Unified `.designspec/` root layout (specs/, tokens/source/, tokens/dist/, last-pull.json) + structural fix for SD outDir-clobber bug (new sourceDir default + runtime collision guard) |
 
 ## Deferred Items
 
