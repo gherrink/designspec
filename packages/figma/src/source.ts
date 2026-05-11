@@ -135,20 +135,19 @@ export function figmaSource(opts: FigmaSourceOptions): FigmaSourceAdapter {
         logger: ctx.log,
       })
 
-      // Resolve the variables source BEFORE issuing the REST call. file +
-      // meta REST trips are still parallelizable with the file load, but
+      // Resolve the variables source BEFORE issuing the REST call. The file
+      // REST trip is still parallelizable with the variables load, but
       // skipping the variables REST trip entirely when a file is available
       // saves the (often-failing) entitlement-gated request.
       const variablesPromise = resolveVariables(opts, ctx, client)
 
-      const [file, variables, meta] = await Promise.all([
+      const [file, variables] = await Promise.all([
         client.getFile(opts.fileId),
         variablesPromise,
-        client.getFileMeta(opts.fileId),
       ])
 
       return defaultNormalizer(
-        { file, meta, variables, fileId: opts.fileId },
+        { file, variables, fileId: opts.fileId },
         ctx.log,
       )
     },

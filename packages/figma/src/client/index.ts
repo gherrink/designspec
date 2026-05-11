@@ -1,6 +1,5 @@
 import type { Logger } from '@designspec/core'
 import type {
-  GetFileMetaResponse,
   GetFileResponse,
   GetLocalVariablesResponse,
 } from './types.ts'
@@ -63,10 +62,6 @@ export class FigmaClient {
     // shift the request path / attach unintended query strings / get
     // silently mangled by `fetch`.
     return this.request<GetFileResponse>(`/v1/files/${encodeURIComponent(fileId)}`)
-  }
-
-  async getFileMeta(fileId: string): Promise<GetFileMetaResponse> {
-    return this.request<GetFileMetaResponse>(`/v1/files/${encodeURIComponent(fileId)}/meta`)
   }
 
   async getLocalVariables(fileId: string): Promise<GetLocalVariablesResponse> {

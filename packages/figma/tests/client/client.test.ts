@@ -46,18 +46,6 @@ describe('figmaClient (D4-03, D4-04)', () => {
     expect(res.name).toBe('Test')
   })
 
-  it('test 2: getFileMeta() hits /v1/files/<id>/meta with auth', async () => {
-    fetchMock.mockResolvedValueOnce(ok({ file: { name: 'Test', lastModified: 'x', version: 'v1' } }))
-    const { logger } = silentLogger()
-    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
-    const res = await client.getFileMeta('test-file-id')
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/test-file-id/meta')
-    const headers = new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers)
-    expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
-    expect(res.file.name).toBe('Test')
-  })
-
   it('test 3: getLocalVariables() hits /variables/local + returns fixture body unchanged', async () => {
     const fixture = loadFixture<GetLocalVariablesResponse>('variables/single-mode-collection.json')
     fetchMock.mockResolvedValueOnce(ok(fixture))
@@ -88,11 +76,11 @@ describe('figmaClient (D4-03, D4-04)', () => {
   })
 
   it('test 4c (WR-02): fileId with `?` and `#` is encoded — no query/fragment leak', async () => {
-    fetchMock.mockResolvedValueOnce(ok({ file: { name: 'X', lastModified: 'x', version: 'v1' } }))
+    fetchMock.mockResolvedValueOnce(ok({ name: 'X', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
     const { logger } = silentLogger()
     const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
-    await client.getFileMeta('a?b#c')
-    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/a%3Fb%23c/meta')
+    await client.getFile('a?b#c')
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/a%3Fb%23c')
   })
 
   it('test 4d (WR-02): getLocalVariables encodes fileId before suffixing /variables/local', async () => {

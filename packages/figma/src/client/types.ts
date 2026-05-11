@@ -227,13 +227,3 @@ export interface GetFileResponse {
   styles: Record<string, unknown>
   thumbnailUrl?: string
 }
-
-export interface GetFileMetaResponse {
-  file: {
-    name: string
-    lastModified: string
-    version: string
-    /** Used by `figmaUrl` deep-links surfaced in Issues (Phase 7 `validate`). */
-    fileKey?: string
-  }
-}
