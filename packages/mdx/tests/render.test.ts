@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { stripForEmit } from '../src/frontmatter/stripForEmit.js'
 import { renderComponent } from '../src/render.js'
+import { headerMobile } from './fixtures/ir/header-mobile.js'
 import { singleButtonWithoutNotes } from './fixtures/ir/single-button-without-notes.js'
 import { singleButton } from './fixtures/ir/single-button.js'
 
@@ -15,6 +16,8 @@ const stripped = stripForEmit(singleButton)
 const buttonComponent = stripped.components.find(c => c.name === 'Button')!
 const strippedNoNotes = stripForEmit(singleButtonWithoutNotes)
 const noNotesComponent = strippedNoNotes.components[0]!
+const strippedHeaderMobile = stripForEmit(headerMobile)
+const headerMobileComponent = strippedHeaderMobile.components.find(c => c.name === 'HeaderMobile')!
 const emptyComponent = {
   id: 'cmp-empty',
   name: 'Empty',
@@ -24,9 +27,28 @@ const emptyComponent = {
   tokensUsed: [],
   variants: null,
   notes: [],
+  // Phase 8 D8-04: SerializableComponent.composition narrowed to required string[].
+  composition: [],
 }
 
-describe('renderComponent (D5-10, D5-11)', () => {
+/**
+ * Utility — isolate the `component:` block of the rendered YAML frontmatter so
+ * key-presence assertions don't false-match keys appearing elsewhere in the
+ * file (e.g. ## Source body bullets). Pattern from PATTERNS.md.
+ */
+function isolateComponentBlock(fileContent: string): string {
+  const fmMatch = fileContent.match(/^---\n([\s\S]+?)\n---\n/)
+  const fm = fmMatch ? fmMatch[1]! : ''
+  const start = fm.indexOf('component:')
+  return start !== -1 ? fm.slice(start) : ''
+}
+
+function isolateFrontmatter(fileContent: string): string {
+  const fmMatch = fileContent.match(/^---\n([\s\S]+?)\n---\n/)
+  return fmMatch ? fmMatch[1]! : ''
+}
+
+describe('renderComponent (D5-10, D5-11, D8-31)', () => {
   it('test 1 — return shape', () => {
     const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
     expect(typeof r.fileContent).toBe('string')
@@ -53,22 +75,27 @@ describe('renderComponent (D5-10, D5-11)', () => {
     const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
     expect(r.fileContent).not.toContain('pulledAt')
   })
-  it('test 6 — variants emitted without `default` field', () => {
+  it('test 6 — variants emit `default` field WHEN PRESENT, absent otherwise (D8-09)', () => {
+    // single-button fixture: axes[0] OMITS default — assert absent.
     const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
-    // The variants section has axes with name/values; v1 IR does not carry a default.
     expect(r.fileContent).toContain('tone')
     expect(r.fileContent).toContain('primary')
     expect(r.fileContent).toContain('secondary')
-    // Specifically: under `variants:` there should be no `default:` key.
-    // Extract the YAML frontmatter, then isolate just the variants block lines.
-    const fmMatch = r.fileContent.match(/^---\n([\s\S]+?)\n---\n/)
-    const fm = fmMatch ? fmMatch[1]! : ''
-    // Split on `  props:` (the sibling that follows variants) to get only the variants content.
+    const fm = isolateFrontmatter(r.fileContent)
     const variantsStart = fm.indexOf('  variants:')
     const propsStart = fm.indexOf('  props:')
     const variantsEnd = propsStart !== -1 ? propsStart : fm.length
     const variantsBlock = variantsStart !== -1 ? fm.slice(variantsStart, variantsEnd) : ''
     expect(variantsBlock).not.toMatch(/^\s*default:/m)
+
+    // single-button-without-notes fixture: axes[0].default = 'primary' — assert present.
+    const r2 = renderComponent({ component: noNotesComponent, source: strippedNoNotes.source, schemaVersion: 1 })
+    const fm2 = isolateFrontmatter(r2.fileContent)
+    const variantsStart2 = fm2.indexOf('  variants:')
+    const propsStart2 = fm2.indexOf('  props:')
+    const variantsEnd2 = propsStart2 !== -1 ? propsStart2 : fm2.length
+    const variantsBlock2 = variantsStart2 !== -1 ? fm2.slice(variantsStart2, variantsEnd2) : ''
+    expect(variantsBlock2).toMatch(/default: primary/)
   })
   it('test 7 — description verbatim in body', () => {
     const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
@@ -103,15 +130,107 @@ describe('renderComponent (D5-10, D5-11)', () => {
     expect(r.fileContent).not.toContain('## Notes')
   })
   it('test 13 — snapshot match: empty component', () => {
-    const r = renderComponent({ component: emptyComponent as any, source: stripped.source, schemaVersion: 1 })
+    const r = renderComponent({ component: emptyComponent, source: stripped.source, schemaVersion: 1 })
     expect(r.fileContent).toBe(readFixture('empty-component.mdx'))
+  })
+  it('test 14 — snapshot match: header-mobile (smoketest, D8-35)', () => {
+    const r = renderComponent({
+      component: headerMobileComponent,
+      source: strippedHeaderMobile.source,
+      schemaVersion: 1,
+    })
+    expect(r.fileContent).toBe(readFixture('header-mobile.mdx'))
   })
   it('test 15 — existingFile forwarded; user prose preserved', () => {
     const userFile = `---\nold: yes\n---\n\nUser intro\n<!-- designspec:reference:start -->\nOLD\n<!-- designspec:reference:end -->\nUser outro`
     const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1, existingFile: userFile })
-    // The frontmatter is regenerated, but the body's user prose around the delimiters is preserved.
     expect(r.fileContent).toContain('User intro')
     expect(r.fileContent).toContain('User outro')
     expect(r.fileContent).not.toContain('OLD')
+  })
+
+  // Phase 8 — new assertions for the format rewrite (D8-12 / D8-08 / D8-07 / D8-19).
+
+  it('test 16 — ## Schematic heading present in body (D8-12)', () => {
+    const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
+    expect(r.fileContent).toMatch(/^## Schematic$/m)
+    // The fenced xml block exists and starts with the root component tag.
+    expect(r.fileContent).toContain('```xml')
+    expect(r.fileContent).toMatch(/```xml\n<Button/)
+  })
+  it('test 17 — ## Source always renders (even for empty component); always last in delimited region', () => {
+    const r = renderComponent({ component: emptyComponent, source: stripped.source, schemaVersion: 1 })
+    expect(r.fileContent).toMatch(/^## Source$/m)
+    // No other section headings in the empty component (except Schematic which always renders).
+    expect(r.fileContent).not.toMatch(/^## Variants$/m)
+    expect(r.fileContent).not.toMatch(/^## Props$/m)
+    expect(r.fileContent).not.toMatch(/^## Slots$/m)
+    expect(r.fileContent).not.toMatch(/^## Tokens$/m)
+    expect(r.fileContent).not.toMatch(/^## Notes$/m)
+    // ## Source is the last section before the end delimiter.
+    const sourceIdx = r.fileContent.indexOf('## Source')
+    const endIdx = r.fileContent.indexOf('<!-- designspec:reference:end -->')
+    expect(sourceIdx).toBeGreaterThan(-1)
+    expect(sourceIdx).toBeLessThan(endIdx)
+  })
+  it('test 18 — omit-empty: fixture with empty slots → no slots key in YAML AND no ## Slots heading (D8-08 / D8-12)', () => {
+    // single-button-without-notes has empty slots, props, tokensUsed, composition, notes.
+    const r = renderComponent({ component: noNotesComponent, source: strippedNoNotes.source, schemaVersion: 1 })
+    const componentBlock = isolateComponentBlock(r.fileContent)
+    expect(componentBlock).not.toMatch(/^\s*slots:/m)
+    expect(componentBlock).not.toMatch(/^\s*props:/m)
+    expect(componentBlock).not.toMatch(/^\s*tokensUsed:/m)
+    expect(componentBlock).not.toMatch(/^\s*composition:/m)
+    expect(r.fileContent).not.toMatch(/^## Slots$/m)
+    expect(r.fileContent).not.toMatch(/^## Props$/m)
+    expect(r.fileContent).not.toMatch(/^## Tokens$/m)
+    expect(r.fileContent).not.toMatch(/^## Notes$/m)
+  })
+  it('test 19 — omit-empty extends to props / tokensUsed / composition / variants (D8-08)', () => {
+    // empty component — every optional array is empty.
+    const r = renderComponent({ component: emptyComponent, source: stripped.source, schemaVersion: 1 })
+    const fm = isolateFrontmatter(r.fileContent)
+    expect(fm).not.toMatch(/^\s*variants:/m)
+    expect(fm).not.toMatch(/^\s*props:/m)
+    expect(fm).not.toMatch(/^\s*slots:/m)
+    expect(fm).not.toMatch(/^\s*tokensUsed:/m)
+    expect(fm).not.toMatch(/^\s*composition:/m)
+  })
+  it('test 20 — designspecVersion NOT in YAML frontmatter; IS in body Source section (D8-07 / D8-19)', () => {
+    const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
+    const fm = isolateFrontmatter(r.fileContent)
+    // designspecVersion must be absent from the YAML.
+    expect(fm).not.toMatch(/designspecVersion/)
+    // designspecVersion must be present in the body Source section.
+    expect(r.fileContent).toMatch(/Generated by `designspec` v0\.1\.0, schema v1/)
+  })
+  it('test 21 — composition emitted in YAML when populated (single-button fixture)', () => {
+    const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
+    const componentBlock = isolateComponentBlock(r.fileContent)
+    // singleButton fixture: composition = ['IconArrow', 'IconStar'] (alphabetical after strip).
+    expect(componentBlock).toMatch(/^\s*composition:/m)
+    expect(componentBlock).toContain('IconArrow')
+    expect(componentBlock).toContain('IconStar')
+  })
+  it('test 22 — HeaderMobile scope contract: no descendant leak (D8-24 / T-08-06-02)', () => {
+    const r = renderComponent({
+      component: headerMobileComponent,
+      source: strippedHeaderMobile.source,
+      schemaVersion: 1,
+    })
+    // Composition leaves are referenced by NAME only (D8-24 — no attributes,
+    // no inline slots / props). Assert both name references present.
+    expect(r.fileContent).toContain('<Logo />')
+    expect(r.fileContent).toContain('<IconButton />')
+    // Scope contract: no descendant-leak. The Logo and IconButton in this
+    // fixture have ZERO props / slots / tokens / variants — assert NONE of
+    // those keys appear inside the HeaderMobile spec. (Their own specs would
+    // live in logo.mdx / icon-button.mdx; we don't render those here.)
+    // The HeaderMobile rendering must not include Logo's / IconButton's own
+    // internals: we assert there is no `<Logo` followed by attributes (every
+    // composition-leaf reference is `<Logo />` exactly), and no `<IconButton`
+    // attribute-bearing form.
+    expect(r.fileContent).not.toMatch(/<Logo [^/]/)
+    expect(r.fileContent).not.toMatch(/<IconButton [^/]/)
   })
 })

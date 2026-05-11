@@ -1,20 +1,42 @@
 /**
- * renderComponent — pure deterministic boundary (D5-10).
+ * renderComponent — pure deterministic boundary (Phase 8 — D5-10, D5-11, D8-31).
  *
  * Composes serializeFrontmatter() + composeBody() against a SerializableComponent
  * and SerializableIrSource. Returns the full file content (`---\nFM---\n\nBODY\n`)
  * plus issues + refusedOverwrite flag.
  *
- * Purity contract (D5-10):
+ * Purity contract (D5-10 / D8-43):
  *   - Zero FS access.
  *   - Zero `Date.now()` / `crypto.randomUUID()`.
  *   - Zero `process.env` reads.
+ *   - Zero `console.*`.
  *   - The output is solely a function of the input.
  *
- * Frontmatter shape: per docs/technical-spec.md:246-283, mirroring D5-05's
- * four-group key order. Variant `default` field is OMITTED in v1 (Open Q3 — the IR's
- * VariantMatrix.axes type doesn't carry a default; future IR extension can add it
- * without breaking the contract).
+ * Frontmatter shape (Phase 8 — D8-07 / D8-08 / D8-09 / D8-31):
+ *
+ *   designspec:
+ *     schemaVersion: <number>
+ *     source:
+ *       fileId / fileVersion / nodeId    # D8-07 — designspecVersion NOT in YAML
+ *   component:
+ *     name
+ *     variants:                          # omit when empty (D8-08)
+ *       - { name, values, default? }     # D8-09 — default omitted per-axis when absent
+ *     props:                             # omit when empty (D8-08)
+ *       - { name, kind, default?, allowedComponents? }
+ *     slots:                             # omit when empty (D8-08)
+ *       - { name, preferredComponents, hasDefaultContent, description? }  # D8-09 reorder
+ *     tokensUsed:                        # omit when empty (D8-08)
+ *       - { property, tokenName }
+ *     composition:                       # omit when empty (D8-08)
+ *       - <componentName>
+ *
+ * Omit-empty rule (D8-08 / RESEARCH.md Pattern 2): conditional key-assignment
+ * BEFORE YAML serialization. NEVER post-hoc string manipulation of YAML output.
+ *
+ * `designspecVersion` is NOT in the frontmatter YAML (D8-07). It flows from
+ * `input.source.designspecVersion` to `composeBody` and from there to the body's
+ * Source section (D8-19).
  */
 import type { Issue } from '@designspec/core'
 import type { SerializableComponent, SerializableIrSource } from './frontmatter/stripForEmit.js'
@@ -42,44 +64,63 @@ function buildFrontmatterValue(
   source: SerializableIrSource,
   schemaVersion: number,
 ): Record<string, unknown> {
+  // designspec block — designspecVersion intentionally OMITTED from YAML (D8-07).
+  // It flows separately via composeBody → renderSource for the body Source section.
   const designspec: Record<string, unknown> = {
     schemaVersion,
     source: {
       fileId: source.fileId,
       fileVersion: source.fileVersion,
-      nodeId: component.source.nodeId, // Component.source.nodeId — NOT Slot.nodeId (Open Q2)
+      nodeId: component.source.nodeId, // Component.source.nodeId — NOT Slot.nodeId
     },
   }
 
+  // Component block — start with the required `name`, then add optional sections
+  // ONLY when non-empty (omit-empty per D8-08 via conditional key-assignment).
   const componentBlock: Record<string, unknown> = { name: component.name }
 
+  // D8-08 / D8-09: variants emit `default` per-axis only when present.
   if (component.variants !== null && component.variants.axes.length > 0) {
-    // Open Q3: omit `default` field (not in IR).
-    componentBlock.variants = component.variants.axes.map(a => ({ name: a.name, values: a.values }))
+    componentBlock.variants = component.variants.axes.map((a) => {
+      if (a.default !== undefined)
+        return { name: a.name, values: a.values, default: a.default }
+      return { name: a.name, values: a.values }
+    })
   }
 
   if (component.props.length > 0) {
     componentBlock.props = component.props.map((p) => {
-      if (p.kind === 'instanceSwap') {
+      if (p.kind === 'instanceSwap')
         return { name: p.name, kind: p.kind, allowedComponents: p.allowedComponents }
-      }
+      // boolean / text: emit default verbatim
       return { name: p.name, kind: p.kind, default: p.default }
     })
   }
 
   if (component.slots.length > 0) {
+    // D8-09 SLOT_FIELD_ORDER: name → preferredComponents → hasDefaultContent → description
     componentBlock.slots = component.slots.map((s) => {
-      const obj: Record<string, unknown> = { name: s.name }
+      const obj: Record<string, unknown> = {
+        name: s.name,
+        preferredComponents: s.preferredComponents,
+        hasDefaultContent: s.hasDefaultContent,
+      }
       if (s.description !== undefined)
         obj.description = s.description
-      obj.preferredComponents = s.preferredComponents
-      obj.hasDefaultContent = s.hasDefaultContent
       return obj
     })
   }
 
   if (component.tokensUsed.length > 0) {
-    componentBlock.tokensUsed = component.tokensUsed.map(t => ({ property: t.property, tokenName: t.tokenName }))
+    componentBlock.tokensUsed = component.tokensUsed.map(t => ({
+      property: t.property,
+      tokenName: t.tokenName,
+    }))
+  }
+
+  // D8-08: composition omitted entirely when empty.
+  if (component.composition.length > 0) {
+    componentBlock.composition = component.composition
   }
 
   return { designspec, component: componentBlock }
