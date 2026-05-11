@@ -48,3 +48,65 @@ describe('keyOrderComparator (D5-05)', () => {
     expect(i('  slots:')).toBeLessThan(i('  tokensUsed:'))
   })
 })
+
+describe('phase 8 key-order extensions (D8-07, D8-09)', () => {
+  it('test 1 — COMPONENT_ORDER: composition ranks AFTER tokensUsed (D8-07)', () => {
+    // Direct comparator check
+    expect(keyOrderComparator(pair('tokensUsed'), pair('composition'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('composition'), pair('tokensUsed'))).toBeGreaterThan(0)
+    // composition should also rank AFTER every other component key
+    for (const earlier of ['name', 'variants', 'props', 'slots', 'tokensUsed']) {
+      expect(keyOrderComparator(pair(earlier), pair('composition'))).toBeLessThan(0)
+    }
+  })
+  it('test 2 — integration: yaml.stringify emits composition after tokensUsed', () => {
+    const yaml = stringify({
+      designspec: { schemaVersion: 1, source: { fileId: 'x', fileVersion: 'y' } },
+      component: {
+        composition: ['Foo'],
+        tokensUsed: [{ property: 'background', tokenName: 'color.brand.primary' }],
+        slots: [],
+        props: [],
+        variants: null,
+        name: 'Btn',
+      },
+    }, { sortMapEntries: keyOrderComparator, directives: false })
+    const i = (s: string) => yaml.indexOf(s)
+    expect(i('  tokensUsed:')).toBeLessThan(i('  composition:'))
+  })
+  it('test 3 — SLOT_FIELD_ORDER: preferredComponents ranks BEFORE description (D8-09)', () => {
+    // D8-09 new order: name → preferredComponents → hasDefaultContent → description
+    expect(keyOrderComparator(pair('preferredComponents'), pair('description'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('hasDefaultContent'), pair('description'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('name'), pair('preferredComponents'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('preferredComponents'), pair('hasDefaultContent'))).toBeLessThan(0)
+  })
+  it('test 4 — integration: yaml.stringify emits slot fields in new order (D8-09)', () => {
+    // Slot field order must be name → preferredComponents → hasDefaultContent → description
+    const yaml = stringify({
+      description: 'desc',
+      hasDefaultContent: true,
+      preferredComponents: ['Icon'],
+      name: 'content',
+    }, { sortMapEntries: keyOrderComparator, directives: false })
+    const i = (s: string) => yaml.indexOf(s)
+    expect(i('name:')).toBeLessThan(i('preferredComponents:'))
+    expect(i('preferredComponents:')).toBeLessThan(i('hasDefaultContent:'))
+    expect(i('hasDefaultContent:')).toBeLessThan(i('description:'))
+  })
+  it('test 5 — VARIANT_FIELD_ORDER: default ranks AFTER values (D8-09)', () => {
+    expect(keyOrderComparator(pair('values'), pair('default'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('name'), pair('default'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('default'), pair('values'))).toBeGreaterThan(0)
+  })
+  it('test 6 — integration: yaml.stringify emits variant axis fields name → values → default', () => {
+    const yaml = stringify({
+      default: 'primary',
+      values: ['primary', 'secondary'],
+      name: 'tone',
+    }, { sortMapEntries: keyOrderComparator, directives: false })
+    const i = (s: string) => yaml.indexOf(s)
+    expect(i('name:')).toBeLessThan(i('values:'))
+    expect(i('values:')).toBeLessThan(i('default:'))
+  })
+})
