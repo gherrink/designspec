@@ -33,7 +33,7 @@ describe('figmaClient (D4-03, D4-04)', () => {
     return new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } })
   }
 
-  it('test 1: getFile() issues GET /v1/files/<id> with X-Figma-Token header', async () => {
+  it('test 1: getFile() issues GET /v1/files/<id> with X-Figma-Token header; returns { data, rateLimitType?, planTier? }', async () => {
     fetchMock.mockResolvedValueOnce(ok({ name: 'Test', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
     const { logger } = silentLogger()
     const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
@@ -43,7 +43,10 @@ describe('figmaClient (D4-03, D4-04)', () => {
     expect(String(url)).toBe('https://api.figma.com/v1/files/test-file-id')
     const headers = new Headers((init as RequestInit | undefined)?.headers)
     expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
-    expect(res.name).toBe('Test')
+    expect(res.data.name).toBe('Test')
+    // No rate-limit / plan-tier headers in the response → undefined.
+    expect(res.rateLimitType).toBeUndefined()
+    expect(res.planTier).toBeUndefined()
   })
 
   it('test 3: getLocalVariables() hits /variables/local + returns fixture body unchanged', async () => {

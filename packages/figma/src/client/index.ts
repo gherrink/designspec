@@ -56,7 +56,18 @@ export class FigmaClient {
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
   }
 
-  async getFile(fileId: string): Promise<GetFileResponse> {
+  /**
+   * Wrapped return type for `getFile` — proposal §3 surfaces the 2xx
+   * `x-figma-rate-limit-type` and `x-figma-plan-tier` headers so callers
+   * (`figmaSource.pull`) can proactively warn on `'low'`. This is an INTERNAL
+   * API; the public-surface export from `src/index.ts` is `figmaSource`, not
+   * `FigmaClient`.
+   */
+  async getFile(fileId: string): Promise<{
+    data: GetFileResponse
+    rateLimitType?: string
+    planTier?: string
+  }> {
     // WR-02: `encodeURIComponent` on the user-supplied id so values like
     // `'abc/../variables'`, `'foo?bar'`, or whitespace-containing ids do not
     // shift the request path / attach unintended query strings / get
@@ -65,13 +76,14 @@ export class FigmaClient {
   }
 
   async getLocalVariables(fileId: string): Promise<GetLocalVariablesResponse> {
-    return this.request<GetLocalVariablesResponse>(`/v1/files/${encodeURIComponent(fileId)}/variables/local`)
+    return (await this.request<GetLocalVariablesResponse>(`/v1/files/${encodeURIComponent(fileId)}/variables/local`)).data
   }
 
-  private async request<T>(path: string): Promise<T> {
+  private async request<T>(path: string): Promise<{ data: T, rateLimitType?: string, planTier?: string }> {
     const url = `${this.baseUrl}${path}`
     const timeoutMs = this.timeoutMs
-    return retry<T>(async (attempt) => {
+    interface Wrapped { data: T, rateLimitType?: string, planTier?: string }
+    return retry<Wrapped>(async (attempt) => {
       // NEVER pass `token` in logger meta; only the path + attempt count.
       this.logger.debug(`GET ${path}`, { attempt })
       // WR-01: per-attempt AbortController + timeout. A hung Figma response
@@ -119,9 +131,9 @@ export class FigmaClient {
         // a raw `SyntaxError` past `retry()` and out of `pull()`. Wrap so
         // callers catching `FigmaApiError` get a structured error and the
         // CLI's exit-code mapping still applies.
-        let result: T
+        let data: T
         try {
-          result = await response.json() as T
+          data = await response.json() as T
         }
         catch (e) {
           throw new FigmaApiError({
@@ -130,7 +142,17 @@ export class FigmaClient {
             figmaMessage: `2xx response body parse failed: ${e instanceof Error ? e.message : 'unknown'}`,
           })
         }
-        return { status: response.status, result }
+        // Proposal §3: surface rate-limit / plan-tier headers on 2xx so
+        // figmaSource.pull can warn proactively on `'low'` BEFORE the user
+        // burns through their 6/month Tier 1 quota.
+        const okRateLimitType = response.headers.get('x-figma-rate-limit-type') ?? undefined
+        const okPlanTier = response.headers.get('x-figma-plan-tier') ?? undefined
+        const wrapped: Wrapped = {
+          data,
+          ...(okRateLimitType !== undefined ? { rateLimitType: okRateLimitType } : {}),
+          ...(okPlanTier !== undefined ? { planTier: okPlanTier } : {}),
+        }
+        return { status: response.status, result: wrapped }
       }
       // Retryable / non-retryable handling delegated to retry(); just surface
       // status, Retry-After, and the rate-limit / plan-tier diagnostic

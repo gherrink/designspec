@@ -141,10 +141,23 @@ export function figmaSource(opts: FigmaSourceOptions): FigmaSourceAdapter {
       // saves the (often-failing) entitlement-gated request.
       const variablesPromise = resolveVariables(opts, ctx, client)
 
-      const [file, variables] = await Promise.all([
+      const [{ data: file, rateLimitType }, variables] = await Promise.all([
         client.getFile(opts.fileId),
         variablesPromise,
       ])
+
+      // Proposal §3: a 2xx response with `x-figma-rate-limit-type: low` is
+      // Figma's hint that this file is on the Tier 1 (6/month) bucket — the
+      // usual cause is the file living outside the user's paid team
+      // (Drafts, or a free workspace). Warn on the FIRST pull so the user
+      // diagnoses it before quota is consumed.
+      if (rateLimitType === 'low') {
+        ctx.log.warn(
+          'Figma rate-limit-type is "low" for this file — Tier 1 calls (GET file) are capped at 6 per month, regardless of your plan or seat. '
+          + 'This usually means the file lives outside your paid team (Drafts, or a Free workspace). '
+          + 'Pulls will fail once monthly quota is consumed. To fix: move the file into your paid team\'s workspace.',
+        )
+      }
 
       return defaultNormalizer(
         { file, variables, fileId: opts.fileId },
