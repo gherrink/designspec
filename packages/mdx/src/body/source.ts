@@ -20,19 +20,14 @@
 
 import type { SerializableIrSource } from '../frontmatter/stripForEmit.js'
 
-/**
- * Structural shape consumed by renderSource. Extends Plan 05's view of
- * `SerializableIrSource` with the `designspecVersion` field that Plan 04
- * will eventually thread through stripForEmit (D8-30). Until Plan 04 lands,
- * source.ts owns this minimal widening so the body renderer can be exercised
- * in isolation without forcing a cross-plan churn.
- */
-export interface RenderSourceIrSource extends SerializableIrSource {
-  designspecVersion: string
-}
+// IN-01: Plan 04 (D8-30) extended `SerializableIrSource` with the
+// `designspecVersion` field that renderSource needs. The previously-local
+// `RenderSourceIrSource extends SerializableIrSource { designspecVersion }`
+// widening is now redundant — `SerializableIrSource` already carries the
+// field. Consume it directly.
 
 export function renderSource(
-  irSource: RenderSourceIrSource,
+  irSource: SerializableIrSource,
   componentSource: { nodeId: string },
   schemaVersion: number,
 ): string {

@@ -175,7 +175,7 @@ function renderReferenceBlock(input: ComposeBodyInput): ReferenceBlockResult {
 
   // ## Source — ALWAYS renders, ALWAYS last (D8-12 / D8-19). SerializableIrSource
   // carries designspecVersion after Plan 04's D8-30 strip-layer extension —
-  // structurally satisfies source.ts's RenderSourceIrSource shape.
+  // renderSource consumes that shape directly (IN-01).
   sections.push(`## Source\n\n${renderSource(source, component.source, schemaVersion)}`)
 
   // Delimited region: blank line after start, blank line before end (ADR-0008
