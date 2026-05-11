@@ -64,6 +64,8 @@ export const singleButton = {
         entries: { 'tone=secondary': { description: 'Secondary tone variant.' } },
       },
       notes: ['Use Title Case for button labels.'],
+      // D8-01 (Phase 8 Plan 01): composition is now a required IR field; empty for atomic components.
+      composition: [],
     },
     {
       id: 'cmp-icon-star',
@@ -74,6 +76,7 @@ export const singleButton = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
     {
       id: 'cmp-icon-arrow',
@@ -84,6 +87,7 @@ export const singleButton = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
   ],
 } satisfies Ir

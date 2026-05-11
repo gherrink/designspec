@@ -114,6 +114,19 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
   // VariantMatrix.axes[0]: values derived via valueFromName, in sorted-match order.
   const axisValues = sorted.map(c => opts.into.valueFromName(c))
 
+  // D8-01 (Phase 8 Plan 01): merge composition arrays — concat + dedupe + sort.
+  // Loose variants typically carry composition=[] (atomic siblings), but the merge
+  // is defensive: if any sibling does carry sub-component refs, surface them in
+  // the merged result. `composition` is optional in the IR type until Plan 02
+  // populates it, so we tolerate undefined here. Per-axis defaults from siblings
+  // are NOT merged here — they're a figma-side concern (D8-05); the helper sets
+  // default-less axes and the figma normalizer post-mutates as needed.
+  const compositionSet = new Set<string>()
+  for (const c of sorted) {
+    for (const name of c.composition ?? []) compositionSet.add(name)
+  }
+  const mergedComposition = [...compositionSet].sort()
+
   const merged: Component = {
     id: slugify(opts.into.name),
     name: opts.into.name,
@@ -127,6 +140,7 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
       entries: {},
     },
     notes: mergedNotes,
+    composition: mergedComposition,
   }
 
   // Replace the first matched component slot with `merged`; remove the rest.

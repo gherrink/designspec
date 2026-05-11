@@ -51,7 +51,7 @@ describe('groupVariants — C4 acceptance', () => {
 
   it('preserves non-matched components in their original order', () => {
     /* augment looseVariants with an unrelated component */
-    const augmented = { ...looseVariants, components: [...looseVariants.components, { id: 'cmp-unrelated', name: 'Unrelated', source: { figmaKey: 'k-unrelated', figmaName: 'Unrelated', nodeId: '9:9' }, props: [], slots: [], tokensUsed: [], variants: null, notes: [] } as Component] }
+    const augmented = { ...looseVariants, components: [...looseVariants.components, { id: 'cmp-unrelated', name: 'Unrelated', source: { figmaKey: 'k-unrelated', figmaName: 'Unrelated', nodeId: '9:9' }, props: [], slots: [], tokensUsed: [], variants: null, notes: [], composition: [] } as Component] }
     const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', axis: 'tone', valueFromName: c => c.name.split('/')[1]!.toLowerCase() } })
     const { ctx } = makeTransformCtx()
     const result = t(augmented, ctx)

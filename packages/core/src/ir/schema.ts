@@ -84,6 +84,12 @@ export const ComponentSchema: z.ZodType<Component> = z.object({
   slots: z.array(SlotSchema),
   tokensUsed: z.array(TokenReferenceSchema),
   notes: z.array(z.string()),
+  // D8-01 / D8-02 (Phase 8): sub-component names referenced inside this component.
+  // Optional at the schema level so existing producers and fixtures can stay green
+  // until Phase 8 Plan 02 wires the figma extractor; ABSENT is accepted (parses to
+  // undefined), an explicit `[]` is accepted, and a non-string entry is rejected
+  // (covered by tests/ir/schema.test.ts § Component.composition D8-01).
+  composition: z.array(z.string()).optional(),
   get variants(): z.ZodNullable<z.ZodType<VariantMatrix>> {
     // Recursive cycle: ComponentSchema ↔ VariantMatrixSchema. The getter resolves
     // VariantMatrixSchema lazily at parse time, so the forward reference is
@@ -94,7 +100,15 @@ export const ComponentSchema: z.ZodType<Component> = z.object({
 })
 
 export const VariantMatrixSchema: z.ZodType<VariantMatrix> = z.object({
-  axes: z.array(z.object({ name: z.string(), values: z.array(z.string()) })),
+  // D8-01: per-axis `default` is optional — omitted when Figma's
+  // `componentPropertyDefinitions.<axis>.defaultValue` is missing or not one of
+  // `axis.values` (the figma normalizer is responsible for the validity check
+  // and warn-Issue routing per D8-05).
+  axes: z.array(z.object({
+    name: z.string(),
+    values: z.array(z.string()),
+    default: z.string().optional(),
+  })),
   entries: z.record(
     z.string(),
     z.lazy((): z.ZodType<Partial<Component>> =>
@@ -107,6 +121,9 @@ export const VariantMatrixSchema: z.ZodType<VariantMatrix> = z.object({
         slots: z.array(SlotSchema).optional(),
         tokensUsed: z.array(TokenReferenceSchema).optional(),
         notes: z.array(z.string()).optional(),
+        // D8-01: composition is optional inside Partial<Component> overrides —
+        // sparse entries may not redefine the parent's composition list.
+        composition: z.array(z.string()).optional(),
         variants: z.lazy(() => VariantMatrixSchema).nullable().optional(),
       }),
     ),

@@ -33,6 +33,8 @@ export const looseVariants = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      // D8-01 (Phase 8 Plan 01): composition required on every Component; empty here.
+      composition: [],
     },
     {
       id: 'cmp-button-secondary',
@@ -43,6 +45,7 @@ export const looseVariants = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
     {
       id: 'cmp-button-danger',
@@ -53,6 +56,7 @@ export const looseVariants = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
   ],
 } satisfies Ir
