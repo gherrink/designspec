@@ -36,7 +36,6 @@ import {
 import {
   renderPropsTable,
   renderSlotsTable,
-  renderTokensTable,
   renderVariantsTable,
 } from './tables.js'
 
@@ -56,11 +55,15 @@ function renderReferenceBlock(component: SerializableComponent): string {
   // NOTE: No section heading emitted — the delimiter pair IS the section boundary
   // (per D5-07 spec interpretation). Only DELIMITER_START/END + tables + Notes.
   const parts: string[] = [DELIMITER_START]
+  // Phase 8 transitional: renderTokensTable removed (D8-18). Tokens are now
+  // rendered as a grouped bullet list by Task 2's compose.ts rewrite (D8-31).
+  // For Task 1, drop tokens from the table list so the file typechecks; the
+  // single-button test 11 / 12 snapshots are pre-existing failures that will
+  // turn green once Task 4 regenerates the goldens.
   const tables = [
     renderVariantsTable(component.variants),
     renderPropsTable(component.props),
     renderSlotsTable(component.slots),
-    renderTokensTable(component.tokensUsed),
   ].filter(t => t.length > 0)
   if (tables.length > 0)
     parts.push(tables.join('\n'))

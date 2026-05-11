@@ -1,22 +1,44 @@
 /**
- * Table renderers for the MDX body's delimited reference block (D5-07).
+ * Table renderers for the MDX body's delimited reference block (D8-12 / D8-13 / D8-15).
  *
- * NOTE: D5-07 / SC2 reference "the `## Reference` section" — this is the
- * CONCEPTUAL delimited block (between `<!-- designspec:reference:start -->`
- * and `<!-- designspec:reference:end -->`), NOT a literal `## Reference`
- * Markdown heading. Tables here are concatenated by composeBody; no header
- * is prepended.
+ * Phase 8 (ADR-0008) column shapes:
  *
- * Each renderer returns a complete Markdown table block (header + separator
- * + rows + trailing newline) when its input is non-empty, OR the empty string
- * when input is empty/null. composeBody concatenates non-empty blocks; empty
- * blocks contribute nothing — that's the "skip empty tables" rule (D5-07).
+ *   Variants (D8-13) — 3-column:
+ *     | axis | values | default |
+ *     `default` cell emits the value or `—` (em-dash U+2014) when `axes[i].default`
+ *     is absent.
  *
- * Pipe escaping: any `|` inside a cell is escaped as `\|` so a single value
- * cannot split into multiple columns (Test 12 mitigation).
+ *   Props (D8-15) — 4-column:
+ *     | name | kind | default | allowed |
+ *     `default` shows the value for `boolean` / `text` kinds, or `—` for `instanceSwap`.
+ *     `allowed` shows comma-joined `allowedComponents` for `instanceSwap`, or `—` otherwise.
+ *
+ *   Slots (D8-15) — 4-column:
+ *     | name | preferred | default content | description |
+ *     `preferred` is comma-joined `preferredComponents` or `—`.
+ *     `default content` is `yes` / `no` from `hasDefaultContent`.
+ *     `description` is the slot description or `—`.
+ *
+ * Tokens are NOT a table in Phase 8 (per D8-18); compose.ts renders tokens as a
+ * group-headed bullet list via `tokenGrouping.ts`. The legacy `renderTokensTable`
+ * has been REMOVED.
+ *
+ * Each renderer returns a Markdown table block (header + separator + rows + trailing
+ * newline) when its input is non-empty, OR the empty string when input is empty/null.
+ * compose.ts wraps non-empty blocks with their `## H2` heading; empty blocks are
+ * never reached (compose checks the input shape before calling).
+ *
+ * Pipe escaping: any `|` inside a cell is escaped as `\|` (preserved from Phase 5
+ * — Test 12 mitigation).
+ *
+ * Sorting is done UPSTREAM by `stripForEmit` (props by name, slots by name); these
+ * renderers do not re-sort.
  */
-import type { Prop, TokenReference, VariantMatrix } from '@designspec/core'
+import type { Prop, VariantMatrix } from '@designspec/core'
 import type { SerializableSlot } from '../frontmatter/stripForEmit.js'
+
+/** Em-dash placeholder for missing-value cells (D8-13 / D8-15). */
+const EM_DASH = '—'
 
 function escapeCell(s: string | undefined): string {
   return s === undefined ? '' : s.replaceAll('|', '\\|')
@@ -26,26 +48,40 @@ export function renderVariantsTable(variants: VariantMatrix | null): string {
   if (!variants || variants.axes.length === 0)
     return ''
   const lines = [
-    '| Axis | Values |',
-    '| --- | --- |',
-    ...variants.axes.map(a => `| ${escapeCell(a.name)} | ${a.values.map(v => escapeCell(v)).join(', ')} |`),
+    '| axis | values | default |',
+    '| --- | --- | --- |',
   ]
+  for (const a of variants.axes) {
+    const values = a.values.map(v => escapeCell(v)).join(', ')
+    const defaultCell = a.default !== undefined ? escapeCell(a.default) : EM_DASH
+    lines.push(`| ${escapeCell(a.name)} | ${values} | ${defaultCell} |`)
+  }
   return `${lines.join('\n')}\n`
 }
 
 export function renderPropsTable(props: Prop[]): string {
   if (props.length === 0)
     return ''
-  const lines = ['| Name | Kind | Default / Allowed |', '| --- | --- | --- |']
+  const lines = ['| name | kind | default | allowed |', '| --- | --- | --- | --- |']
   for (const p of props) {
-    let trailing = ''
-    if (p.kind === 'boolean')
-      trailing = String(p.default)
-    else if (p.kind === 'text')
-      trailing = p.default ?? ''
-    else if (p.kind === 'instanceSwap')
-      trailing = p.allowedComponents.map(c => escapeCell(c)).join(', ')
-    lines.push(`| ${escapeCell(p.name)} | ${p.kind} | ${escapeCell(trailing)} |`)
+    let defaultCell: string
+    let allowedCell: string
+    if (p.kind === 'boolean') {
+      defaultCell = String(p.default)
+      allowedCell = EM_DASH
+    }
+    else if (p.kind === 'text') {
+      defaultCell = escapeCell(p.default ?? '')
+      allowedCell = EM_DASH
+    }
+    else {
+      // instanceSwap
+      defaultCell = EM_DASH
+      allowedCell = p.allowedComponents.length > 0
+        ? p.allowedComponents.map(c => escapeCell(c)).join(', ')
+        : EM_DASH
+    }
+    lines.push(`| ${escapeCell(p.name)} | ${p.kind} | ${defaultCell} | ${allowedCell} |`)
   }
   return `${lines.join('\n')}\n`
 }
@@ -53,19 +89,19 @@ export function renderPropsTable(props: Prop[]): string {
 export function renderSlotsTable(slots: SerializableSlot[]): string {
   if (slots.length === 0)
     return ''
-  const lines = ['| Name | Description | Preferred | Default content? |', '| --- | --- | --- | --- |']
+  const lines = [
+    '| name | preferred | default content | description |',
+    '| --- | --- | --- | --- |',
+  ]
   for (const s of slots) {
-    lines.push(
-      `| ${escapeCell(s.name)} | ${escapeCell(s.description)} | ${s.preferredComponents.map(c => escapeCell(c)).join(', ')} | ${s.hasDefaultContent ? 'yes' : 'no'} |`,
-    )
+    const preferred = s.preferredComponents.length > 0
+      ? s.preferredComponents.map(c => escapeCell(c)).join(', ')
+      : EM_DASH
+    const defaultContent = s.hasDefaultContent ? 'yes' : 'no'
+    const description = s.description !== undefined && s.description !== ''
+      ? escapeCell(s.description)
+      : EM_DASH
+    lines.push(`| ${escapeCell(s.name)} | ${preferred} | ${defaultContent} | ${description} |`)
   }
-  return `${lines.join('\n')}\n`
-}
-
-export function renderTokensTable(tokensUsed: TokenReference[]): string {
-  if (tokensUsed.length === 0)
-    return ''
-  const lines = ['| Property | Token |', '| --- | --- |']
-  for (const t of tokensUsed) lines.push(`| ${escapeCell(t.property)} | ${escapeCell(t.tokenName)} |`)
   return `${lines.join('\n')}\n`
 }
