@@ -121,15 +121,26 @@ function renderTokensSection(tokensUsed: SerializableComponent['tokensUsed']): s
  * D8-12 — Build the delimited reference block. Every section gets an explicit
  * `## H2` heading; empty sections omitted; `## Source` always renders, always
  * last.
+ *
+ * Also threads renderSchematic's emitter-warns (WR-03 — degenerate axes /
+ * empty-allowed instance-swap props) out to the caller so composeBody can
+ * include them in its returned `issues` array.
  */
-function renderReferenceBlock(input: ComposeBodyInput): string {
+interface ReferenceBlockResult {
+  block: string
+  issues: Array<Omit<Issue, 'source'>>
+}
+
+function renderReferenceBlock(input: ComposeBodyInput): ReferenceBlockResult {
   const { component, source, schemaVersion } = input
   const sections: string[] = []
+  const issues: Array<Omit<Issue, 'source'>> = []
 
   // ## Schematic — always renders (the schematic itself adapts to empty
   // children with a self-closing root per D8-26 / Pitfall 4).
   const schematic = renderSchematic(component, component.composition)
-  sections.push(`## Schematic\n\n\`\`\`xml\n${schematic}\`\`\``)
+  sections.push(`## Schematic\n\n\`\`\`xml\n${schematic.xml}\`\`\``)
+  for (const i of schematic.issues) issues.push(i)
 
   // ## Variants (+ optional `### Non-default combinations`)
   if (component.variants !== null && component.variants.axes.length > 0) {
@@ -169,7 +180,10 @@ function renderReferenceBlock(input: ComposeBodyInput): string {
 
   // Delimited region: blank line after start, blank line before end (ADR-0008
   // body example lines 104-161). Sections separated by one blank line.
-  return `${DELIMITER_START}\n\n${sections.join('\n\n')}\n\n${DELIMITER_END}`
+  return {
+    block: `${DELIMITER_START}\n\n${sections.join('\n\n')}\n\n${DELIMITER_END}`,
+    issues,
+  }
 }
 
 export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
@@ -198,6 +212,8 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
   }
 
   const referenceBlock = renderReferenceBlock(input)
+  // WR-03: surface schematic emitter-warns to the caller.
+  for (const i of referenceBlock.issues) issues.push(i)
 
   // No existing file: emit the full body template.
   if (input.existingFile === undefined) {
@@ -212,14 +228,14 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
       ? `${input.description.replace(/\s+$/, '')}\n\n`
       : ''
     return {
-      body: `${heading}${description}${referenceBlock}`,
+      body: `${heading}${description}${referenceBlock.block}`,
       issues,
       refusedOverwrite: false,
     }
   }
 
   // Existing file: round-trip via spliceReference (D5-08 — PRESERVED).
-  const splice = spliceReference(input.existingFile, referenceBlock, input.component.name)
+  const splice = spliceReference(input.existingFile, referenceBlock.block, input.component.name)
   for (const i of splice.issues) issues.push(i)
 
   if (splice.result === null) {
