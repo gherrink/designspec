@@ -25,7 +25,7 @@ findings:
   warning: 4
   info: 4
   total: 10
-status: issues_found
+status: partially_fixed
 ---
 
 # Phase 8: Code Review Report
@@ -459,3 +459,26 @@ Low priority — observable output is unchanged. Noted for consistency.
 _Reviewed: 2026-05-11T19:24:38Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Fix Log
+
+Fixes applied by `gsd-code-fixer` in an isolated worktree, committed atomically per finding. Full phase gate (`pnpm -r build && pnpm -r test && pnpm typecheck && pnpm lint`) green after all fixes land — 4 packages × tests: figma 121, mdx 188, style-dictionary 110, cli 227; total 646 pass.
+
+| ID    | Status   | Commit  | Notes |
+|-------|----------|---------|-------|
+| CR-01 | FIXED    | a444578 | Body now emits `# {Component.name}` H1 heading per ADR-0008 lines 99-104. Regenerated 4 MDX golden fixtures + `docs/examples/component-spec.mdx`. Added render-test 22a (every fresh emit starts with H1) and updated compose.test.ts tests 1+2 to assert the new shape. |
+| CR-02 | FIXED    | 7876047 | Added `escapeAttr(s)` (replaces `&"<>` — ampersand first to avoid double-escape) and `escapePipeValue(s)` (escapeAttr then `\|` → `&#124;`). Applied at every interpolation site in schematic.ts: component name, variant axis names + values, prop names, slot name + preferred, instance-swap allowedComponents, composition-leaf names. Existing D8-23 text-default escape preserved. renderSchematic return shape widened from `string` to `{ xml, issues }` so degenerate-attribute warns (WR-03) can be surfaced. Added 7 schematic.test.ts cases for the escape contract. |
+| WR-01 | DEFERRED | —       | Documentation-only discrepancy between ADR-0008 worked example (HeaderMobile shows reading-order children) and D8-24 (locked: slots-alpha-then-composition-alpha). Implementation follows the LOCKED decision. Resolving requires either an ADR-0008 addendum or a D8-24 revisit — out of scope for a fix run. Reviewer flagged this as a doc defect, not an impl defect. Filed as follow-up for Phase 8 retrospective. |
+| WR-02 | FIXED    | a444578 | Description with trailing whitespace now `.replace(/\s+$/, '')`-trimmed before the `\n\n` join in compose.ts. Render-test 22b added: a description ending with `\n\n` produces exactly one blank line before the delimiter. Bundled with CR-01 commit because both touch the same lines in compose.ts. |
+| WR-03 | FIXED    | 7876047 | Variant axis with `values.length === 0` and instance-swap prop with `allowedComponents.length === 0` are now dropped from the schematic root tag and surface an `emitter`-tagged `warn` Issue via the new `RenderSchematicResult.issues` array. Single-value axes still filtered upstream (D8-13) — defensive guard kept here. Added 3 schematic.test.ts cases. Bundled with CR-02 commit because both modify the same code path. |
+| WR-04 | FIXED    | 30e2fca | T-5-02 delimiter substring scan extended in composeBody from `description + notes` to every body-rendered string field: slot name / description / preferredComponents, variant axis name / values, prop name / text-default / instanceSwap.allowedComponents, tokensUsed property / tokenName, composition leaf names. One warn-per-field-class so multi-component runs do not flood with duplicates. Added 8 compose.test.ts cases (one per field-class) + 1 regression guard. |
+| IN-01 | FIXED    | a271c5b | Removed dead `RenderSourceIrSource extends SerializableIrSource { designspecVersion }` widening in source.ts. Plan 04's D8-30 already threaded `designspecVersion` directly into `SerializableIrSource`; renderSource now consumes that shape. Comment in compose.ts updated to match. |
+| IN-02 | DEFERRED | —       | `extractAxisValueFromFigmaName` fallback in `packages/figma/src/normalizer/index.ts` masks data corruption. Behaviour change requires careful regression coverage against fixture variants where the first-`=`-strip is doing useful work today. Filed as follow-up. |
+| IN-03 | FIXED    | cbf4c39 | Changeset wording aligned with v1 scope — schematic "supports" the four-element grammar (with `<Region>` / `<Text>` reserved for v2), rather than claiming v1 "emits" all four. Internal inconsistency with the very next sentence resolved. |
+| IN-04 | DEFERRED | —       | `groupVariantsHelper` always-emits-empty-`composition` is a maintenance smell only — observable output is unchanged (D8-08 omit-empty handles it downstream). Optional-field-semantics realignment touches core IR shape contract; queued for a separate review. |
+
+Summary: 7 FIXED (2 Critical, 3 Warning, 2 Info) across 5 atomic commits; 3 DEFERRED (1 Warning doc-only, 2 Info behaviour changes requiring broader regression coverage).
+
+_Fixed: 2026-05-11T21:42:00Z_
+_Fixer: Claude (gsd-code-fixer)_
+_Iteration: 1_
