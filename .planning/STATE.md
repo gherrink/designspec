@@ -91,6 +91,12 @@ None yet.
 
 None yet.
 
+## Quick Tasks Completed
+
+| Date | Slug | Summary |
+|------|------|---------|
+| 2026-05-11 | [figma-variables-fallback](quick/20260511-figma-variables-fallback/SUMMARY.md) | File-based variables fallback + warn-soft 402/403 for non-Enterprise Figma plans (proposal §2/§3) |
+
 ## Deferred Items
 
 Items acknowledged and carried forward from initial scope (v2 candidates, full list in REQUIREMENTS.md):
