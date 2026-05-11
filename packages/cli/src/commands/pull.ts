@@ -28,11 +28,14 @@ import type {
   ResolvedConfig,
 } from '@designspec/core'
 import type { Command } from 'commander'
+import * as path from 'node:path'
 import process from 'node:process'
 import { consoleLogger, runPipeline } from '@designspec/core'
 import { loadConfig } from '../config/loadConfig.js'
 import { stripPulledAt } from '../determinism/stripPulledAt.js'
 import { mapErrorToExitCode } from '../errors/exitCode.js'
+import { buildErrorLine, printErrorAndMap } from '../errors/printError.js'
+import { filterLogger } from '../log/filterLogger.js'
 import { LoggerWithCapture } from '../log/loggerCapture.js'
 import {
   buildManifest,
@@ -54,7 +57,19 @@ export interface PullOptions {
   configOverride?: string
   /** Default `process.cwd()`. */
   cwd?: string
-  /** Default `consoleLogger`. */
+  /**
+   * Verbose mode (quick-260511-mlv). When `true`, the inner logger is
+   * `filterLogger(consoleLogger, { verbose: true })` which forwards debug
+   * calls verbatim (surfacing the Figma client's GET-attempt stream and
+   * pipeline debug trace). When `false`/undefined, debug is dropped at the
+   * CLI logger layer. Ignored when `opts.log` is set (test-seam contract).
+   */
+  verbose?: boolean
+  /**
+   * Default `filterLogger(consoleLogger, { verbose })`. When set, the
+   * wrapper is bypassed entirely (test-seam contract — tests retain full
+   * control of the logger surface).
+   */
   log?: Logger
   /**
    * Test seams. Avoid using these in production calls.
@@ -112,16 +127,30 @@ export class ExitError extends Error {
 
 export async function runPull(opts: PullOptions = {}): Promise<number> {
   const cwd = opts.cwd ?? process.cwd()
-  const log = opts.log ?? consoleLogger
+  // Logger derivation (quick-260511-mlv):
+  //   - opts.log set → use it verbatim (TEST SEAM — bypasses filter).
+  //   - else        → filterLogger(consoleLogger, { verbose }) so the
+  //                   figma client's GET-attempt debug stream is filtered
+  //                   at the CLI logger layer; restored under --verbose.
+  const log: Logger = opts.log
+    ?? filterLogger(consoleLogger, { verbose: opts.verbose === true })
   const scope: PullScope = opts.scope ?? 'all'
   const dryRun = opts.dryRun ?? false
 
-  // Step 1 — load config (or use the test seam).
+  // Step 1 — load config (or use the test seam). Wrap the logger BEFORE the
+  // load step so the curated `Loading config…` info line is captured into
+  // the manifest's issues[] stream too.
   let config: ResolvedConfig & { outDir: string }
   let configDir: string
+  // Step 2 — wrap the logger so source-adapter ctx.log.{info,warn,error}
+  // calls surface in the change manifest's `issues[]` per REQ-change-manifest
+  // (checker W7). Debug is forwarded but NOT captured (D7-17).
+  const captureLog = new LoggerWithCapture(log)
   if (opts.__testConfig !== undefined) {
     if (opts.__testConfigDir === undefined) {
-      // Test misuse — surface as a generic error.
+      // Test misuse path — NOT a user-facing error. Keep the original
+      // mapErrorToExitCode call (no stderr line) so test misconfig surfaces
+      // distinctly from a real config-load failure.
       return mapErrorToExitCode(
         [{ error: new Error('__testConfig requires __testConfigDir') }],
         [],
@@ -131,6 +160,11 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
     configDir = opts.__testConfigDir
   }
   else {
+    // Curated status lines go through `log` (the filtered inner logger),
+    // NOT `captureLog`. Routing them through captureLog would write them
+    // to manifest.issues, breaking REQ-change-manifest (W7) which carries
+    // ONLY source-adapter ctx.log.* calls in the source-channel records.
+    log.info('Loading config…')
     try {
       const loaded = await loadConfig({
         cwd,
@@ -140,37 +174,39 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
       configDir = loaded.configDir
     }
     catch (err) {
-      return mapErrorToExitCode([{ error: err }], [])
+      return printErrorAndMap(err)
     }
   }
-
-  // Step 2 — wrap the logger so source-adapter ctx.log.{info,warn,error} calls
-  // surface in the change manifest's `issues[]` per REQ-change-manifest
-  // (checker W7). Debug is forwarded but NOT captured (D7-17).
-  const captureLog = new LoggerWithCapture(log)
 
   // Step 3 — source.pull. May throw FigmaApiError → exit 2/3/4 via mapper.
   // `configDir` is forwarded so source adapters that load sibling files
   // (e.g. the figma adapter's variables.json fallback) resolve relative
   // paths against the user's config location, not the CLI's cwd.
+  const fileIdForInfo = resolveFileIdMaybe(config, opts.__testFileId)
+  const sourceLabel = config.source.name === 'figma' && fileIdForInfo !== undefined
+    ? `Fetching from source 'figma' (file ${fileIdForInfo})…`
+    : `Fetching from source '${config.source.name}'…`
+  log.info(sourceLabel)
   let irFromSource: Ir
   try {
     irFromSource = await config.source.pull({ log: captureLog, configDir })
   }
   catch (err) {
-    return mapErrorToExitCode([{ error: err }], [])
+    return printErrorAndMap(err)
   }
 
   // Step 4 — pipeline (synchronous; throws on transform error → exit 6).
   // Pass `captureLog` so transforms that call ctx.log.* are forwarded too;
   // pipeline-reported Issues are already stamped `source: 'transform'` by
   // the runner. Both `config` AND `log` are REQUIRED here.
+  if (config.pipeline.length > 0)
+    log.info(`Running pipeline (${config.pipeline.length} transforms)…`)
   let piped: { ir: Ir, issues: Issue[] }
   try {
     piped = runPipeline(irFromSource, config.pipeline, { config, log: captureLog })
   }
   catch (err) {
-    return mapErrorToExitCode([{ error: err, kind: 'pipeline' }], [])
+    return printErrorAndMap(err, { kind: 'pipeline' })
   }
   const pipelineIssues = piped.issues
 
@@ -185,6 +221,7 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
     )
     return 0
   }
+  log.info(`Running ${selected.length} emitter(s) (scope: ${scope})…`)
   const { results, errors } = await runEmitters(irForEmit, selected, {
     log,
     outDir: config.outDir,
@@ -232,6 +269,7 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
       issues: allIssues,
       pulledAt: new Date().toISOString(),
     })
+    log.info(`Writing manifest to ${path.join(config.outDir, 'last-pull.json')}`)
     try {
       await writeManifest(config.outDir, manifest)
       // Persist the post-stripPulledAt IR so the next run can compute
@@ -248,7 +286,64 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
   }
 
   // Step 9 — exit code via max-priority mapper.
-  return mapErrorToExitCode(errors, allIssues)
+  const finalCode = mapErrorToExitCode(errors, allIssues)
+
+  // quick-260511-mlv: when the computed exit code is non-zero, surface a
+  // SINGLE summary line on stderr BEFORE returning. Two shapes:
+  //   - errors[]  → re-use printError's category-specific message for the
+  //                 FIRST error so the same auth/config/pipeline/emitter
+  //                 messaging applies; if there are more errors, mention
+  //                 the count and point at --verbose for details.
+  //   - allIssues → mirror validate's summary line shape for error-severity
+  //                 issues from the aggregated stream (e.g. emitter
+  //                 surfaced EmitResult.issues with severity 'error').
+  if (finalCode !== 0) {
+    if (errors.length > 0) {
+      // `errors` here is `EmitterError[]` from `runEmitters` (Phase 6
+      // partial-failure contract) — emitter or manifest writer failures
+      // only. Runtime kind:'pipeline' failures already short-circuited
+      // above via printErrorAndMap, so we never need the pipeline branch
+      // here. Pass through the emitter name when available so future
+      // category hints can disambiguate (style-dictionary vs. mdx vs.
+      // manifest).
+      const first = errors[0]!
+      const line = buildErrorLine(first.error, first.emitter !== undefined ? { emitter: first.emitter } : {})
+      if (line !== undefined) {
+        const more = errors.length > 1
+          ? ` (+ ${errors.length - 1} more — re-run with --verbose for details)`
+          : ''
+        process.stderr.write(`${line}${more}\n`)
+      }
+    }
+    else {
+      const errorIssues = allIssues.filter(i => i.severity === 'error')
+      const sources = Array.from(new Set(errorIssues.map(i => i.source))).join(', ')
+      process.stderr.write(
+        `error: pull surfaced ${errorIssues.length} error-severity issue(s) `
+        + `(sources: ${sources}). See output above.\n`,
+      )
+    }
+  }
+  return finalCode
+}
+
+/**
+ * Variant of `resolveFileId` that returns `undefined` instead of the
+ * `'unknown'` sentinel — used to format the curated info() line so we don't
+ * emit `Fetching from source 'figma' (file unknown)…`.
+ */
+function resolveFileIdMaybe(
+  config: ResolvedConfig & { outDir: string },
+  testFileId: string | undefined,
+): string | undefined {
+  if (testFileId !== undefined)
+    return testFileId
+  if (config.source.name === 'figma') {
+    const fileId = (config.source as { fileId?: unknown }).fileId
+    if (typeof fileId === 'string' && fileId.length > 0)
+      return fileId
+  }
+  return undefined
 }
 
 /**
@@ -297,11 +392,12 @@ export function registerPullCommand(program: Command): void {
     .description('Pull source IR, run pipeline, write outputs')
     .option('--dry-run', 'Print planned actions without writing files')
     .action(async (options: { dryRun?: boolean }, cmd: Command) => {
-      const config = (cmd.parent?.opts() as { config?: string } | undefined)?.config
+      const parentOpts = cmd.parent?.opts() as { config?: string, verbose?: boolean } | undefined
       const code = await runPull({
         scope: 'all',
         ...(options.dryRun !== undefined ? { dryRun: options.dryRun } : {}),
-        ...(config !== undefined ? { configOverride: config } : {}),
+        ...(parentOpts?.config !== undefined ? { configOverride: parentOpts.config } : {}),
+        ...(parentOpts?.verbose === true ? { verbose: true } : {}),
       })
       if (code !== 0)
         throw new ExitError(code)
@@ -313,11 +409,12 @@ export function registerPullCommand(program: Command): void {
     .option('--dry-run', 'Print planned actions without writing files')
     .action(async (options: { dryRun?: boolean }, cmd: Command) => {
       const root = cmd.parent?.parent // root program — pull is on parent, root is parent.parent
-      const config = (root?.opts() as { config?: string } | undefined)?.config
+      const rootOpts = root?.opts() as { config?: string, verbose?: boolean } | undefined
       const code = await runPull({
         scope: 'tokens',
         ...(options.dryRun !== undefined ? { dryRun: options.dryRun } : {}),
-        ...(config !== undefined ? { configOverride: config } : {}),
+        ...(rootOpts?.config !== undefined ? { configOverride: rootOpts.config } : {}),
+        ...(rootOpts?.verbose === true ? { verbose: true } : {}),
       })
       if (code !== 0)
         throw new ExitError(code)
@@ -329,11 +426,12 @@ export function registerPullCommand(program: Command): void {
     .option('--dry-run', 'Print planned actions without writing files')
     .action(async (options: { dryRun?: boolean }, cmd: Command) => {
       const root = cmd.parent?.parent
-      const config = (root?.opts() as { config?: string } | undefined)?.config
+      const rootOpts = root?.opts() as { config?: string, verbose?: boolean } | undefined
       const code = await runPull({
         scope: 'components',
         ...(options.dryRun !== undefined ? { dryRun: options.dryRun } : {}),
-        ...(config !== undefined ? { configOverride: config } : {}),
+        ...(rootOpts?.config !== undefined ? { configOverride: rootOpts.config } : {}),
+        ...(rootOpts?.verbose === true ? { verbose: true } : {}),
       })
       if (code !== 0)
         throw new ExitError(code)

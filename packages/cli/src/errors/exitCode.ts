@@ -43,32 +43,15 @@ import { FigmaApiError } from '@designspec/figma'
 import { SdConfigMissingError } from '@designspec/style-dictionary'
 
 import { ConfigLoadError, ConfigNotFoundError, ConfigValidationError } from './index.js'
+import { isConfigErrorShape, isFigmaApiErrorShape, isSdConfigMissingErrorShape } from './match.js'
 
 /**
- * Cross-realm structural matchers. Each returns `true` when the error has
- * the public field shape of the named class — even if `instanceof` returns
- * `false` because the error was constructed in a different module-graph
- * realm (jiti-loaded user code, multiple ESM instances under vitest, etc).
+ * Cross-realm structural matchers (`isFigmaApiErrorShape`,
+ * `isSdConfigMissingErrorShape`, `isConfigErrorShape`) live in `./match.ts`
+ * so `printError.ts` (quick-260511-mlv) can reuse the SAME predicates and
+ * the user-visible stderr message can never disagree with the returned exit
+ * code. See `match.ts` for the field-stability contract.
  */
-function isFigmaApiErrorShape(e: unknown): e is FigmaApiError {
-  return e instanceof Error
-    && e.name === 'FigmaApiError'
-    && typeof (e as { status?: unknown }).status === 'number'
-    && typeof (e as { retryable?: unknown }).retryable === 'boolean'
-}
-
-function isSdConfigMissingErrorShape(e: unknown): e is SdConfigMissingError {
-  return e instanceof Error
-    && e.name === 'SdConfigMissingError'
-    && (e as { code?: unknown }).code === 'SD_CONFIG_NOT_FOUND'
-}
-
-function isConfigErrorShape(e: unknown): boolean {
-  if (!(e instanceof Error))
-    return false
-  const code = (e as { code?: unknown }).code
-  return code === 'CONFIG_NOT_FOUND' || code === 'CONFIG_LOAD_FAILED' || code === 'CONFIG_INVALID'
-}
 
 export interface ErrorEntry {
   /** Optional emitter name when the error came out of an emitter (Phase 6 contract). */

@@ -25,7 +25,9 @@ import type { TmpProject } from './helpers/tmpProject.js'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { consoleLogger } from '@designspec/core'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { filterLogger } from '../src/log/filterLogger.js'
 import { runCli } from './helpers/runCli.js'
 import { createTmpProject } from './helpers/tmpProject.js'
 
@@ -313,5 +315,117 @@ export default defineConfig({
     // Manifest is the change record, not the build output → still written
     // even when an emitter failed (Plan 04 D7-19 + REQ-change-manifest).
     expect(fs.existsSync(path.join(project.dir, '.designspec', 'last-pull.json'))).toBe(true)
+  })
+})
+
+/**
+ * Regression tests for quick-260511-mlv: verbose mode + clear error
+ * messages. The wrapper-level assertions (Tests A/B/C) exercise the
+ * filterLogger path directly because the fixture-source bypasses the real
+ * Figma client (which is where `logger.debug('GET path', { attempt })`
+ * lives). Tests D and E run through the full CLI surface — runCli +
+ * createTmpProject — and assert on the user-visible stderr + exit code.
+ */
+describe('e2e: verbose + clear error messages (260511-mlv)', () => {
+  it('test A — designspec pull at default level produces no GET /v1/files chatter on stderr', async () => {
+    project = createTmpProject({ snapshotName: 'figma-snapshot.json' })
+
+    const res = await runCli(['pull'])
+    expect(res.exitCode).toBe(0)
+    // The fake source does not call the real Figma client, but assert
+    // anyway that the CLI default level does not surface a GET-attempt
+    // line on stderr. Together with the wrapper-level test below, this
+    // pins both ends of the contract.
+    expect(res.stderr).not.toMatch(/GET \/v1\/files/)
+
+    // Wrapper-level test: spy on console.debug and confirm that calling
+    // .debug on a filterLogger(consoleLogger, { verbose: false }) does
+    // NOT reach console.debug.
+    const spy = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    try {
+      const log = filterLogger(consoleLogger, { verbose: false })
+      log.debug('GET /v1/files/x', { attempt: 0 })
+      expect(spy).not.toHaveBeenCalled()
+    }
+    finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('test B — designspec validate at default level produces no GET /v1/files chatter on stderr', async () => {
+    project = createTmpProject({ snapshotName: 'figma-snapshot.json' })
+
+    const res = await runCli(['validate'])
+    expect(res.exitCode).toBe(0)
+    expect(res.stderr).not.toMatch(/GET \/v1\/files/)
+  })
+
+  it('test C — --verbose restores debug stream (console.debug receives GET /v1/files lines)', () => {
+    // Pure wrapper-level test: with verbose:true the filterLogger does NOT
+    // drop debug calls. Task 1 proved per-level branching; this test pins
+    // the verbose end of the contract in the e2e file so the regression
+    // shows up next to the related no-noise assertions.
+    const spy = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    try {
+      const log = filterLogger(consoleLogger, { verbose: true })
+      log.debug('GET /v1/files/x', { attempt: 0 })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith('GET /v1/files/x', { attempt: 0 })
+    }
+    finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('test D — pull against auth-throwing source → exit 2 + clear stderr error', async () => {
+    // Inline throwing-source config: the SourceAdapter.pull throws a real
+    // FigmaApiError(401) at runtime, exactly as the production figma
+    // client would on an invalid token. The exit-code mapper + the
+    // structural matcher in printErrorAndMap classify this as auth (2).
+    const throwingConfig = `import type { SourceAdapter } from '@designspec/core'
+import { defineConfig } from 'designspec'
+import { FigmaApiError } from '@designspec/figma'
+
+const throwingSource: SourceAdapter = {
+  name: 'figma',
+  async pull() {
+    throw new FigmaApiError({ status: 401, retryable: false, figmaMessage: 'Unauthorized' })
+  },
+}
+
+export default defineConfig({
+  source: throwingSource,
+  pipeline: [],
+  emitters: [],
+  outDir: './.designspec',
+})
+`
+    project = createTmpProject({
+      snapshotName: 'figma-snapshot.json',
+      configContent: throwingConfig,
+      scaffoldSdConfig: false,
+    })
+
+    const res = await runCli(['pull'])
+    expect(res.exitCode).toBe(2)
+    expect(res.stderr).toMatch(/error: Figma rejected the API token \(401/)
+    expect(res.stderr).toMatch(/FIGMA_TOKEN/)
+    expect(res.stderr).toMatch(/file_read/)
+  })
+
+  it('test E — validate from a project with no designspec.config → exit 5 + clear stderr error', async () => {
+    // bare:true leaves the tmp project without any designspec.config.*.
+    // loadConfig's walk-up boundary stops at the .git marker inside the
+    // tmp dir, so ConfigNotFoundError fires with the tmp-dir path.
+    project = createTmpProject({
+      snapshotName: 'figma-snapshot.json',
+      bare: true,
+      scaffoldSdConfig: false,
+    })
+
+    const res = await runCli(['validate'])
+    expect(res.exitCode).toBe(5)
+    expect(res.stderr).toMatch(/error: No designspec\.config/)
+    expect(res.stderr).toMatch(/designspec init/)
   })
 })

@@ -48,8 +48,10 @@ import process from 'node:process'
 import { consoleLogger, runPipeline } from '@designspec/core'
 import { loadConfig } from '../config/loadConfig.js'
 import { mapErrorToExitCode } from '../errors/exitCode.js'
+import { printErrorAndMap } from '../errors/printError.js'
 import { formatIssuesJson } from '../format/jsonFormatter.js'
 import { formatIssuesText } from '../format/textFormatter.js'
+import { filterLogger } from '../log/filterLogger.js'
 import { LoggerWithCapture } from '../log/loggerCapture.js'
 import { silentLogger } from '../log/silentLogger.js'
 import { runChecks } from '../validate/checks/index.js'
@@ -64,9 +66,20 @@ export interface ValidateOptions {
   /** Default `process.cwd()`. */
   cwd?: string
   /**
-   * Inner logger for `LoggerWithCapture`. Default `consoleLogger`; in
-   * `--json` mode the default flips to `silentLogger()` so console writes
-   * don't interleave with the JSON output on stdout.
+   * Verbose mode (quick-260511-mlv). When `true`, the inner logger is
+   * `filterLogger(consoleLogger, { verbose: true })` which forwards debug
+   * calls verbatim (surfacing the Figma client's GET-attempt stream and
+   * pipeline debug trace). When `false`/undefined, debug is dropped at the
+   * CLI logger layer. Ignored when `opts.log` is set (test-seam contract)
+   * OR when `--json` is set (json mode wins per CONTEXT.md locked decision).
+   */
+  verbose?: boolean
+  /**
+   * Inner logger for `LoggerWithCapture`. Default
+   * `filterLogger(consoleLogger, { verbose })`; in `--json` mode the default
+   * flips to `silentLogger()` so console writes don't interleave with the
+   * JSON output on stdout. When set, the wrapper is bypassed entirely
+   * (test-seam contract).
    */
   log?: Logger
   /**
@@ -137,9 +150,20 @@ function resolveFileId(
 
 export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
   const cwd = opts.cwd ?? process.cwd()
-  // In --json mode, default the inner logger to silentLogger so the JSON on
-  // stdout is not polluted by interleaved console output.
-  const innerLog: Logger = opts.log ?? (opts.json ? silentLogger() : consoleLogger)
+  // Logger derivation (quick-260511-mlv three-branch logic):
+  //   1. opts.log set    → use it verbatim (TEST SEAM — bypasses filter).
+  //   2. opts.json true  → silentLogger() so JSON stdout stays clean
+  //                        (--json wins over --verbose per CONTEXT.md
+  //                        locked decision; both flags coexisting MUST
+  //                        keep stdout parseable).
+  //   3. else            → filterLogger(consoleLogger, { verbose }) so the
+  //                        GET-attempt debug chatter from the figma client
+  //                        is filtered at the CLI logger layer (production
+  //                        path).
+  const innerLog: Logger = opts.log
+    ?? (opts.json
+      ? silentLogger()
+      : filterLogger(consoleLogger, { verbose: opts.verbose === true }))
 
   // Step 1 — load config (or use the test seam).
   let config: ResolvedConfig & { outDir?: string }
@@ -148,10 +172,16 @@ export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
   // config location. Test seam paths fall back to `cwd` because `__testConfig`
   // tests never exercise the file-fallback path.
   let configDir: string = cwd
+  // Step 2 — wrap logger to capture source-adapter Issues (Phase 4 D4-29 channel).
+  // Built BEFORE Step 1's catch so the loadConfig path can emit a curated
+  // `Loading config…` info line via captureLog (which propagates to both
+  // the user-visible stderr/stdout AND the captured Issue stream).
+  const captureLog = new LoggerWithCapture(innerLog)
   if (opts.__testConfig !== undefined) {
     config = opts.__testConfig
   }
   else {
+    innerLog.info('Loading config…')
     try {
       const loaded = await loadConfig({
         cwd,
@@ -161,33 +191,49 @@ export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
       configDir = loaded.configDir
     }
     catch (err) {
-      return mapErrorToExitCode([{ error: err }], [])
+      return printErrorAndMap(err, { json: opts.json === true })
     }
   }
 
-  // Step 2 — wrap logger to capture source-adapter Issues (Phase 4 D4-29 channel).
-  const captureLog = new LoggerWithCapture(innerLog)
-
   // Step 3 — source.pull. May throw FigmaApiError → exit 2/3/4 via mapper.
+  // Curated info line names the source + figma fileId (when resolvable) so
+  // the user sees which stage is running even at the default level.
+  const fileIdForInfo = resolveFileId(config, opts.__testFileId)
+  const sourceLabel = config.source.name === 'figma' && fileIdForInfo !== undefined
+    ? `Fetching from source 'figma' (file ${fileIdForInfo})…`
+    : `Fetching from source '${config.source.name}'…`
+  innerLog.info(sourceLabel)
+  // Note: the curated info() lines emitted above go through innerLog, NOT
+  // captureLog — they are STATUS messages, not Issues. Routing them
+  // through captureLog would pollute manifest.issues / validate output
+  // with cli-internal status records (which would break the canonical
+  // 3-stream contract: source → transform → validate). The status lines
+  // still reach the user-visible stderr at the default level because
+  // innerLog is filterLogger(consoleLogger, …) — info is never filtered.
   let ir
   try {
     ir = await config.source.pull({ log: captureLog, configDir })
   }
   catch (err) {
-    return mapErrorToExitCode([{ error: err }], [])
+    return printErrorAndMap(err, { json: opts.json === true })
   }
 
   // Step 4 — pipeline. Synchronous; throws on transform error → exit 6.
   // BOTH `config` AND `log` REQUIRED on the runCtx (Plan-checker B2).
+  // Skip the curated info line when the pipeline is empty (locked decision:
+  // at most ~5 status lines per command at the default level).
+  if (config.pipeline.length > 0)
+    innerLog.info(`Running pipeline (${config.pipeline.length} transforms)…`)
   let piped
   try {
     piped = runPipeline(ir, config.pipeline, { config, log: captureLog })
   }
   catch (err) {
-    return mapErrorToExitCode([{ error: err, kind: 'pipeline' }], [])
+    return printErrorAndMap(err, { kind: 'pipeline', json: opts.json === true })
   }
 
   // Step 5 — run validate-side hygiene checks (each Issue stamped `source: 'validate'`).
+  innerLog.info('Running validate checks…')
   const validateIssues = runChecks(piped.ir)
 
   // Step 6 — aggregate 3 streams in canonical order: source → transform → validate.
@@ -223,7 +269,24 @@ export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
   // emits the SAME exit code as pull for the SAME aggregated Issues —
   // satisfying CON-error-handling's invariant that "the same condition
   // produces the same exit code regardless of command".
-  return mapErrorToExitCode([], decorated)
+  const finalCode = mapErrorToExitCode([], decorated)
+
+  // quick-260511-mlv: when the computed exit code is non-zero, surface a
+  // SINGLE summary line on stderr BEFORE returning. The detailed issue
+  // list already printed via formatIssuesText/Json above; this line is the
+  // grep-able marker that the run failed and why (which source channels
+  // contributed). Skip when --json so the JSON output remains the only
+  // structured signal on stdout — but per the locked CONTEXT.md decision,
+  // the stderr summary is additive and parseable separately.
+  if (finalCode !== 0) {
+    const errorIssues = decorated.filter(i => i.severity === 'error')
+    const sources = Array.from(new Set(errorIssues.map(i => i.source))).join(', ')
+    process.stderr.write(
+      `error: validate found ${errorIssues.length} error-severity issue(s) `
+      + `(sources: ${sources}). See output above.\n`,
+    )
+  }
+  return finalCode
 }
 
 /**
@@ -239,10 +302,11 @@ export function registerValidateCommand(program: Command): void {
     .description('Validate Figma file hygiene; reports Issue[] in text or --json')
     .option('--json', 'Output structured Issue[] as JSON to stdout')
     .action(async (options: { json?: boolean }, cmd: Command) => {
-      const config = (cmd.parent?.opts() as { config?: string } | undefined)?.config
+      const parentOpts = cmd.parent?.opts() as { config?: string, verbose?: boolean } | undefined
       const code = await runValidate({
         ...(options.json !== undefined ? { json: options.json } : {}),
-        ...(config !== undefined ? { configOverride: config } : {}),
+        ...(parentOpts?.config !== undefined ? { configOverride: parentOpts.config } : {}),
+        ...(parentOpts?.verbose === true ? { verbose: true } : {}),
       })
       if (code !== 0)
         throw new ExitError(code)
