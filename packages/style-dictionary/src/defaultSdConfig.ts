@@ -28,10 +28,18 @@
  *   - `transformGroup: 'css'`      — built-in CSS transform pipeline.
  *   - `format: 'css/variables'`    — CSS custom-properties output.
  *   - `outputReferences: true`     — preserve aliases as `var(--…)` refs.
- *   - Element 0 (light): source `tokens/source/**\/Light.json`,
- *     destination `tokens.light.css`, selector `:root`.
- *   - Element 1 (dark):  source `tokens/source/**\/Dark.json`,
- *     destination `tokens.dark.css`,  selector `[data-theme="dark"]`.
+ *   - Element 0 (light): source `.designspec/tokens/source/**\/Light.json`,
+ *     destination `tokens.light.css`, selector `:root`, buildPath
+ *     `.designspec/tokens/dist/`.
+ *   - Element 1 (dark):  source `.designspec/tokens/source/**\/Dark.json`,
+ *     destination `tokens.dark.css`,  selector `[data-theme="dark"]`, buildPath
+ *     `.designspec/tokens/dist/`.
+ *
+ * The `.designspec/` prefix on every path matches the v0.7 unified-layout
+ * default (`outDir: './.designspec'` from `designspec init`). SD interprets
+ * `source` globs and `buildPath` relative to process CWD (the project root),
+ * so the explicit prefix is required — SD does not consume the user's
+ * `outDir` config knob.
  *
  * The `as const` annotation preserves literal types so consumers (e.g. the
  * Phase 7 `init` serializer) can pattern-match on exact strings.
@@ -41,11 +49,11 @@ export const defaultSdConfig = [
   {
     usesDtcg: true,
     log: { warnings: 'disabled', verbosity: 'silent' },
-    source: ['tokens/source/**/Light.json'],
+    source: ['.designspec/tokens/source/**/Light.json'],
     platforms: {
       'css-light': {
         transformGroup: 'css',
-        buildPath: 'tokens/dist/',
+        buildPath: '.designspec/tokens/dist/',
         files: [{
           destination: 'tokens.light.css',
           format: 'css/variables',
@@ -57,11 +65,11 @@ export const defaultSdConfig = [
   {
     usesDtcg: true,
     log: { warnings: 'disabled', verbosity: 'silent' },
-    source: ['tokens/source/**/Dark.json'],
+    source: ['.designspec/tokens/source/**/Dark.json'],
     platforms: {
       'css-dark': {
         transformGroup: 'css',
-        buildPath: 'tokens/dist/',
+        buildPath: '.designspec/tokens/dist/',
         files: [{
           destination: 'tokens.dark.css',
           format: 'css/variables',

@@ -4,7 +4,15 @@
  *
  * Composes the Task 1 primitives (`hashComponent`, `hashToken`, `diffById`)
  * into the concrete `ChangeManifest` shape and writes it to
- * `<configDir>/.designspec/last-pull.json`.
+ * `<outDir>/last-pull.json`.
+ *
+ * v0.7 layout (quick-260511-lr3): the manifest is now anchored to the user's
+ * `outDir` config knob rather than hardcoded under `<configDir>/.designspec/`.
+ * In the DEFAULT case (`outDir: './.designspec'`) the physical path is
+ * identical to before — existing default-config users keep finding their
+ * `last-pull.json` after upgrade. Users with a custom `outDir` get a fresh
+ * manifest at the new location; the first post-upgrade `pull` reports
+ * "everything added" (acceptable per the changeset migration note).
  *
  * Identity-by-id contract (D7-24 + PRD Resolved Decision #6 + Phase 4 D4-12):
  *   - Components matched by `Component.id` (stable Figma component key).
@@ -88,28 +96,36 @@ export function buildManifest(input: BuildManifestInput): ChangeManifest {
 }
 
 /**
- * Write the manifest to `<configDir>/.designspec/last-pull.json`.
+ * Write the manifest to `<outDir>/last-pull.json`.
  *
- * Creates the `.designspec/` directory if missing. The trailing `\n` matches
- * the MDX/SD writer convention so a future ESLint/editor pass on the file
- * does not no-op-trailing-newline-fix on first save.
+ * Creates `outDir` if missing. The trailing `\n` matches the MDX/SD writer
+ * convention so a future ESLint/editor pass on the file does not
+ * no-op-trailing-newline-fix on first save.
+ *
+ * v0.7 (quick-260511-lr3): renamed first parameter from `configDir` to
+ * `outDir`. In the default case (`outDir: './.designspec'`) the physical
+ * path is unchanged from the prior `<configDir>/.designspec/last-pull.json`
+ * layout, so existing default-config users keep finding their manifests
+ * after upgrade.
  *
  * Returns the absolute path to the written file.
  */
-export async function writeManifest(configDir: string, manifest: ChangeManifest): Promise<string> {
-  const dir = path.join(configDir, '.designspec')
-  const filePath = path.join(dir, 'last-pull.json')
-  await fs.mkdir(dir, { recursive: true })
+export async function writeManifest(outDir: string, manifest: ChangeManifest): Promise<string> {
+  const filePath = path.join(outDir, 'last-pull.json')
+  await fs.mkdir(outDir, { recursive: true })
   await fs.writeFile(filePath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   return filePath
 }
 
 /**
- * Read the previous manifest if it exists.
+ * Read the previous manifest from `<outDir>/last-pull.json` if it exists.
  *
  * ENOENT (first run) is the ONLY silent path: returns `undefined` and the
  * caller treats it as "no previous state" → every entity reported as
  * `added`.
+ *
+ * v0.7 (quick-260511-lr3): renamed first parameter from `configDir` to
+ * `outDir`; see `writeManifest` JSDoc for the layout rationale.
  *
  * Phase 7 WR-03 fix: pre-fix `catch {}` swallowed every error class — corrupt
  * JSON, EACCES, schemaVersion mismatches all silently looked like a first
@@ -119,8 +135,8 @@ export async function writeManifest(configDir: string, manifest: ChangeManifest)
  * an actionable message; the manifest is a CON-change-manifest-schema
  * public contract, so corruption must surface, not hide.
  */
-export async function readPreviousManifest(configDir: string): Promise<ChangeManifest | undefined> {
-  const filePath = path.join(configDir, '.designspec', 'last-pull.json')
+export async function readPreviousManifest(outDir: string): Promise<ChangeManifest | undefined> {
+  const filePath = path.join(outDir, 'last-pull.json')
   let content: string
   try {
     content = await fs.readFile(filePath, 'utf8')
@@ -150,7 +166,9 @@ export async function readPreviousManifest(configDir: string): Promise<ChangeMan
 }
 
 /**
- * Path to the persisted previous-IR JSON inside `.designspec/`.
+ * Path to the persisted previous-IR JSON. v0.7 (quick-260511-lr3): lives
+ * directly under `<outDir>/` alongside `last-pull.json` (no `.designspec`
+ * child segment — `outDir` itself is the unified root now).
  *
  * The IR is persisted alongside the manifest so the next `pull` can compute
  * a real 4-bucket diff (previous vs current) without keeping in-memory
@@ -167,23 +185,29 @@ const IR_FILENAME = 'last-pull.ir.json'
 
 /**
  * Persist the IR (post-pipeline, post-stripPulledAt) to
- * `<configDir>/.designspec/last-pull.ir.json` so the next `pull` can recover
- * it for diff computation. Idempotent on the directory creation; overwrites
- * the file unconditionally (it tracks the latest pull's IR only).
+ * `<outDir>/last-pull.ir.json` so the next `pull` can recover it for diff
+ * computation. Idempotent on the directory creation; overwrites the file
+ * unconditionally (it tracks the latest pull's IR only).
+ *
+ * v0.7 (quick-260511-lr3): renamed first parameter from `configDir` to
+ * `outDir`; see `writeManifest` JSDoc for the layout rationale.
  */
-export async function writeIr(configDir: string, ir: Ir): Promise<string> {
-  const dir = path.join(configDir, '.designspec')
-  const filePath = path.join(dir, IR_FILENAME)
-  await fs.mkdir(dir, { recursive: true })
+export async function writeIr(outDir: string, ir: Ir): Promise<string> {
+  const filePath = path.join(outDir, IR_FILENAME)
+  await fs.mkdir(outDir, { recursive: true })
   await fs.writeFile(filePath, `${JSON.stringify(ir, null, 2)}\n`, 'utf8')
   return filePath
 }
 
 /**
- * Read the persisted previous-run IR if it exists.
+ * Read the persisted previous-run IR from `<outDir>/last-pull.ir.json` if
+ * it exists.
  *
  * ENOENT (first run) is the ONLY silent path: returns `undefined` and the
  * caller falls back to "everything added".
+ *
+ * v0.7 (quick-260511-lr3): renamed first parameter from `configDir` to
+ * `outDir`; see `writeManifest` JSDoc for the layout rationale.
  *
  * Phase 7 WR-03 fix: same rationale as `readPreviousManifest` — non-ENOENT
  * I/O errors and JSON parse errors now surface with an actionable message
@@ -193,8 +217,8 @@ export async function writeIr(configDir: string, ir: Ir): Promise<string> {
  * is an internal-only artifact (NOT part of CON-change-manifest-schema) —
  * so no version check applies here.
  */
-export async function readPreviousIr(configDir: string): Promise<Ir | undefined> {
-  const filePath = path.join(configDir, '.designspec', IR_FILENAME)
+export async function readPreviousIr(outDir: string): Promise<Ir | undefined> {
+  const filePath = path.join(outDir, IR_FILENAME)
   let content: string
   try {
     content = await fs.readFile(filePath, 'utf8')

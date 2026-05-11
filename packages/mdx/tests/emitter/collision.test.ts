@@ -104,8 +104,12 @@ describe('mdxEmitter kebab collision', () => {
     // Neither component in written[].
     expect(result.written).toHaveLength(0)
 
-    // No files on disk.
-    const mdxFiles = fs.readdirSync(tmpDir).filter(f => f.endsWith('.mdx'))
+    // No files on disk (specs/ subdir may not even exist on disk when nothing
+    // was written; if it does, it's empty of .mdx files).
+    const specsDir = path.join(tmpDir, 'specs')
+    const mdxFiles = fs.existsSync(specsDir)
+      ? fs.readdirSync(specsDir).filter(f => f.endsWith('.mdx'))
+      : []
     expect(mdxFiles).toHaveLength(0)
   })
 
@@ -125,13 +129,13 @@ describe('mdxEmitter kebab collision', () => {
       .sort()
     expect(collidingNames).toEqual(['PageHeader', 'page-header'].sort())
 
-    // icon-star.mdx IS in written[] and exists on disk.
-    const iconStarPath = path.join(tmpDir, 'icon-star.mdx')
+    // icon-star.mdx IS in written[] and exists on disk (v0.7 specs/ subdir).
+    const iconStarPath = path.join(tmpDir, 'specs', 'icon-star.mdx')
     expect(result.written).toContain(iconStarPath)
     expect(fs.existsSync(iconStarPath)).toBe(true)
 
     // page-header.mdx is NOT in written[] and NOT on disk.
-    const pageHeaderPath = path.join(tmpDir, 'page-header.mdx')
+    const pageHeaderPath = path.join(tmpDir, 'specs', 'page-header.mdx')
     expect(result.written).not.toContain(pageHeaderPath)
     expect(fs.existsSync(pageHeaderPath)).toBe(false)
 

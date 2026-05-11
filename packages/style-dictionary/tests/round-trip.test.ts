@@ -7,9 +7,10 @@
  * --color-* custom properties scoped under :root and [data-theme="dark"].
  *
  * The trick: defaultSdConfig has hard-coded relative paths
- * ('tokens/source/**\/Light.json' and buildPath: 'tokens/dist/'). Tests
- * materialize a .cjs config in a temp dir with those paths rewritten to
- * absolute temp-dir paths so we don't pollute the repo.
+ * ('.designspec/tokens/source/**\/Light.json' and buildPath:
+ * '.designspec/tokens/dist/'). Tests materialize a .cjs config in a temp dir
+ * with those paths rewritten to absolute temp-dir paths so we don't pollute
+ * the repo.
  */
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -52,7 +53,9 @@ function materializeDefaultConfig(buildDir: string, sourceDir: string): string {
   }>).map(cfg => ({
     ...cfg,
     // Rewrite glob paths from 'tokens/source/**/<Mode>.json' to absolute.
-    source: cfg.source.map(s => s.replace('tokens/source', sourceDir)),
+    // v0.7: source globs now include the `.designspec/` prefix; rewrite the
+    // full `.designspec/tokens/source` substring (not just `tokens/source`).
+    source: cfg.source.map(s => s.replace('.designspec/tokens/source', sourceDir)),
     platforms: Object.fromEntries(
       Object.entries(cfg.platforms).map(([name, p]) => [name, {
         ...p,

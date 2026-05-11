@@ -7,12 +7,14 @@
  * pull time — NOT at module-load time — so tests can swap snapshots between
  * pulls (Plan 07-07 Tests 3 + 4) without invalidating jiti's module cache.
  *
- * SD `sourceDir` is set to `./tokens/source` (NOT `./specs`) so the SD
- * emitter's `fs.rm(sourceDir, ...)` cleanup pass does NOT wipe MDX files
- * written by `mdxEmitter`. This is a structural concern with the default
- * init template (it leaves SD pointing at outDir, which collides with MDX).
- * The fixture template avoids the collision; the init template carries the
- * latent issue forward (separate concern).
+ * v0.7 layout (quick-260511-lr3): the unified `.designspec/` root means
+ * each emitter owns its own subtree by default — no per-emitter `outDir` or
+ * `sourceDir` overrides needed. mdxEmitter writes `.designspec/specs/`,
+ * styleDictionaryEmitter writes `.designspec/tokens/source/` (and SD's
+ * config drives `.designspec/tokens/dist/`). The earlier workaround that
+ * passed an explicit `sourceDir: './tokens/source'` is no longer required;
+ * the new SD emitter default (`<outDir>/tokens/source`) plus the runtime
+ * collision guard make the clobber bug structurally impossible.
  */
 // NOTE: This file is excluded from workspace TypeScript compilation via
 // `packages/cli/tsconfig.json`'s `exclude` list. It is loaded at TEST RUNTIME
@@ -47,8 +49,7 @@ export default defineConfig({
     mdxEmitter({}),
     styleDictionaryEmitter({
       sdConfig: './style-dictionary.config.cjs',
-      sourceDir: './tokens/source',
     }),
   ],
-  outDir: './specs',
+  outDir: './.designspec',
 })

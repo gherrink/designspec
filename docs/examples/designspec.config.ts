@@ -10,11 +10,8 @@ export default defineConfig({
   }),
 
   emitters: [
-    mdxEmitter({
-      outDir: 'specs/components',
-    }),
+    mdxEmitter({}),
     styleDictionaryEmitter({
-      sourceDir: 'tokens/source',
       sdConfig: './style-dictionary.config.cjs',
     }),
   ],
@@ -42,4 +39,10 @@ export default defineConfig({
     //   },
     // }),
   ],
+
+  // v0.7 unified layout — every emitter writes a subtree under .designspec/.
+  // mdxEmitter   → .designspec/specs/<component>.mdx
+  // SD emitter   → .designspec/tokens/source/**/*.json (+ dist/*.css via SD config)
+  // Manifest     → .designspec/last-pull.json (+ .ir.json)
+  outDir: './.designspec',
 });

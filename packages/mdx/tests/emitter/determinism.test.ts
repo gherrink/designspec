@@ -54,10 +54,12 @@ describe('mdxEmitter determinism', () => {
     expect(result1.written.length).toBe(result2.written.length)
     expect(result1.written.length).toBeGreaterThan(0)
 
-    // Compare files by name (filenames are deterministic).
+    // Compare files by name (filenames are deterministic). v0.7 layout:
+    // each file lives at <outDir>/specs/<kebab>.mdx — translate from tmpDir1
+    // to tmpDir2 via path.relative so the test is layout-agnostic.
     for (const p1 of result1.written) {
-      const filename = path.basename(p1)
-      const p2 = path.join(tmpDir2, filename)
+      const relFromOut = path.relative(tmpDir1, p1)
+      const p2 = path.join(tmpDir2, relFromOut)
       expect(fs.existsSync(p2)).toBe(true)
 
       const buf1 = fs.readFileSync(p1)
@@ -74,15 +76,18 @@ describe('mdxEmitter determinism', () => {
     await emitter.emit(multiComponent, { log: logger1, outDir: tmpDir1, dryRun: false })
     await emitter.emit(multiComponent, { log: logger2, outDir: tmpDir2, dryRun: false })
 
-    const files1 = fs.readdirSync(tmpDir1).filter(f => f.endsWith('.mdx')).sort()
-    const files2 = fs.readdirSync(tmpDir2).filter(f => f.endsWith('.mdx')).sort()
+    // v0.7 layout: mdxEmitter writes under outDir/specs/.
+    const specsDir1 = path.join(tmpDir1, 'specs')
+    const specsDir2 = path.join(tmpDir2, 'specs')
+    const files1 = fs.readdirSync(specsDir1).filter(f => f.endsWith('.mdx')).sort()
+    const files2 = fs.readdirSync(specsDir2).filter(f => f.endsWith('.mdx')).sort()
 
     expect(files1).toEqual(files2)
     expect(files1.length).toBeGreaterThan(0)
 
     for (const filename of files1) {
-      const buf1 = fs.readFileSync(path.join(tmpDir1, filename))
-      const buf2 = fs.readFileSync(path.join(tmpDir2, filename))
+      const buf1 = fs.readFileSync(path.join(specsDir1, filename))
+      const buf2 = fs.readFileSync(path.join(specsDir2, filename))
       expect(buf1.equals(buf2)).toBe(true)
     }
   })

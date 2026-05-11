@@ -365,7 +365,7 @@ describe('writeManifest (D7-22)', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  it('test 27 — writes <configDir>/.designspec/last-pull.json (creates dir if missing)', async () => {
+  it('test 27 — writes <outDir>/last-pull.json (creates dir if missing) — v0.7 quick-260511-lr3', async () => {
     const ir = makeIrWith3Components()
     const manifest = buildManifest({
       previous: undefined,
@@ -375,10 +375,14 @@ describe('writeManifest (D7-22)', () => {
       issues: [],
       pulledAt: '2026-05-10T12:00:00Z',
     })
+    // v0.7: writeManifest's first param is `outDir` (renamed from `configDir`)
+    // and the file lives directly at <outDir>/last-pull.json — no `.designspec`
+    // child segment. In a default-config project where the user's
+    // `outDir: './.designspec'`, the physical path is identical to the pre-fix
+    // <configDir>/.designspec/last-pull.json, preserving existing manifests.
     const filePath = await writeManifest(tmpDir, manifest)
-    expect(filePath).toBe(path.join(tmpDir, '.designspec', 'last-pull.json'))
+    expect(filePath).toBe(path.join(tmpDir, 'last-pull.json'))
     expect(fs.existsSync(filePath)).toBe(true)
-    expect(fs.existsSync(path.join(tmpDir, '.designspec'))).toBe(true)
   })
 
   it('test 28 — written file is valid JSON deeply equal to the input manifest', async () => {

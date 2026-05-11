@@ -19,13 +19,16 @@ This project uses **designspec** to capture design intent as structured, diff-fr
 
 ## What you have to work with
 
-- **\`./specs/<component>.mdx\`** — one MDX file per top-level component, with frontmatter
+All designspec output lives under the unified \`./.designspec/\` root — specs, tokens, and the
+change manifest are siblings inside it:
+
+- **\`./.designspec/specs/<component>.mdx\`** — one MDX file per top-level component, with frontmatter
   (\`name\`, \`variants\`, \`props\`, \`slots\`, \`tokensUsed\`, \`source\`) plus a delimited
   \`<!-- designspec:reference:start -->\` / \`<!-- designspec:reference:end -->\` body section.
   Edit content **outside** the delimiters; the next \`designspec pull\` overwrites only the
   delimited region.
-- **\`./tokens/dist/*.css\`** — Style Dictionary output (CSS custom properties by default).
-  Re-generated from \`./tokens/source/\` on every \`designspec pull\`.
+- **\`./.designspec/tokens/dist/*.css\`** — Style Dictionary output (CSS custom properties by default).
+  Re-generated from \`./.designspec/tokens/source/\` on every \`designspec pull\`.
 - **\`./.designspec/last-pull.json\`** — change manifest. Lists \`components.{added,removed,renamed,modified}\`
   and \`tokens.{added,removed,renamed,modified}\` keyed by stable Figma id. Use this to
   localize your changes to the components that actually changed.
@@ -50,7 +53,7 @@ This project uses **designspec** to capture design intent as structured, diff-fr
 ## When in doubt
 
 - Re-read the modified MDX file.
-- Cross-check with \`./tokens/dist/*.css\` for the actual token values.
+- Cross-check with \`./.designspec/tokens/dist/*.css\` for the actual token values.
 - If a slot says \`hasDefaultContent: true\`, the component renders content even when no
   children are passed — match that behavior.
 - If a prop is \`type: instanceSwap\`, expect the prop value to be a component reference

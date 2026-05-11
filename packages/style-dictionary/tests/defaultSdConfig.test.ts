@@ -30,12 +30,12 @@ describe('defaultSdConfig (D6-16 + RESEARCH Pitfall 1)', () => {
     }
   })
 
-  it('test 5 — element 0 source globs Light.json files', () => {
-    expect(defaultSdConfig[0].source).toEqual(['tokens/source/**/Light.json'])
+  it('test 5 — element 0 source globs Light.json files (v0.7 .designspec/ layout)', () => {
+    expect(defaultSdConfig[0].source).toEqual(['.designspec/tokens/source/**/Light.json'])
   })
 
-  it('test 6 — element 1 source globs Dark.json files', () => {
-    expect(defaultSdConfig[1].source).toEqual(['tokens/source/**/Dark.json'])
+  it('test 6 — element 1 source globs Dark.json files (v0.7 .designspec/ layout)', () => {
+    expect(defaultSdConfig[1].source).toEqual(['.designspec/tokens/source/**/Dark.json'])
   })
 
   it('test 7 — element 0 emits tokens.light.css with :root selector', () => {
@@ -73,6 +73,14 @@ describe('defaultSdConfig (D6-16 + RESEARCH Pitfall 1)', () => {
         for (const file of platform.files) {
           expect((file as { filter?: unknown }).filter).toBeUndefined()
         }
+      }
+    }
+  })
+
+  it('test 12 — both platforms emit into .designspec/tokens/dist/ (v0.7 unified layout)', () => {
+    for (const cfg of defaultSdConfig) {
+      for (const platform of Object.values(cfg.platforms)) {
+        expect(platform.buildPath).toBe('.designspec/tokens/dist/')
       }
     }
   })

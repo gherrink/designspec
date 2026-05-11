@@ -35,7 +35,7 @@ describe('mdxEmitter round-trip', () => {
 
     // Step 1: fresh emit.
     await emitter.emit(singleButton, ctx)
-    const buttonFile = path.join(tmpDir, 'button.mdx')
+    const buttonFile = path.join(tmpDir, 'specs', 'button.mdx')
     expect(fs.existsSync(buttonFile)).toBe(true)
 
     // Step 2: append user prose after the end delimiter.
@@ -58,7 +58,7 @@ describe('mdxEmitter round-trip', () => {
 
     // Step 1: fresh emit.
     await emitter.emit(singleButton, ctx)
-    const buttonFile = path.join(tmpDir, 'button.mdx')
+    const buttonFile = path.join(tmpDir, 'specs', 'button.mdx')
 
     // Step 2: mutate the reference block inside delimiters.
     const original = fs.readFileSync(buttonFile, 'utf8')
@@ -84,7 +84,7 @@ describe('mdxEmitter round-trip', () => {
 
     // Step 1: fresh emit.
     await emitter.emit(singleButton, ctx)
-    const buttonFile = path.join(tmpDir, 'button.mdx')
+    const buttonFile = path.join(tmpDir, 'specs', 'button.mdx')
     const original = fs.readFileSync(buttonFile, 'utf8')
 
     // Step 2: insert user prose between the description and the start delimiter.
@@ -121,7 +121,7 @@ describe('mdxEmitter round-trip', () => {
 
     // First emit — produces the file fresh.
     await emitter.emit(singleButton, ctx)
-    const buttonFile = path.join(tmpDir, 'button.mdx')
+    const buttonFile = path.join(tmpDir, 'specs', 'button.mdx')
     const after1 = fs.readFileSync(buttonFile)
 
     // Second emit — re-emits into the same file.
