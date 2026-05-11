@@ -13,6 +13,7 @@ Format follows a lightweight version of [Michael Nygard's template](https://cogn
 - [ADR-0005: TypeScript-based config file](./0005-typescript-config.md)
 - [ADR-0006: MIT license](./0006-license-mit.md)
 - [ADR-0007: Multi-package architecture from day one](./0007-multi-package-architecture.md)
+- [ADR-0008: Component spec format — hybrid frontmatter + body with schematic](./0008-component-spec-format.md)
 
 ## Status legend
 

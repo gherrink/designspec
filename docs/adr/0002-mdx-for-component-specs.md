@@ -53,3 +53,4 @@ If practical experience shows MDX is the wrong fit (e.g. agents struggle, diffs 
 
 - ADR-0003: One-way sync (downstream consumer of these files)
 - Technical spec: MDX output format section
+- Refined by [ADR-0008: Component spec format — hybrid frontmatter + body with schematic](./0008-component-spec-format.md). ADR-0008 specifies the body's structured shape that this ADR left abstract; the choice of MDX, the frontmatter / body split, and the delimited generated section all stand.

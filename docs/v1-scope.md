@@ -34,10 +34,12 @@ The architecture is source- and emitter-agnostic from day one (see ADR-0007). v1
 ### MDX output
 
 - One MDX file per component at a configurable path.
-- Frontmatter contains structured metadata (name, variants, props, slots, tokens used, source).
-- Body contains the designer-authored description and a generated reference table.
-- Output is deterministic and diff-friendly (stable key ordering, stable formatting).
+- Frontmatter contains a minimal machine contract: identity, source, and a structured `component` block (variants, props, slots, tokens used, sub-components composed). Empty arrays are omitted.
+- Body opens with a *schematic* — an XML-shaped diagram that conveys the component's surface in a single block — followed by ordered reference sections (Variants, Props, Slots, Tokens, Notes, Source).
+- A spec describes the surface of *this* component only — never any descendant. Sub-components appear as leaves in the schematic; their own surface lives in their own MDX file.
+- Output is deterministic and diff-friendly (stable key ordering, stable formatting, no timestamps).
 - Components removed in Figma have their MDX files deleted on next `pull`. The change manifest records the removal.
+- Format spec: see [`technical-spec.md` § MDX Output Format](./technical-spec.md) and the design rationale in [ADR-0008](./adr/0008-component-spec-format.md).
 
 ### Change manifest
 

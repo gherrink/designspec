@@ -239,9 +239,11 @@ We do **not** infer slots from auto-layout structure or naming conventions. If a
 
 ## MDX Output Format
 
-Each component is emitted to `<componentsOutDir>/<kebab-name>.mdx`. The file has two parts: frontmatter (YAML) and body (Markdown + MDX).
+Each component is emitted to `<componentsOutDir>/<kebab-name>.mdx`. The file has two parts: frontmatter (YAML) and body (Markdown). The body opens with a *schematic* — an XML-shaped diagram that conveys the component's surface in a single block — and is followed by ordered reference sections.
 
-### Frontmatter schema
+> **Format decision recorded in [ADR-0008](./adr/0008-component-spec-format.md).** This section is the canonical implementer reference; the ADR carries the rationale, alternatives, and consequences.
+
+### Frontmatter — machine contract
 
 ```yaml
 ---
@@ -249,56 +251,262 @@ designspec:
   schemaVersion: 1
   source:
     fileId: abc123
-    fileVersion: 9876
+    fileVersion: "9876"
     nodeId: "123:456"
 component:
   name: Button
   variants:
-    - name: tone
-      values: [primary, secondary, danger]
-      default: primary
-    - name: size
-      values: [sm, md, lg]
-      default: md
+    - { name: tone, values: [primary, secondary, danger], default: primary }
+    - { name: size, values: [sm, md, lg], default: md }
   props:
-    - name: disabled
-      kind: boolean
-      default: false
-    - name: leadingIcon
-      kind: instanceSwap
-      allowedComponents: [Icon]
+    - { name: disabled, kind: boolean, default: false }
+    - { name: label, kind: text, default: Click me }
+    - { name: leadingIcon, kind: instanceSwap, allowedComponents: [Icon] }
   slots:
-    - name: label
-      preferredComponents: []
-      hasDefaultContent: false
-    - name: leadingIcon
-      description: Optional icon shown before the label.
-      preferredComponents: [Icon]
-      hasDefaultContent: false
+    - { name: caption, preferredComponents: [], hasDefaultContent: false }
   tokensUsed:
-    - property: background
-      tokenName: color.brand.primary
-    - property: paddingX
-      tokenName: spacing.md
+    - { property: background, tokenName: color.surface.default }
+    - { property: paddingX, tokenName: spacing.md }
+  composition:
+    - Icon
 ---
 ```
 
-### Body
+**Required fields:** `designspec.schemaVersion`, `designspec.source.{fileId, fileVersion, nodeId}`, `component.name`.
 
-The body contains:
+**Optional, omitted entirely when empty:** `component.variants`, `component.props`, `component.slots`, `component.tokensUsed`, `component.composition`. (Empty arrays are not emitted — keeps frontmatter compact and diffs meaningful.)
 
-1. The verbatim Figma component description (designer-authored prose).
-2. A generated `## Reference` section with: variants table, props table, slots table, tokens table.
-3. A generated `## Notes` section listing each entry of `Component.notes` as a bullet — emitted only when the array is non-empty, included inside the delimited generated portion.
-4. Optional sections added by transforms (e.g. `## Accessibility notes` injected by an `annotate` transform).
+`composition` lists every distinct sub-component name referenced in the schematic (alphabetical). It enables registry-style queries like "what uses Icon?" without parsing the body.
 
-The body's generated portion is delimited by `<!-- designspec:reference:start -->` and `<!-- designspec:reference:end -->` so users can add their own prose around it without losing it on regeneration.
+`source.pulledAt` is **never** written to the file — emitters MUST strip it.
 
-### Stability rules
+### Body shape
 
-- Keys in YAML are sorted alphabetically except for the explicit ordering above.
-- Arrays are sorted by `name` where applicable; variant value order preserves Figma's order.
+```md
+# {Component.name}
+
+{designer description verbatim, or this line is omitted if Component.description is missing}
+
+<!-- designspec:reference:start -->
+
+## Schematic
+
+` ` `xml
+{schematic per § Schematic Grammar below}
+` ` `
+
+## Variants
+(omitted if no variants)
+
+| axis | values | default |
+| --- | --- | --- |
+| tone | primary, secondary, danger | primary |
+| size | sm, md, lg | md |
+
+### Non-default combinations
+(omitted unless VariantMatrix.entries has non-default overrides)
+
+- `tone=danger, size=lg` — uses tokens spacing.lg, color.danger.bold
+
+## Props
+(omitted if no props)
+
+| name | kind | default | allowed |
+| --- | --- | --- | --- |
+| disabled | boolean | false | — |
+| label | text | Click me | — |
+| leadingIcon | instanceSwap | — | Icon |
+
+## Slots
+(omitted if no slots)
+
+| name | preferred | default content | description |
+| --- | --- | --- | --- |
+| caption | — | no | — |
+
+## Tokens
+(omitted if no tokensUsed; grouped by token-name first segment — see § Token Grouping below)
+
+**Color**
+- `background` → `color.surface.default`
+
+**Spacing**
+- `paddingX` → `spacing.md`
+
+## Notes
+(omitted if Component.notes is empty)
+
+- Slot 'icon' is only present on variant tone=primary
+
+## Source
+
+- Figma file `abc123` @ version `9876`
+- Node `123:456`
+- Generated by `designspec` v0.1.0, schema v1
+
+<!-- designspec:reference:end -->
+```
+
+Section ordering is fixed and deterministic. Sections without content are omitted entirely (no empty headings, no placeholder text). The `Source` section always renders and always appears last. Transforms may inject additional sections (e.g. `## Accessibility notes` from an `annotate` transform) — these appear after `## Notes` and before `## Source`.
+
+The body's generated portion is delimited by `<!-- designspec:reference:start -->` and `<!-- designspec:reference:end -->` so users can interleave their own prose around it without losing it on regeneration.
+
+### Schematic Grammar
+
+The schematic is a small XML-shaped DSL. It is **not** XML in the strict sense (it has its own attribute disambiguation rules) and it is **not** code in any framework. Render inside a fenced block with the `xml` language tag.
+
+#### Allowed elements
+
+Exactly four element kinds. Anything else is invalid output.
+
+| Element | Form | Purpose |
+|---|---|---|
+| `<ComponentName>` | open + close, or self-closing | The component itself (root) or an instance of another design-system component (child) |
+| `<Slot>` | self-closing only | A named insertion point on the component |
+| `<Region>` | open + close only | A semantic grouping (Figma auto-layout frame with a meaningful name) |
+| `<Text>` | open + close only, content = literal | Designer-authored hard-coded text that is *not* a text prop |
+
+No HTML tags. No `<div>`, `<span>`, `<section>`, `<flex>`, `<grid>`. No JSX-isms (`<>...</>`, `<Fragment>`). No XML comments.
+
+#### Attribute grammar — root component tag
+
+Disambiguation rules, evaluated **in order**, first match wins:
+
+| # | Pattern | Meaning | Example |
+|---|---|---|---|
+| 1 | `name?` (no `=`, name ends with `?`) | Boolean prop | `disabled?` |
+| 2 | `name="<Comp>"` or `name="<CompA\|CompB>"` (value wrapped in `<...>`) | Instance-swap prop with allowed components | `leadingIcon="<Icon>"` |
+| 3 | `name="a\|b\|c"` (value contains `\|`, not in angle brackets) | Variant axis with N values | `tone="primary\|secondary\|danger"` |
+| 4 | `name="value"` (any other value, including empty `""`) | Text prop, value = inline default hint | `label="Click me"`, `subtitle=""` |
+
+**Defaults are not encoded in the schematic** for variants or boolean props — the reference tables are canonical. Text props show their default inline when safe (rule 4); when the default contains `|`, `<`, `>`, or `&`, the schematic emits `name=""` and the Props table holds the real default. A text default containing `"` is XML-escaped as `&quot;`.
+
+A "variant axis" with only one value is degenerate and is filtered at the IR level — it cannot appear in the schematic.
+
+**Attribute order on the root tag:**
+
+1. Variant axes — in Figma's variant-property order.
+2. Boolean props — alphabetical by name (excluding the `?`).
+3. Text props — alphabetical.
+4. Instance-swap props — alphabetical.
+
+#### `<Slot>` attributes
+
+| Attribute | Required | Form | Meaning |
+|---|---|---|---|
+| `name` | yes | `name="title"` | Slot name (sanitized; trailing `#0:N` IDs stripped) |
+| `preferred` | no | `preferred="Icon"` or `preferred="Icon\|IconLg"` | Allowed/preferred component types |
+| `default` | no | bare flag `default` | Figma ships default content (`hasDefaultContent: true`) |
+
+Always self-closing. Attribute order: `name`, `preferred`, `default`.
+
+#### `<Region>` attributes
+
+| Attribute | Required | Form | Meaning |
+|---|---|---|---|
+| `name` | yes | `name="actions"` | Semantic name from the Figma frame name |
+
+Region names are **semantic** ("actions", "header", "footer", "meta"), never positional ("left", "top-right"). Has children, otherwise omit the Region entirely.
+
+#### `<Text>` content
+
+`<Text>literal</Text>`. Used only when the designer placed a text node that is *not* a text prop (rare in well-structured files). XML-escape `&`, `<`, `>` in the content.
+
+#### Nested component instances
+
+`<ChildComponent />` inside the root. **No attributes are allowed on nested instances in v1** — instance overrides are not flattened (see [v1 scope](./v1-scope.md)). The composed component's full surface lives in *its own* MDX file.
+
+#### Reserved for v2
+
+- `<Repeat name="..." of="..." count="N" />` — variable-count collections. Held until Figma exposes a native concept; same rationale as native-Slots-only.
+- Attributes on nested `<ComponentName />` — for instance-override flattening when v2 lifts the no-flatten rule.
+
+#### Formatting & whitespace
+
+| Rule | Value |
+|---|---|
+| Indent | 2 spaces |
+| Self-closing form | ` />` (space before slash) |
+| Code-fence language tag | `xml` |
+| Trailing newline inside fence | exactly one |
+| Attribute quoting | always double quotes |
+| Empty element with no attrs/children | `<Name />` |
+| Children order | Figma's natural reading order (top-to-bottom in auto-layout, left-to-right within a row) |
+
+### Scope contract
+
+A component spec describes the surface of *this* component only:
+
+- its own variants, props, slots, and token bindings;
+- which design-system components it composes (by name, in `composition` and as nested tags in the schematic).
+
+It does **not** include any descendant component's variants, props, slots, or tokens. A nested instance appears in the schematic as `<ChildComponent />`; the child's surface lives in `child-component.mdx`.
+
+This is enforceable from the format: the schematic grammar disallows attributes on nested instances and offers no place to inline descendant detail. Descendant-leak is structurally inexpressible.
+
+### Token grouping
+
+In the body's `## Tokens` section, group tokens by the first segment of `tokenName`:
+
+| First segment of `tokenName` | Group label |
+|---|---|
+| `color`, `colour` | Color |
+| `spacing`, `space` | Spacing |
+| `typography`, `font`, `text` | Typography |
+| `radius`, `border` | Border |
+| `shadow`, `effect` | Effect |
+| anything else | Other |
+
+Within a group, sort alphabetically by `property`. The frontmatter `tokensUsed` array does **not** carry the group label — grouping is a presentation concern derived deterministically from the token name.
+
+### Worked examples
+
+**Atomic:**
+
+```xml
+<Spinner size="sm|md|lg" tone="neutral|brand" />
+```
+
+**Leaf with slots and props:**
+
+```xml
+<Button tone="primary|secondary|danger" size="sm|md|lg" disabled? loading? leadingIcon="<Icon>">
+  <Slot name="label" />
+</Button>
+```
+
+**Slot-rich:**
+
+```xml
+<Card elevation="low|mid|high">
+  <Slot name="image" preferred="Image" />
+  <Slot name="title" default />
+  <Slot name="body" />
+  <Slot name="actions" preferred="Button" />
+</Card>
+```
+
+**Composing other components:**
+
+```xml
+<HeaderMobile sidebar="open|close" size="s|l" state="default|hover">
+  <LogoWrapperMobile />
+  <Slot name="title" />
+  <Region name="actions">
+    <IconButton />
+    <IconButton />
+  </Region>
+</HeaderMobile>
+```
+
+### Determinism rules
+
 - **No timestamps in emitted output.** The IR carries `source.pulledAt` so the change manifest can record when the pull happened, but emitters MUST strip it before writing. Frontmatter does not include `generatedAt`. The only field that may differ between two runs against an unchanged Figma file is `source.fileVersion`, and only when Figma itself reports a new version.
+- Top-level frontmatter keys appear in this order: `designspec`, `component`. Within `designspec`: `schemaVersion`, `source`. Within `source`: `fileId`, `fileVersion`, `nodeId`. Within `component`: `name`, `variants`, `props`, `slots`, `tokensUsed`, `composition`.
+- Inside arrays of objects (`variants`, `props`, `slots`, `tokensUsed`), each object emits its fields in the order shown in the example above.
+- `variants` array preserves Figma's variant-property order. `props`, `slots`, `tokensUsed`, `composition` are sorted alphabetically by `name` / `property` / element.
+- Schematic root-tag attribute order is per § Attribute grammar.
+- Body section order is fixed: Schematic → Variants → Props → Slots → Tokens → Notes → (transform-injected sections) → Source. Empty sections are omitted.
 
 ## Transforms
 
