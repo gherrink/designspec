@@ -4,14 +4,16 @@
  *
  * T-5-01 (Information Disclosure) mitigation:
  *   - Drops `source.pulledAt` (volatile timestamp; breaks determinism).
- *   - Drops `source.fileName` and `source.designspecVersion` (not part of
- *     the per-component frontmatter shape).
+ *   - Drops `source.fileName` (not part of the per-component frontmatter shape).
+ *   - KEEPS `source.designspecVersion` (D8-30 — flows through to the Source
+ *     body section per D8-19; was dropped pre-Phase-8).
  *   - Strips `Slot.nodeId` from every slot (D2-23 invariant — emitters MUST
  *     NOT serialize this field).
  *
  * Determinism:
  *   - Pre-sorts `Component.props` and `Component.slots` by name (ASCII).
  *   - Pre-sorts `Component.tokensUsed` by (property, tokenName) ASCII tuple.
+ *   - Pre-sorts `Component.composition` by name (ASCII) (D8-04 strip side).
  *   - DOES NOT sort `VariantMatrix.axes[].values` (Figma order preserved).
  *   - DOES NOT sort `Component.notes` (transform-author order preserved).
  *
@@ -22,6 +24,8 @@ import type { Component, Ir, Slot } from '@designspec/core'
 export interface SerializableIrSource {
   fileId: string
   fileVersion: string
+  // D8-30: designspecVersion flows through for the Source body section (D8-19).
+  designspecVersion: string
 }
 
 export interface SerializableSlot {
@@ -32,8 +36,12 @@ export interface SerializableSlot {
   // nodeId intentionally absent (T-5-01 / D2-23 invariant)
 }
 
-export interface SerializableComponent extends Omit<Component, 'slots'> {
+export interface SerializableComponent extends Omit<Component, 'slots' | 'composition'> {
   slots: SerializableSlot[]
+  // D8-04 strip side: composition is ALWAYS present after strip (sorted; possibly empty);
+  // the omit-empty-arrays rule for frontmatter output (D8-08) happens downstream in
+  // buildFrontmatterValue (Plan 06). Strip stays type-stable.
+  composition: string[]
 }
 
 export interface SerializableIr {
@@ -55,6 +63,7 @@ export function stripForEmit(ir: Ir): SerializableIr {
     source: {
       fileId: ir.source.fileId,
       fileVersion: ir.source.fileVersion,
+      designspecVersion: ir.source.designspecVersion,
     },
     components: ir.components.map<SerializableComponent>(c => ({
       ...c,
@@ -64,6 +73,11 @@ export function stripForEmit(ir: Ir): SerializableIr {
         const pc = cmpStr(a.property, b.property)
         return pc !== 0 ? pc : cmpStr(a.tokenName, b.tokenName)
       }),
+      // D8-04 (strip side): sort composition alphabetically; default to []
+      // for legacy fixtures that omit the field. The omit-empty rule for
+      // frontmatter output is handled downstream in buildFrontmatterValue
+      // (D8-08 / Plan 06) — strip stays type-stable.
+      composition: [...(c.composition ?? [])].sort(cmpStr),
       // variants & notes intentionally preserved verbatim
     })),
   }
