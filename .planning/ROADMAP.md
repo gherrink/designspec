@@ -149,10 +149,28 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] 07-07-PLAN.md — Wave 3 (TDD): e2e tests — tmpProject helper + 4 committed Figma JSON fixtures; ROADMAP success criteria #1, #2, #3, #4, #6 + partial-failure
 - [x] 07-08-PLAN.md — Wave 3: bin shim + src/cli.ts entry + README.md + bundled minor changeset (0.5.0 → 0.6.0)
 
-### Phase 8: Documentation & worked example
+### Phase 8: Rewrite MDX emitter for new spec format
+**Goal:** Rewrite `@designspec/mdx` to produce the new component-spec format defined in [ADR-0008](../docs/adr/0008-component-spec-format.md) and [`docs/technical-spec.md` § MDX Output Format](../docs/technical-spec.md). Output must include the XML-shaped schematic, the new frontmatter shape (with `composition`, omitted-empty-arrays), the ordered body sections (Schematic → Variants → Props → Slots → Tokens → Notes → Source), and enforce the scope contract (no descendant data). See [`docs/v1-scope.md` § MDX output](../docs/v1-scope.md) for scope context and [ADR-0002](../docs/adr/0002-mdx-for-component-specs.md) as the parent ADR. Smoketest output that motivated the rewrite is at `/home/maurice/tmp/designspec-smoketest/specs/header-mobile.mdx` — the new emitter must produce a clean, scoped spec for that component.
+**Depends on**: Phase 5 (`@designspec/mdx` shipped 2026-05-08 — Phase 8 rewrites its emitter output format to the new ADR-0008 contract; package surface and integration points already exist).
+**Requirements**: REQ-mdx-emit (output-format acceptance superseded by ADR-0008), REQ-non-functional (determinism + portability + semver-stable output format), REQ-constraints (IR + MDX schemas exported as TypeScript — Plan 01 extends Component / VariantMatrix additively), REQ-component-extract (Plan 02 extends the figma extractor for INSTANCE-descendant composition + per-axis variant default — additive to Phase 4).
+**Success Criteria** (what must be TRUE):
+  1. Emitted MDX matches the format contract in ADR-0008 (frontmatter shape, body section order, omitted-empty-arrays rule).
+  2. Schematic block is XML-shaped per the technical-spec format reference.
+  3. Scope contract enforced: no descendant component data leaks into a component's spec.
+  4. `header-mobile` smoketest produces a clean, scoped spec readable by an LLM coding agent without confusion.
+**Plans:** 7 plans
+- [ ] 08-01-PLAN.md — Wave 1 (TDD): Core IR additions — Component.composition + VariantMatrix.axes[].default (D8-01, D8-02, D8-06)
+- [ ] 08-02-PLAN.md — Wave 2 (TDD): Figma extractor + normalizer extensions — INSTANCE-descendant collection (D8-04) + per-axis defaultValue threading via post-mutation (D8-05, Pitfall 6)
+- [ ] 08-03-PLAN.md — Wave 2: MDX Wave 0 — extend 7 IR fixtures + new header-mobile.ts IR fixture + scaffold RED test files for schematic/tokenGrouping/source (D8-34, D8-35, D8-38)
+- [ ] 08-04-PLAN.md — Wave 3 (TDD): Frontmatter layer extensions — keyOrder (D8-07/D8-09) + stripForEmit designspecVersion plumb-through (D8-30, Pitfall 1 test inversion) + composition sort
+- [ ] 08-05-PLAN.md — Wave 3 (TDD): New body modules — schematic.ts (D8-20..D8-26) + tokenGrouping.ts (D8-27, Pitfall 3) + source.ts (D8-19)
+- [ ] 08-06-PLAN.md — Wave 4: Replace tables.ts + compose.ts + render.ts + update tests + replace 3 MDX goldens + new header-mobile.mdx golden (D8-08, D8-12, D8-13, D8-15, D8-31, D8-33, D8-35)
+- [ ] 08-07-PLAN.md — Wave 5: docs/examples/component-spec.mdx canonical example (D8-37) + CLI e2e verify (D8-36 / Pitfall 7) + bundled minor changeset (D8-42)
+
+### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
-**Depends on**: Phase 7 (the worked example exercises the integrated CLI).
-**Requirements**: None — Phase 8 carries no new functional requirements; it satisfies v1 acceptance criteria #5 and #8, which gate v1 release but don't introduce new code surface.
+**Depends on**: Phase 8 (the MDX format reference must document the new spec format from Phase 8's rewrite, not the legacy shape).
+**Requirements**: None — Phase 9 carries no new functional requirements; it satisfies v1 acceptance criteria #5 and #8, which gate v1 release but don't introduce new code surface.
 **Success Criteria** (what must be TRUE):
   1. **Documentation coverage** (v1 acceptance criterion #8): repository docs cover install, configure, pull, validate, write transforms, and designer guidelines (the last documenting the design conventions that make output useful, per the "garbage in, garbage out" principle).
   2. **Worked example** (v1 acceptance criterion #5): an `examples/basic` directory contains a runnable example whose docs walk through Figma change → `designspec pull` → agent prompt → resulting code change.
@@ -163,7 +181,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel) → 7 → 8.
+Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel) → 7 → 8 → 9.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -171,7 +189,8 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 2. Core IR & interfaces | 0/7 | Planned | - |
 | 3. Pipeline & built-in transforms | 7/7 | Complete   | 2026-05-07 |
 | 4. Figma source adapter | 10/10 | Complete   | 2026-05-08 |
-| 5. MDX emitter | 0/TBD | Not started | - |
+| 5. MDX emitter | 6/6 | Complete   | 2026-05-08 |
 | 6. Style Dictionary emitter | 1/7 | In Progress|  |
 | 7. CLI integration | 8/8 | Complete   | 2026-05-10 |
-| 8. Documentation & worked example | 0/TBD | Not started | - |
+| 8. Rewrite MDX emitter for new spec format | 0/7 | Planned | - |
+| 9. Documentation & worked example | 0/TBD | Not started | - |
