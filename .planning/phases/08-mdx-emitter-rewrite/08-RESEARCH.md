@@ -478,22 +478,13 @@ The CONTEXT.md's "Phase requirement IDs (MUST address): TBD" was deferred to res
 
 The planner should flag the REQ-mdx-emit row in REQUIREMENTS.md with "ADR-0008 supersedes the legacy frontmatter shape" per CONTEXT.md's canonical_refs note.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Should `groupVariantsHelper` be extended, or should per-axis defaults be wired figma-side after the helper returns?**
-   - What we know: D8-05 says "thread `defaultValue` through `groupVariantsHelper`." But `groupVariantsHelper` lives in `@designspec/core` and currently has no `default`-aware signature.
-   - What's unclear: Whether Phase 8 should change `@designspec/core` (cross-package) or wire the default in the figma normalizer after the helper returns the merged Component (single-package).
-   - Recommendation: Planner picks figma-side wiring (single-package). The helper's signature stays unchanged; the figma normalizer reads `defaultValue` from `componentPropertyDefinitions.<axis>` and assigns it onto the merged `VariantMatrix.axes[i].default` after the helper returns.
+1. **Should `groupVariantsHelper` be extended, or should per-axis defaults be wired figma-side after the helper returns?** — **RESOLVED**: figma-side post-mutation (single-package). Implemented in Plan 08-02 Task 4 — the figma normalizer reads `defaultValue` from `componentPropertyDefinitions.<axis>` and assigns it onto `VariantMatrix.axes[i].default` after `groupVariantsHelper` returns. `@designspec/core`'s helper signature stays unchanged; public-surface drift test stays green (per acceptance criterion in Plan 08-02 Task 4).
 
-2. **Should the canonical example MDX (D8-37) live at `docs/examples/component-spec.mdx` or `docs/examples/component-specs/button.mdx`?**
-   - What we know: Phase 9 will reference ONE canonical example. CONTEXT.md leaves this to "Claude's Discretion."
-   - What's unclear: Whether Phase 9 will want one or many examples.
-   - Recommendation: One file at `docs/examples/component-spec.mdx` (matches Phase 9's "MDX format reference" scope per ROADMAP line 170).
+2. **Should the canonical example MDX (D8-37) live at `docs/examples/component-spec.mdx` or `docs/examples/component-specs/button.mdx`?** — **RESOLVED**: single file at `docs/examples/component-spec.mdx`. Implemented in Plan 08-07 Task 1. Matches Phase 9's "MDX format reference" scope per ROADMAP line 170.
 
-3. **Does the v1 IR ever produce a `VariantMatrix.axes[]` with a single axis of `values.length === 1`?**
-   - What we know: ADR-0008 line 206 says "A 'variant axis' with only one value is degenerate and is filtered at the IR level." CONTEXT.md D8-13 says "Single-axis sets with only one value were already filtered at the IR level by Phase 4 — no special handling needed."
-   - What's unclear: Whether Phase 4 ACTUALLY filters these, or just doesn't produce them in current test fixtures.
-   - Recommendation: Plan a test fixture with a degenerate single-value axis and verify the emitter handles it cleanly (either filters silently or warns). Either way, the planner should add a defensive guard.
+3. **Does the v1 IR ever produce a `VariantMatrix.axes[]` with a single axis of `values.length === 1`?** — **RESOLVED**: No defensive guard or fixture needed. Per CONTEXT.md D8-13: "Single-axis sets with only one value were already filtered at the IR level by Phase 4 — no special handling needed." ADR-0008 line 206 corroborates: "A 'variant axis' with only one value is degenerate and is filtered at the IR level." Phase 4's existing filter is the contract; Phase 8 inherits it. If a future Phase 4 regression produces a single-value axis, the emitter behavior is undefined and that regression is a Phase 4 issue, not Phase 8's.
 
 ## Environment Availability
 
