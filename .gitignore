@@ -24,3 +24,7 @@ Thumbs.db
 # Changesets — markdown changesets ARE committed (consumed by `pnpm changeset version`).
 # Ignore only the optional pre-release state file; keep all other artefacts tracked.
 .changeset/pre.json
+
+# TODOs local tracking
+TODO.md
+.planning/PROPOSAL-*
