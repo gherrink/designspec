@@ -112,7 +112,7 @@ export function defaultNormalizer(
 
   for (const [setKey, setNode] of setNodesByKey) {
     const setName = normalizeComponentName(setNode.name)
-    const { axisName, axisKey, secondaryAxisNames } = pickVariantAxis(setNode, setName, log)
+    const { axisName, axisKey, secondaryAxisNames, primaryDefaultValue } = pickVariantAxis(setNode, setName, log)
 
     const { ir: nextIr, issues } = groupVariantsHelper(
       irShell(collections, components, input),
@@ -141,6 +141,20 @@ export function defaultNormalizer(
         merged.notes.push(note)
       }
     }
+
+    // D8-05 (post-mutation per RESEARCH.md Pitfall 6): thread the primary
+    // axis's `defaultValue` into the merged Component's `variants.axes[0].default`.
+    //
+    //   - If Figma supplied a string AND it appears in axes[0].values: assign.
+    //   - Otherwise: omit `default` AND emit a warn Issue. No first-value
+    //     synthesis (D8-05 explicit prohibition).
+    //
+    // The validation reads the post-merge `axes[0].values` (which is what the
+    // helper synthesized from variant-sibling Figma names) so the check
+    // catches drift between the property-definition `variantOptions` and the
+    // child names that actually shipped (Figma's variant-set metadata can
+    // disagree with the property def in degenerate fixtures).
+    applyAxisDefault(components, setName, primaryDefaultValue, log)
   }
 
   // Step 7: assemble final IR with a fresh pulledAt timestamp.
@@ -182,18 +196,36 @@ function buildTokenIdLookup(response: GetLocalVariablesResponse): Map<string, st
  * - Two-or-more → emit `warn` Issue (Open Question 2 RESOLVED) and pick the
  *   FIRST in iteration order; the rest are surfaced via `secondaryAxisNames`
  *   for the caller to attach to the merged Component's `notes`.
+ *
+ * Also surfaces the raw `defaultValue` of the primary VARIANT property
+ * definition (D8-05). The caller validates and post-mutates the merged
+ * Component's `variants.axes[0].default` per RESEARCH.md Pitfall 6 — the
+ * post-mutation pattern keeps `groupVariantsHelper`'s signature in
+ * `@designspec/core` unchanged (zero cross-package surface drift). When the
+ * primary VARIANT entry is absent (the `variantEntries.length === 0`
+ * fallback), `primaryDefaultValue` is undefined.
  */
 function pickVariantAxis(
   setNode: FigmaComponentNode,
   setName: string,
   log: Logger,
-): { axisName: string, axisKey: string, secondaryAxisNames: string[] } {
+): {
+  axisName: string
+  axisKey: string
+  secondaryAxisNames: string[]
+  primaryDefaultValue: string | undefined
+} {
   const cpd = setNode.componentPropertyDefinitions ?? {}
   const variantEntries = Object.entries(cpd).filter(([, def]) => def.type === 'VARIANT')
   if (variantEntries.length === 0) {
-    return { axisName: 'variant', axisKey: 'variant', secondaryAxisNames: [] }
+    return {
+      axisName: 'variant',
+      axisKey: 'variant',
+      secondaryAxisNames: [],
+      primaryDefaultValue: undefined,
+    }
   }
-  const [primaryName] = variantEntries[0]!
+  const [primaryName, primaryDef] = variantEntries[0]!
   const primary = primaryName.toLowerCase()
   const secondary = variantEntries.slice(1).map(([n]) => n)
   if (secondary.length > 0) {
@@ -205,7 +237,18 @@ function pickVariantAxis(
       log,
     )
   }
-  return { axisName: primary, axisKey: primaryName, secondaryAxisNames: secondary }
+  // D8-05: VARIANT defaults are always string-valued in the Figma OpenAPI
+  // contract (variant option names are strings). Coerce-to-string would mask
+  // the type-mismatch warn case downstream; preserve undefined for the
+  // post-mutation validator to drive the "omit + warn" branch.
+  const rawDefault = primaryDef?.defaultValue
+  const primaryDefaultValue = typeof rawDefault === 'string' ? rawDefault : undefined
+  return {
+    axisName: primary,
+    axisKey: primaryName,
+    secondaryAxisNames: secondary,
+    primaryDefaultValue,
+  }
 }
 
 /**
@@ -234,6 +277,69 @@ function extractAxisValueFromFigmaName(figmaName: string, axisKey: string): stri
   if (eq !== -1)
     return figmaName.slice(eq + 1).trim()
   return figmaName
+}
+
+/**
+ * Apply the figma `componentPropertyDefinitions.<axis>.defaultValue` onto
+ * the merged Component's `variants.axes[0].default` (D8-05, post-mutation
+ * pattern per RESEARCH.md Pitfall 6).
+ *
+ * Validation rules:
+ *   - If `defaultValue` is absent (undefined): omit `default` and emit warn.
+ *   - If `defaultValue` is present but NOT in `axes[0].values`: omit `default`
+ *     and emit warn referencing the invalid value (so users can diagnose
+ *     drift between Figma's property def and child names).
+ *   - If `defaultValue` is present AND in `axes[0].values`: assign.
+ *
+ * Per D8-05 there is NO first-value-synthesis fallback — absent / invalid
+ * defaults stay absent so downstream emitters (Phase 8 Plan 03+) can render
+ * the "no default" surface honestly.
+ *
+ * This post-mutation site is the chosen pattern (over extending
+ * `groupVariantsHelper`'s signature in `@designspec/core`) because the
+ * helper is consumed by Phase 3's pipeline `Transform` registry, and adding
+ * a per-axis-default parameter would force every caller — including ones
+ * that have no concept of "axis default" — to thread the extra parameter
+ * through. The figma-side post-mutation is single-package, additive, and
+ * preserves the public-surface drift test for `@designspec/core`.
+ */
+function applyAxisDefault(
+  components: Component[],
+  setName: string,
+  primaryDefaultValue: string | undefined,
+  log: Logger,
+): void {
+  const merged = components.find(c => c.name === setName)
+  if (!merged || !merged.variants || merged.variants.axes.length === 0) {
+    // No merged Component (e.g. fewer than 2 variant siblings — helper returned
+    // unchanged IR + info Issue) or no axes to mutate. Nothing to do.
+    return
+  }
+  const primaryAxis = merged.variants.axes[0]!
+  if (primaryDefaultValue === undefined) {
+    routeIssue(
+      warn(
+        `variant set '${setName}': source defaultValue is missing on the primary axis '${primaryAxis.name}'; omitting default`,
+        { componentName: setName },
+      ),
+      log,
+    )
+    return
+  }
+  if (!primaryAxis.values.includes(primaryDefaultValue)) {
+    routeIssue(
+      warn(
+        `variant axis '${primaryAxis.name}' on '${setName}': source defaultValue '${primaryDefaultValue}' is not one of [${primaryAxis.values.join(', ')}]; omitting default`,
+        { componentName: setName },
+      ),
+      log,
+    )
+    return
+  }
+  // Valid — set the per-axis default. This mutates the merged Component in
+  // place; the IR is then re-assembled in Step 7 from the same `components`
+  // array.
+  primaryAxis.default = primaryDefaultValue
 }
 
 /**

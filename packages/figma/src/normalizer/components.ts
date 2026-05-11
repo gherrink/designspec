@@ -1,5 +1,7 @@
 import type { Component, Issue, Logger } from '@designspec/core'
-import type { FigmaComponentMeta, FigmaComponentNode } from '../client/types.ts'
+import type { FigmaComponentMeta, FigmaComponentNode, FigmaNodeBase } from '../client/types.ts'
+import { warn } from '@designspec/core'
+import { collectInstanceDescendants } from '../extractor/components.js'
 import { normalizeComponentName } from './names.js'
 import { extractProps } from './props.js'
 import { extractSlots } from './slots.js'
@@ -49,6 +51,13 @@ export function normalizeComponent(
   // Compose tokensUsed (D4-17, D4-18, D4-19, D4-20)
   const tokensUsed = extractTokenRefs(componentNode, tokenIdLookup, issues)
 
+  // Compose composition (D8-04): walk INSTANCE descendants, resolve via
+  // componentKeyToName, dedup by name, sort alphabetical. Slot-boundary stop
+  // is enforced inside collectInstanceDescendants. Unresolved keys emit a
+  // warn Issue (out-of-scope reference) — the figma adapter boundary stamps
+  // source: 'source' per D4-29.
+  const composition = extractComposition(componentNode, componentKeyToName, issues)
+
   // Description from metadata Record (Pitfall 4 + D4-22 verbatim)
   const description = componentMeta[componentNode.key]?.description
   const hasDescription = typeof description === 'string' && description.length > 0
@@ -69,7 +78,62 @@ export function normalizeComponent(
     // for COMPONENT_SET children via groupVariantsHelper.
     variants: null,
     notes: [],
+    composition,
   }
 
   return { component, issues }
+}
+
+/**
+ * Read componentKey / componentId off an INSTANCE-typed FigmaNodeBase. The
+ * Figma REST API ships both fields on INSTANCE nodes but `FigmaNodeBase` only
+ * declares the universal fields (D4-04 — minimal type surface). Cast through
+ * unknown to read the instance-specific fields without polluting the base
+ * type. `componentKey` is the cross-file-stable lookup key (Pitfall 7);
+ * `componentId` is the in-file numeric node id (fallback).
+ */
+function readInstanceKey(node: FigmaNodeBase): string | undefined {
+  const raw = node as unknown as { componentKey?: unknown, componentId?: unknown }
+  if (typeof raw.componentKey === 'string')
+    return raw.componentKey
+  if (typeof raw.componentId === 'string')
+    return raw.componentId
+  return undefined
+}
+
+/**
+ * Resolve INSTANCE descendants → composition names list (D8-04).
+ *
+ *  - Walk via `collectInstanceDescendants` (slot-boundary stop enforced).
+ *  - Resolve each instance's componentKey via `componentKeyToName.get(...)`.
+ *  - Out-of-scope keys → push a warn Issue (no `source` stamp — caller stamps).
+ *  - Dedup by name (Set).
+ *  - Sort alphabetical (ASCII lexicographic, matching `stripForEmit` precedent).
+ */
+function extractComposition(
+  componentNode: FigmaComponentNode,
+  componentKeyToName: Map<string, string>,
+  issues: Omit<Issue, 'source'>[],
+): string[] {
+  const instances = collectInstanceDescendants(componentNode)
+  const names = new Set<string>()
+  for (const instance of instances) {
+    const key = readInstanceKey(instance)
+    if (key === undefined) {
+      // No componentKey/Id at all — silently skip (extremely defensive — the
+      // Figma REST API is contractually obligated to provide one on INSTANCE).
+      continue
+    }
+    const resolved = componentKeyToName.get(key)
+    if (resolved) {
+      names.add(resolved)
+    }
+    else {
+      issues.push(warn(
+        `component '${componentNode.name}' references out-of-scope sub-component (key=${key})`,
+        { componentName: componentNode.name },
+      ))
+    }
+  }
+  return [...names].sort()
 }
