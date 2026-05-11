@@ -23,8 +23,15 @@ export const singleButtonWithNotes = {
       props: [],
       slots: [],
       tokensUsed: [],
-      variants: null,
+      // Phase 8 D8-01 / D8-05: axes[0].default populated to exercise the
+      // populated-default path (frontmatter `default` key emitted; Variants
+      // table `default` column non-empty).
+      variants: {
+        axes: [{ name: 'tone', values: ['primary', 'secondary'], default: 'primary' }],
+        entries: {},
+      },
       notes: ['Zebra: first note (intentionally non-alphabetical)', 'Apple: second note', 'Mango: third note'],
+      composition: [],
     },
   ],
 } satisfies Ir

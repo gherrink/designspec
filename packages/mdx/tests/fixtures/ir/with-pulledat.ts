@@ -24,6 +24,7 @@ export const withPulledAt = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
   ],
 } satisfies Ir

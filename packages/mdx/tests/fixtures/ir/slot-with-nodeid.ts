@@ -31,6 +31,7 @@ export const slotWithNodeId = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      composition: [],
     },
   ],
 } satisfies Ir
