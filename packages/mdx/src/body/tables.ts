@@ -20,8 +20,8 @@
  *     `description` is the slot description or `—`.
  *
  * Tokens are NOT a table in Phase 8 (per D8-18); compose.ts renders tokens as a
- * group-headed bullet list via `tokenGrouping.ts`. The legacy `renderTokensTable`
- * has been REMOVED.
+ * group-headed bullet list via `tokenGrouping.ts`. The legacy tokens-table
+ * renderer has been REMOVED from this module.
  *
  * Each renderer returns a Markdown table block (header + separator + rows + trailing
  * newline) when its input is non-empty, OR the empty string when input is empty/null.
