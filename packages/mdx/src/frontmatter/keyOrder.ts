@@ -6,10 +6,10 @@
  *
  *   Top level:    designspec → component
  *   designspec.*: schemaVersion → source
- *   component.*:  name → variants → props → slots → tokensUsed
+ *   component.*:  name → variants → props → slots → tokensUsed → composition  (D8-07)
  *   prop.*:       name → kind → default → allowedComponents
- *   slot.*:       name → description → preferredComponents → hasDefaultContent
- *   variant.*:    name → values
+ *   slot.*:       name → preferredComponents → hasDefaultContent → description  (D8-09)
+ *   variant.*:    name → values → default  (D8-09)
  *   tokenRef.*:   property → tokenName
  *   source.*:     fileId → fileVersion → nodeId
  *
@@ -37,6 +37,7 @@ const COMPONENT_ORDER: Record<string, number> = {
   props: 2,
   slots: 3,
   tokensUsed: 4,
+  composition: 5,
 }
 // Prop-field ordering (matches docs/technical-spec.md:246-283 shape):
 //   name → kind → default → allowedComponents
@@ -46,18 +47,19 @@ const PROP_FIELD_ORDER: Record<string, number> = {
   default: 2,
   allowedComponents: 3,
 }
-// Slot-field ordering:
-//   name → description → preferredComponents → hasDefaultContent
+// Slot-field ordering (D8-09 — reordered from Phase 5):
+//   name → preferredComponents → hasDefaultContent → description
 const SLOT_FIELD_ORDER: Record<string, number> = {
   name: 0,
-  description: 1,
-  preferredComponents: 2,
-  hasDefaultContent: 3,
+  preferredComponents: 1,
+  hasDefaultContent: 2,
+  description: 3,
 }
-// Variant-axis ordering: name → values
+// Variant-axis ordering: name → values → default (D8-09)
 const VARIANT_FIELD_ORDER: Record<string, number> = {
   name: 0,
   values: 1,
+  default: 2,
 }
 // TokenRef-field ordering: property → tokenName
 const TOKEN_FIELD_ORDER: Record<string, number> = {

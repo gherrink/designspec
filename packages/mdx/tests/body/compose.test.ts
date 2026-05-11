@@ -19,6 +19,8 @@ const empty = {
   tokensUsed: [],
   variants: null,
   notes: [],
+  // Phase 8 D8-04: SerializableComponent now requires composition (always present after strip).
+  composition: [],
 } as typeof button
 
 describe('composeBody (D5-07, T-5-02)', () => {

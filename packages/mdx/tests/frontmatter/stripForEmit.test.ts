@@ -17,10 +17,9 @@ describe('stripForEmit (D5-11, T-5-01)', () => {
     expect(Object.keys(r.source).sort()).toEqual(['designspecVersion', 'fileId', 'fileVersion'])
     expect((r.source as any).pulledAt).toBeUndefined()
     expect((r.source as any).fileName).toBeUndefined()
-    // RED-phase cast-through-unknown so the file typechecks before Task 3 lands
-    // the SerializableIrSource.designspecVersion field (D8-30). GREEN code path
-    // exercises the typed access via r.source.designspecVersion.
-    expect((r.source as unknown as { designspecVersion?: string }).designspecVersion).toBe('0.1.0')
+    // D8-30: SerializableIrSource.designspecVersion is typed; the body Source
+    // section (D8-19, Plan 06) reads this value verbatim.
+    expect(r.source.designspecVersion).toBe('0.1.0')
   })
   it('test 2 — strips Slot.nodeId from every slot', () => {
     const r = stripForEmit(slotWithNodeId)
