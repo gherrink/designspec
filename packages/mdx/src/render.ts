@@ -91,9 +91,12 @@ export function renderComponent(input: RenderComponentInput): RenderComponentRes
 
   // composeBody handles description + delimited reference block + notes + T-5-02
   // detection. Forward existingFile so spliceReference can preserve user prose.
+  // Phase 8: composeBody signature now requires source + schemaVersion (D8-19 / D8-31).
   const bodyResult = composeBody({
     description: input.component.description,
     component: input.component,
+    source: input.source,
+    schemaVersion: input.schemaVersion,
     existingFile: stripFrontmatter(input.existingFile),
   })
 
