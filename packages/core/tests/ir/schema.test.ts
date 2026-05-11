@@ -51,6 +51,7 @@ function buildComponent(overrides: Record<string, unknown> = {}): Component {
     tokensUsed: [],
     notes: [],
     variants: null,
+    composition: [],
   }
   return { ...base, ...overrides } as unknown as Component
 }

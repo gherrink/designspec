@@ -87,6 +87,17 @@ export interface Component {
   variants: VariantMatrix | null
   /** Human-readable annotations rendered into the emitted MDX body. */
   notes: string[]
+  /**
+   * Sub-component names referenced inside this component (D8-01 / ADR-0008).
+   *
+   * Populated by the figma extractor's INSTANCE-descendant walk in Phase 8 Plan 02;
+   * alphabetized; deduplicated. Optional at the type level so existing producers and
+   * fixtures don't need to be updated atomically with this declaration (must_haves
+   * "purely additive type-level change"). Once Plan 02 lands, every producer will
+   * always emit a (possibly empty) array; the emitter omits the corresponding
+   * frontmatter key when the array is empty or absent (D8-08).
+   */
+  composition?: string[]
 }
 
 /**
@@ -123,7 +134,14 @@ export interface TokenReference {
 }
 
 export interface VariantMatrix {
-  axes: { name: string, values: string[] }[]
+  /**
+   * Per-axis declaration. `default` (D8-01 / ADR-0008) is the optional default
+   * value for this axis — populated when Figma's
+   * `componentPropertyDefinitions.<axis>.defaultValue` is set and valid; omitted
+   * otherwise. Emitters render it in the Variants table (D8-13) and frontmatter
+   * (D8-09).
+   */
+  axes: { name: string, values: string[], default?: string }[]
   /**
    * Entries are sparse — only present when distinct from the default.
    * Keyed by axis-value tuple, e.g. `"size=md,tone=primary"`.
