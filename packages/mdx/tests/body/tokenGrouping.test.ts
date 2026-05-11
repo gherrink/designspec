@@ -1,75 +1,89 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { groupTokens } from '../../src/body/tokenGrouping.js'
 
 /**
- * Wave 0 RED scaffold for D8-27 (six-bucket token grouping).
+ * GREEN coverage for D8-27 (six-bucket token grouping).
  *
- * Plan 05 will:
- *   1. Land `packages/mdx/src/body/tokenGrouping.ts` exporting `groupTokens`.
- *   2. Uncomment the import below and convert each `it.todo(...)` to a real `it(...)`
- *      with the concrete assertion described inline.
- *
- * Eventual import (Plan 05 will uncomment):
- *
- *   import { describe, expect, it } from 'vitest'
- *   import { groupTokens } from '../../src/body/tokenGrouping.js'
+ * Converted from Plan 03's `it.todo` Wave 0 scaffold; assertions follow the
+ * inline `// Input: ... Expect: ...` comments verbatim.
  *
  * Analog: packages/mdx/tests/body/tables.test.ts (numbered `it` cases, no
  * setup, pure-function input → output assertions).
  */
-describe('groupTokens (D8-27) — Wave 0 RED scaffold', () => {
+describe('groupTokens (D8-27)', () => {
   // Single-segment dispatch — D8-27 lookup table
-  it.todo(
-    'test 1 — `color.brand.primary` → `Color` group',
-    // Input: [{ property: 'background', tokenName: 'color.brand.primary' }]
-    // Expect: result.has('Color') && result.get('Color')!.length === 1.
-  )
-  it.todo(
-    'test 2 — `spacing.lg` → `Spacing` group',
-    // Input: [{ property: 'paddingX', tokenName: 'spacing.lg' }]
-    // Expect: result.has('Spacing') && result.get('Spacing')!.length === 1.
-  )
-  it.todo(
-    'test 3 — `typography.heading`, `font.body`, `text.label` all map to `Typography` group',
-    // Input: 3 tokens with first segments typography/font/text.
-    // Expect: result.has('Typography') && result.get('Typography')!.length === 3.
-  )
-  it.todo(
-    'test 4 — `radius.md`, `border.thin` both map to `Border` group',
-    // Input: 2 tokens with first segments radius/border.
-    // Expect: result.has('Border') && result.get('Border')!.length === 2.
-  )
-  it.todo(
-    'test 5 — `shadow.elev1`, `effect.blur` both map to `Effect` group',
-    // Input: 2 tokens with first segments shadow/effect.
-    // Expect: result.has('Effect') && result.get('Effect')!.length === 2.
-  )
-  it.todo(
-    'test 6 — `weird.thing` → `Other` group',
-    // Input: [{ property: 'x', tokenName: 'weird.thing' }]
-    // Expect: result.has('Other') && result.get('Other')!.length === 1.
-  )
+  it('test 1 — `color.brand.primary` → `Color` group', () => {
+    const result = groupTokens([{ property: 'background', tokenName: 'color.brand.primary' }])
+    expect(result.has('Color')).toBe(true)
+    expect(result.get('Color')!.length).toBe(1)
+  })
+
+  it('test 2 — `spacing.lg` → `Spacing` group', () => {
+    const result = groupTokens([{ property: 'paddingX', tokenName: 'spacing.lg' }])
+    expect(result.has('Spacing')).toBe(true)
+    expect(result.get('Spacing')!.length).toBe(1)
+  })
+
+  it('test 3 — `typography.heading`, `font.body`, `text.label` all map to `Typography` group', () => {
+    const result = groupTokens([
+      { property: 'headingFont', tokenName: 'typography.heading' },
+      { property: 'bodyFont', tokenName: 'font.body' },
+      { property: 'labelText', tokenName: 'text.label' },
+    ])
+    expect(result.has('Typography')).toBe(true)
+    expect(result.get('Typography')!.length).toBe(3)
+  })
+
+  it('test 4 — `radius.md`, `border.thin` both map to `Border` group', () => {
+    const result = groupTokens([
+      { property: 'corner', tokenName: 'radius.md' },
+      { property: 'outline', tokenName: 'border.thin' },
+    ])
+    expect(result.has('Border')).toBe(true)
+    expect(result.get('Border')!.length).toBe(2)
+  })
+
+  it('test 5 — `shadow.elev1`, `effect.blur` both map to `Effect` group', () => {
+    const result = groupTokens([
+      { property: 'dropShadow', tokenName: 'shadow.elev1' },
+      { property: 'blur', tokenName: 'effect.blur' },
+    ])
+    expect(result.has('Effect')).toBe(true)
+    expect(result.get('Effect')!.length).toBe(2)
+  })
+
+  it('test 6 — `weird.thing` → `Other` group', () => {
+    const result = groupTokens([{ property: 'x', tokenName: 'weird.thing' }])
+    expect(result.has('Other')).toBe(true)
+    expect(result.get('Other')!.length).toBe(1)
+  })
 
   // Within-group sort — D8-27 / stripForEmit.ts:63-66 precedent
-  it.todo(
-    'test 7 — within-group sort by property ASCII',
-    // Input: [{property:'foreground', tokenName:'color.text.primary'},
-    //         {property:'background', tokenName:'color.surface.primary'}]
-    // Expect: result.get('Color')![0].property === 'background' (ASCII before 'foreground').
-  )
+  it('test 7 — within-group sort by property ASCII', () => {
+    const result = groupTokens([
+      { property: 'foreground', tokenName: 'color.text.primary' },
+      { property: 'background', tokenName: 'color.surface.primary' },
+    ])
+    expect(result.get('Color')![0]!.property).toBe('background')
+    expect(result.get('Color')![1]!.property).toBe('foreground')
+  })
 
   // Edge case
-  it.todo(
-    'test 8 — empty input returns empty Map',
-    // Input: []
-    // Expect: result.size === 0.
-  )
+  it('test 8 — empty input returns empty Map', () => {
+    const result = groupTokens([])
+    expect(result.size).toBe(0)
+  })
 
   // FIXED group order — D8-27 / RESEARCH.md Pitfall 3
-  it.todo(
-    'test 9 — Map iteration order is FIXED (Border BEFORE Other), regardless of input insertion order',
-    // Input: input has `weird.thing` (Other) FIRST and `radius.md` (Border) SECOND.
-    // Expect: Array.from(result.keys()) lists 'Border' BEFORE 'Other'
-    //         (fixed group order ['Color','Spacing','Typography','Border','Effect','Other'],
-    //         NOT input-insertion order).
-  )
+  it('test 9 — Map iteration order is FIXED (Border BEFORE Other), regardless of input insertion order', () => {
+    // Input has `weird.thing` (Other) FIRST and `radius.md` (Border) SECOND.
+    const result = groupTokens([
+      { property: 'x', tokenName: 'weird.thing' },
+      { property: 'corner', tokenName: 'radius.md' },
+    ])
+    const keys = Array.from(result.keys())
+    expect(keys.indexOf('Border')).toBeGreaterThanOrEqual(0)
+    expect(keys.indexOf('Other')).toBeGreaterThanOrEqual(0)
+    expect(keys.indexOf('Border')).toBeLessThan(keys.indexOf('Other'))
+  })
 })
