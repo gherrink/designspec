@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 7 context gathered (assumptions mode)
-last_updated: "2026-05-11T14:10:00.000Z"
-last_activity: 2026-05-11 -- Completed quick task 260511-lr3: restructure default dir layout under .designspec/ and fix SD outDir clobber
+last_updated: "2026-05-11T14:50:00.000Z"
+last_activity: 2026-05-11 -- Completed quick task 260511-mlv: designspec validate clear error messages + global --verbose flag (applies to validate and pull)
 progress:
   total_phases: 8
   completed_phases: 7
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 Phase: 07 (cli-integration) — EXECUTING
 Plan: 1 of 8
 Status: Executing Phase 07
-Last activity: 2026-05-11 -- Completed quick task 260511-l12: Figma API efficiency (drop /meta, surface headers, warn on low tier)
+Last activity: 2026-05-11 -- Completed quick task 260511-mlv: designspec validate clear error messages + global --verbose flag
 
 Progress: [██████████] 100%
 
@@ -98,6 +98,7 @@ None yet.
 | 2026-05-11 | [figma-variables-fallback](quick/20260511-figma-variables-fallback/SUMMARY.md) | File-based variables fallback + warn-soft 402/403 for non-Enterprise Figma plans (proposal §2/§3) |
 | 2026-05-11 | [implement-figma-api-efficiency-drop-meta](quick/260511-l12-implement-figma-api-efficiency-drop-meta/260511-l12-SUMMARY.md) | Drop /meta call (-33% Tier 3 burn), surface rate-limit/plan-tier headers on FigmaApiError, warn proactively on rate-limit-type: low (proposal §1/§2/§3) |
 | 2026-05-11 | [restructure-default-dir-layout-under-des](quick/260511-lr3-restructure-default-dir-layout-under-des/260511-lr3-SUMMARY.md) | Unified `.designspec/` root layout (specs/, tokens/source/, tokens/dist/, last-pull.json) + structural fix for SD outDir-clobber bug (new sourceDir default + runtime collision guard) |
+| 2026-05-11 | [designspec-validate-clear-error-messages](quick/260511-mlv-designspec-validate-clear-error-messages/260511-mlv-SUMMARY.md) | Replace silent GET-attempt-then-exit-N with 1-line stderr `error: <what>. <hint>` for every `mapErrorToExitCode` category + curated status lines + global `-v/--verbose` flag (applied to both validate and pull) |
 
 ## Deferred Items
 
