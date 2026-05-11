@@ -213,10 +213,17 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
   //      would be unobservable.
   if (!dryRun) {
     const fileId = resolveFileId(config, opts.__testFileId)
-    const previous = await readPreviousManifest(configDir)
+    // v0.7 (quick-260511-lr3): manifest reader/writer now anchor to
+    // `config.outDir` (was `configDir`). In the default case (`outDir:
+    // './.designspec'`) the physical path is identical to before, so
+    // existing default-config users keep finding their `last-pull.json`
+    // after upgrade. `configDir` is still passed to `source.pull()` above
+    // because source adapters resolve sibling files (e.g. figmaSource's
+    // variables.json fallback) relative to the config location.
+    const previous = await readPreviousManifest(config.outDir)
     const previousIr = opts.__testPreviousIr !== undefined
       ? opts.__testPreviousIr
-      : await readPreviousIr(configDir)
+      : await readPreviousIr(config.outDir)
     const manifest = buildManifest({
       previous,
       previousIr,
@@ -226,11 +233,11 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
       pulledAt: new Date().toISOString(),
     })
     try {
-      await writeManifest(configDir, manifest)
+      await writeManifest(config.outDir, manifest)
       // Persist the post-stripPulledAt IR so the next run can compute
       // bucket assignments. Stripped IR (no pulledAt) keeps the persisted
       // file deterministic across runs that pulled at different times.
-      await writeIr(configDir, irForEmit)
+      await writeIr(config.outDir, irForEmit)
     }
     catch (err) {
       // Manifest write failure routes through the emitter exit-code path

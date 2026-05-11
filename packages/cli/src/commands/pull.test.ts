@@ -166,8 +166,11 @@ describe('runPull (D7-12 + D7-19)', () => {
       __testFileId: 'F-HAPPY',
     })
     expect(code).toBe(0)
-    // Manifest written.
-    const manifestPath = path.join(tmpDir, '.designspec', 'last-pull.json')
+    // Manifest written. v0.7 (quick-260511-lr3): manifest writer now anchors
+    // to `config.outDir` rather than `configDir` + `.designspec` child — when
+    // the test sets `outDir: tmpDir` directly, the file lands at
+    // `<tmpDir>/last-pull.json` (no nested .designspec/ segment).
+    const manifestPath = path.join(tmpDir, 'last-pull.json')
     expect(fs.existsSync(manifestPath)).toBe(true)
     // Manifest schema correct.
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
@@ -194,11 +197,10 @@ describe('runPull (D7-12 + D7-19)', () => {
     // dryRun propagated.
     expect(sinkMdx.ctx?.dryRun).toBe(true)
     expect(sinkSd.ctx?.dryRun).toBe(true)
-    // Manifest NOT written.
-    const manifestPath = path.join(tmpDir, '.designspec', 'last-pull.json')
+    // Manifest NOT written. v0.7: manifest lives at <outDir>/last-pull.json
+    // directly; tmpDir IS the outDir here.
+    const manifestPath = path.join(tmpDir, 'last-pull.json')
     expect(fs.existsSync(manifestPath)).toBe(false)
-    // No .designspec/ directory at all (writeManifest is the only thing that creates it).
-    expect(fs.existsSync(path.join(tmpDir, '.designspec'))).toBe(false)
   })
 
   it('test 37 — stripPulledAt runs BEFORE emitters: ir.source.pulledAt is undefined when emit() sees it', async () => {
@@ -235,7 +237,7 @@ describe('runPull (D7-12 + D7-19)', () => {
       __testFileId: 'F-HAPPY',
     })
     expect(code).toBe(0)
-    const manifest = JSON.parse(fs.readFileSync(path.join(tmpDir, '.designspec', 'last-pull.json'), 'utf8'))
+    const manifest = JSON.parse(fs.readFileSync(path.join(tmpDir, 'last-pull.json'), 'utf8'))
     expect(manifest.components.modified).toEqual(['Card'])
     expect(manifest.components.added).toEqual([])
     expect(manifest.components.removed).toEqual([])
@@ -255,7 +257,7 @@ describe('runPull (D7-12 + D7-19)', () => {
       __testFileId: 'F-HAPPY',
     })
     expect(code).toBe(0)
-    const manifest = JSON.parse(fs.readFileSync(path.join(tmpDir, '.designspec', 'last-pull.json'), 'utf8'))
+    const manifest = JSON.parse(fs.readFileSync(path.join(tmpDir, 'last-pull.json'), 'utf8'))
     expect(manifest.components.removed).toEqual(['Card'])
     expect(manifest.components.added).toEqual([])
     expect(manifest.components.modified).toEqual([])
@@ -277,7 +279,7 @@ describe('runPull (D7-12 + D7-19)', () => {
       __testFileId: 'F-HAPPY',
     })
     expect(code).toBe(0)
-    const manifest = JSON.parse(fs.readFileSync(path.join(tmpDir, '.designspec', 'last-pull.json'), 'utf8'))
+    const manifest = JSON.parse(fs.readFileSync(path.join(tmpDir, 'last-pull.json'), 'utf8'))
     expect(manifest.issues).toEqual([
       {
         severity: 'warn',
@@ -301,7 +303,7 @@ describe('runPull (D7-12 + D7-19)', () => {
       __testFileId: 'F-HAPPY',
     })
     expect(code).toBe(2)
-    expect(fs.existsSync(path.join(tmpDir, '.designspec', 'last-pull.json'))).toBe(false)
+    expect(fs.existsSync(path.join(tmpDir, 'last-pull.json'))).toBe(false)
   })
 
   it('test 41a — emitter throws SdConfigMissingError: exit code 7', async () => {
@@ -320,7 +322,7 @@ describe('runPull (D7-12 + D7-19)', () => {
     // Partial-failure: mdx still ran AND manifest still written (error path
     // was an emitter, not a source/config). The manifest is the change
     // record and survives partial emitter failure.
-    expect(fs.existsSync(path.join(tmpDir, '.designspec', 'last-pull.json'))).toBe(true)
+    expect(fs.existsSync(path.join(tmpDir, 'last-pull.json'))).toBe(true)
   })
 
   it('test 41b — emitter throws generic Error: exit code 1 (generic fallback)', async () => {
@@ -379,7 +381,7 @@ describe('runPull (D7-12 + D7-19)', () => {
       __testPreviousIr: happyPath3Components,
       __testFileId: 'F-HAPPY',
     })
-    const manifest = JSON.parse(fs.readFileSync(path.join(tmpDir, '.designspec', 'last-pull.json'), 'utf8'))
+    const manifest = JSON.parse(fs.readFileSync(path.join(tmpDir, 'last-pull.json'), 'utf8'))
     // No changes between runs — all buckets empty.
     expect(manifest.components.added).toEqual([])
     expect(manifest.components.removed).toEqual([])

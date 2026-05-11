@@ -13,6 +13,14 @@
  * `figmaSource` defaults it to `process.env.FIGMA_TOKEN` per Phase 4 D4-21
  * (REQ-constraints: secrets are NEVER written to disk).
  *
+ * v0.7 (quick-260511-lr3): the scaffolded `outDir` is now `./.designspec` —
+ * the unified root every emitter writes under. `mdxEmitter` writes to
+ * `<outDir>/specs/`; `styleDictionaryEmitter` defaults `sourceDir` to
+ * `<outDir>/tokens/source/`; the manifest writer writes
+ * `<outDir>/last-pull.json` + `<outDir>/last-pull.ir.json`. No per-emitter
+ * `outDir`/`sourceDir` overrides are needed — each emitter owns its own
+ * subtree by default.
+ *
  * The string is designed to be human-readable and editable post-init —
  * users get sensible commented-out built-in transforms they can uncomment.
  */
@@ -39,6 +47,6 @@ export default defineConfig({
       sdConfig: './style-dictionary.config.cjs',
     }),
   ],
-  outDir: './specs',
+  outDir: './.designspec',
 })
 `

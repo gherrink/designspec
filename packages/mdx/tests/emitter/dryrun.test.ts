@@ -59,34 +59,38 @@ describe('mdxEmitter dryRun', () => {
   it('populates removed[] with planned deletion paths without deleting when dryRun=true', async () => {
     const emitter = mdxEmitter()
 
-    // Run 1: real write to create 3 files.
+    // Run 1: real write to create 3 files under v0.7 specs/ subdir.
     await emitter.emit(multiComponent, makeCtx(false))
-    expect(fs.existsSync(path.join(tmpDir, 'card.mdx'))).toBe(true)
+    expect(fs.existsSync(path.join(tmpDir, 'specs', 'card.mdx'))).toBe(true)
 
     // Run 2: dryRun=true with Card removed from IR.
     const result = await emitter.emit(multiComponentWithoutCard, makeCtx(true))
     expect(result.removed).toHaveLength(1)
-    expect(result.removed[0]).toBe(path.join(tmpDir, 'card.mdx'))
+    expect(result.removed[0]).toBe(path.join(tmpDir, 'specs', 'card.mdx'))
     // File still on disk — dryRun did NOT delete.
-    expect(fs.existsSync(path.join(tmpDir, 'card.mdx'))).toBe(true)
+    expect(fs.existsSync(path.join(tmpDir, 'specs', 'card.mdx'))).toBe(true)
   })
 
-  it('all planned paths in written[] end with .mdx and use the kebab component name', async () => {
+  it('all planned paths in written[] end with .mdx and live under outDir/specs/ (v0.7)', async () => {
     const emitter = mdxEmitter()
     const result = await emitter.emit(singleButton, makeCtx(true))
 
+    const specsDir = path.join(tmpDir, 'specs')
     for (const p of result.written) {
       expect(p.endsWith('.mdx')).toBe(true)
-      // Should be in the outDir.
-      expect(path.dirname(p)).toBe(tmpDir)
+      // Each planned path lives under <outDir>/specs/.
+      expect(path.dirname(p)).toBe(specsDir)
     }
   })
 
   it('issues are still emitted even when dryRun=true', async () => {
     const emitter = mdxEmitter()
 
-    // Pre-create a file with only the start delimiter (no end delimiter) — triggers warn issue.
-    const filePath = path.join(tmpDir, 'button.mdx')
+    // Pre-create a file with only the start delimiter (no end delimiter) at
+    // the v0.7 specs/ subdir path — triggers refuse-to-overwrite warn issue.
+    const specsDir = path.join(tmpDir, 'specs')
+    fs.mkdirSync(specsDir, { recursive: true })
+    const filePath = path.join(specsDir, 'button.mdx')
     fs.writeFileSync(filePath, '---\ndesignspec:\n  schemaVersion: 1\n---\n\n<!-- designspec:reference:start -->\norphan\n', 'utf8')
 
     // Only emit the Button component from singleButton — import the fixture.

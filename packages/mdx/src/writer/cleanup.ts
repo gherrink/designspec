@@ -4,7 +4,7 @@ import type { SerializableIr } from '../frontmatter/stripForEmit.js'
  * cleanup — removes emitter-produced MDX files for components no longer in the IR (D5-13, E4).
  *
  * Algorithm:
- *   1. Read `<outDir>` directory; return `[]` if it doesn't exist yet.
+ *   1. Read `<outDir>/specs/` directory; return `[]` if it doesn't exist yet.
  *   2. For each `.mdx` file:
  *      - Read first ~512 bytes, parse the leading frontmatter block.
  *      - **Discriminator**: `designspec.schemaVersion` key present → emitter-produced.
@@ -13,6 +13,11 @@ import type { SerializableIr } from '../frontmatter/stripForEmit.js'
  *      - Files WITHOUT the discriminator: leave untouched (protects user-parked .mdx).
  *      - Failure to parse frontmatter: leave untouched, emit `info` Issue.
  *   3. Return removed absolute paths.
+ *
+ * The `specs/` subdir scope was added in v0.7 (quick-260511-lr3) — cleanup
+ * structurally CANNOT touch user files outside `<outDir>/specs/` now, even
+ * if they live at the outDir root (this matches the writer in
+ * `write.ts`, which writes only into the subdir).
  *
  * dryRun (D5-14): no `fs.unlink` when `ctx.dryRun=true`, but removed[] is still populated.
  *
@@ -85,19 +90,20 @@ export async function cleanup(strippedIr: SerializableIr, ctx: EmitContext): Pro
   const removed: string[] = []
   const issues: Array<Omit<Issue, 'source'>> = []
 
+  const specsDir = path.join(ctx.outDir, 'specs')
   let entries: string[]
   try {
-    entries = await fs.readdir(ctx.outDir)
+    entries = await fs.readdir(specsDir)
   }
   catch {
-    // outDir doesn't exist yet — nothing to clean up.
+    // specs subdir doesn't exist yet — nothing to clean up.
     return { removed, issues }
   }
 
   const mdxFiles = entries.filter(e => e.endsWith('.mdx'))
 
   for (const entry of mdxFiles) {
-    const filePath = path.join(ctx.outDir, entry)
+    const filePath = path.join(specsDir, entry)
 
     // Read first ~512 bytes — enough for any frontmatter header.
     let head: string

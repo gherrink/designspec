@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 describe('writeComponent', () => {
-  it('writes a .mdx file to outDir when dryRun=false', async () => {
+  it('writes a .mdx file to outDir/specs/ when dryRun=false', async () => {
     const result = await writeComponent({
       outDir: tmpDir,
       kebabName: 'button',
@@ -37,7 +37,7 @@ describe('writeComponent', () => {
     })
 
     expect(result.refusedOverwrite).toBe(false)
-    expect(result.filePath).toBe(path.join(tmpDir, 'button.mdx'))
+    expect(result.filePath).toBe(path.join(tmpDir, 'specs', 'button.mdx'))
     expect(fs.existsSync(result.filePath)).toBe(true)
 
     const content = fs.readFileSync(result.filePath, 'utf8')
@@ -46,7 +46,7 @@ describe('writeComponent', () => {
     expect(result.issues).toHaveLength(0)
   })
 
-  it('does NOT write a file when dryRun=true but returns the planned path', async () => {
+  it('does NOT write a file when dryRun=true but returns the planned path (under specs/)', async () => {
     const result = await writeComponent({
       outDir: tmpDir,
       kebabName: 'button',
@@ -55,7 +55,7 @@ describe('writeComponent', () => {
     })
 
     expect(result.refusedOverwrite).toBe(false)
-    expect(result.filePath).toBe(path.join(tmpDir, 'button.mdx'))
+    expect(result.filePath).toBe(path.join(tmpDir, 'specs', 'button.mdx'))
     // No file on disk.
     expect(fs.existsSync(result.filePath)).toBe(false)
     expect(result.issues).toHaveLength(0)
@@ -70,7 +70,7 @@ describe('writeComponent', () => {
       dryRun: false,
     })
 
-    const filePath = path.join(tmpDir, 'button.mdx')
+    const filePath = path.join(tmpDir, 'specs', 'button.mdx')
 
     // Append user prose AFTER the end delimiter.
     fs.appendFileSync(filePath, '\n\nUser note that should survive.\n')
@@ -106,8 +106,11 @@ describe('writeComponent', () => {
   })
 
   it('returns refusedOverwrite=true and no write when missing end delimiter', async () => {
-    // Pre-create a file with only the start delimiter (no end delimiter).
-    const filePath = path.join(tmpDir, 'button.mdx')
+    // Pre-create a file with only the start delimiter (no end delimiter) at
+    // the v0.7 specs/ subdir path so writeComponent finds it as existing.
+    const specsDir = path.join(tmpDir, 'specs')
+    fs.mkdirSync(specsDir, { recursive: true })
+    const filePath = path.join(specsDir, 'button.mdx')
     fs.writeFileSync(filePath, '---\ndesignspec:\n  schemaVersion: 1\n---\n\n<!-- designspec:reference:start -->\norphan content\n', 'utf8')
 
     const result = await writeComponent({
@@ -134,7 +137,7 @@ describe('writeComponent', () => {
     })
 
     // path.join guarantees platform-correct separators.
-    expect(result.filePath).toBe(path.join(tmpDir, 'button.mdx'))
+    expect(result.filePath).toBe(path.join(tmpDir, 'specs', 'button.mdx'))
     expect(path.isAbsolute(result.filePath)).toBe(true)
   })
 })

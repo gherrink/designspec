@@ -85,17 +85,17 @@ describe('e2e: init && pull happy path (criterion #1)', () => {
     const pullRes = await runCli(['pull'])
     expect(pullRes.exitCode).toBe(0)
 
-    // ≥3 component MDX files at outDir (./specs).
-    const specsDir = path.join(project.dir, 'specs')
+    // ≥3 component MDX files at outDir/specs (v0.7 layout: .designspec/specs/).
+    const specsDir = path.join(project.dir, '.designspec', 'specs')
     const mdxFiles = listMdx(specsDir)
     expect(mdxFiles.length).toBeGreaterThanOrEqual(3)
     expect(mdxFiles).toContain('button.mdx')
     expect(mdxFiles).toContain('card.mdx')
     expect(mdxFiles).toContain('modal.mdx')
 
-    // Non-empty SD source dir at ./tokens/source (we routed sourceDir there to
-    // avoid SD's fs.rm pass wiping MDX in outDir).
-    const sdSourceDir = path.join(project.dir, 'tokens', 'source')
+    // Non-empty SD source dir at .designspec/tokens/source (the new SD emitter
+    // default — sibling subtree of specs/, structurally disjoint).
+    const sdSourceDir = path.join(project.dir, '.designspec', 'tokens', 'source')
     expect(fs.existsSync(sdSourceDir)).toBe(true)
     // mapTokens writes one file per (collection, mode) pair; our fixture has
     // 1 collection × 1 mode → exactly 1 JSON file under <collection>/<mode>.json.
@@ -120,8 +120,8 @@ describe('e2e: determinism (criterion #2)', () => {
     const first = await runCli(['pull'])
     expect(first.exitCode).toBe(0)
 
-    const specsDir = path.join(project.dir, 'specs')
-    const sdDir = path.join(project.dir, 'tokens', 'source')
+    const specsDir = path.join(project.dir, '.designspec', 'specs')
+    const sdDir = path.join(project.dir, '.designspec', 'tokens', 'source')
 
     const firstMdx: Record<string, string> = {}
     for (const f of listMdx(specsDir))
@@ -177,7 +177,7 @@ describe('e2e: localized diff (criterion #3)', () => {
     const first = await runCli(['pull'])
     expect(first.exitCode).toBe(0)
 
-    const specsDir = path.join(project.dir, 'specs')
+    const specsDir = path.join(project.dir, '.designspec', 'specs')
     const baselineButton = readMdx(specsDir, 'button.mdx')
     const baselineCard = readMdx(specsDir, 'card.mdx')
     const baselineModal = readMdx(specsDir, 'modal.mdx')
@@ -207,7 +207,7 @@ describe('e2e: removal flow (criterion #4)', () => {
     // Baseline pull.
     const first = await runCli(['pull'])
     expect(first.exitCode).toBe(0)
-    const specsDir = path.join(project.dir, 'specs')
+    const specsDir = path.join(project.dir, '.designspec', 'specs')
     expect(listMdx(specsDir)).toContain('card.mdx')
 
     // Swap to the removed-Card fixture and pull again.
@@ -288,10 +288,9 @@ export default defineConfig({
     mdxEmitter({}),
     styleDictionaryEmitter({
       sdConfig: './missing.cjs',
-      sourceDir: './tokens/source',
     }),
   ],
-  outDir: './specs',
+  outDir: './.designspec',
 })
 `
     project = createTmpProject({
@@ -304,8 +303,8 @@ export default defineConfig({
     // SD throws SdConfigMissingError → mapped to exit 7 (emitter).
     expect(res.exitCode).toBe(7)
 
-    // MDX emitter ran successfully — files exist.
-    const specsDir = path.join(project.dir, 'specs')
+    // MDX emitter ran successfully — files exist under v0.7 specs/ subdir.
+    const specsDir = path.join(project.dir, '.designspec', 'specs')
     const mdxFiles = listMdx(specsDir)
     expect(mdxFiles).toContain('button.mdx')
     expect(mdxFiles).toContain('card.mdx')

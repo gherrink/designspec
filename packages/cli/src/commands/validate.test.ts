@@ -373,10 +373,10 @@ describe('runValidate (D7-16)', () => {
       })
       // No emitter invocation.
       expect(sink.called).toBeFalsy()
-      // No manifest file.
-      expect(fs.existsSync(path.join(tmpDir, '.designspec', 'last-pull.json'))).toBe(false)
-      // No `.designspec/` directory at all.
-      expect(fs.existsSync(path.join(tmpDir, '.designspec'))).toBe(false)
+      // No manifest file at the v0.7 path (`<outDir>/last-pull.json`).
+      expect(fs.existsSync(path.join(tmpDir, 'last-pull.json'))).toBe(false)
+      // No IR-persistence file either.
+      expect(fs.existsSync(path.join(tmpDir, 'last-pull.ir.json'))).toBe(false)
     }
     finally {
       stdout.restore()
