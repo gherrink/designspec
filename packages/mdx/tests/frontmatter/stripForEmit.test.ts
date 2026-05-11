@@ -8,12 +8,19 @@ import { slotWithNodeId } from '../fixtures/ir/slot-with-nodeid.js'
 import { withPulledAt } from '../fixtures/ir/with-pulledat.js'
 
 describe('stripForEmit (D5-11, T-5-01)', () => {
-  it('test 1 — drops source.pulledAt / fileName / designspecVersion', () => {
+  // D8-30 / Phase 8 RESEARCH.md Pitfall 1: this test INVERTS its
+  // designspecVersion assertion. Pre-Phase-8 the field was dropped; from
+  // Phase 8 onward it flows through to the Source body section (D8-19).
+  // pulledAt / fileName assertions stay correct.
+  it('test 1 — drops source.pulledAt / fileName; keeps designspecVersion (D8-30)', () => {
     const r = stripForEmit(withPulledAt)
-    expect(Object.keys(r.source).sort()).toEqual(['fileId', 'fileVersion'])
+    expect(Object.keys(r.source).sort()).toEqual(['designspecVersion', 'fileId', 'fileVersion'])
     expect((r.source as any).pulledAt).toBeUndefined()
     expect((r.source as any).fileName).toBeUndefined()
-    expect((r.source as any).designspecVersion).toBeUndefined()
+    // RED-phase cast-through-unknown so the file typechecks before Task 3 lands
+    // the SerializableIrSource.designspecVersion field (D8-30). GREEN code path
+    // exercises the typed access via r.source.designspecVersion.
+    expect((r.source as unknown as { designspecVersion?: string }).designspecVersion).toBe('0.1.0')
   })
   it('test 2 — strips Slot.nodeId from every slot', () => {
     const r = stripForEmit(slotWithNodeId)
@@ -81,5 +88,41 @@ describe('stripForEmit (D5-11, T-5-01)', () => {
     const r = stripForEmit(emptyIr)
     expect(r.components).toEqual([])
     expect(r.source.fileId).toBe('fixture-empty')
+  })
+})
+
+describe('composition (D8-04 strip side)', () => {
+  it('test 1 — sorts Component.composition alphabetically (ASCII)', () => {
+    const ir = structuredClone(singleButton) as unknown as Ir
+    const button = ir.components.find(c => c.name === 'Button')!
+    button.composition = ['Zebra', 'Apple', 'Mango']
+    const r = stripForEmit(ir)
+    const out = r.components.find(c => c.name === 'Button')!
+    expect((out as any).composition).toEqual(['Apple', 'Mango', 'Zebra'])
+  })
+  it('test 2 — preserves an explicitly empty composition: []', () => {
+    const ir = structuredClone(singleButton) as unknown as Ir
+    const button = ir.components.find(c => c.name === 'Button')!
+    button.composition = []
+    const r = stripForEmit(ir)
+    const out = r.components.find(c => c.name === 'Button')!
+    expect((out as any).composition).toEqual([])
+  })
+  it('test 3 — defaults to [] when an IR fixture (legacy) omits composition', () => {
+    // Simulate a legacy producer that left composition undefined.
+    const ir = structuredClone(withPulledAt) as unknown as Ir
+    delete (ir.components[0] as unknown as Record<string, unknown>).composition
+    const r = stripForEmit(ir)
+    const out = r.components[0]!
+    expect((out as any).composition).toEqual([])
+  })
+  it('test 4 — does not mutate input composition array reference', () => {
+    const ir = structuredClone(singleButton) as unknown as Ir
+    const button = ir.components.find(c => c.name === 'Button')!
+    button.composition = ['Zebra', 'Apple']
+    const originalRef = button.composition
+    stripForEmit(ir)
+    // Input is untouched (no sort in place).
+    expect(originalRef).toEqual(['Zebra', 'Apple'])
   })
 })
