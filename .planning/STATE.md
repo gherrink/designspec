@@ -89,7 +89,7 @@ None yet.
 
 ### Blockers/Concerns
 
-None yet.
+- **Test build orchestration papercut** (filed 2026-05-11 from quick-260511-mlv): `pnpm --filter designspec test` and `pnpm test` (root) do NOT rebuild workspace dep packages' `dist/` before vitest runs. The CLI e2e tests load `@designspec/{mdx,style-dictionary,...}` through symlinked `node_modules/dist`, so any stale `dist/` produces false-regression failures (5 e2e tests failed silently after quick-260511-lr3 until `pnpm -r build` ran). Triage + fix options in [260511-mlv-FOLLOWUP-test-build-orchestration.md](quick/260511-mlv-designspec-validate-clear-error-messages/260511-mlv-FOLLOWUP-test-build-orchestration.md). Suggested slug: `test-rebuild-workspace-deps`.
 
 ## Quick Tasks Completed
 
