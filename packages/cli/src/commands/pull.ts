@@ -150,9 +150,12 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
   const captureLog = new LoggerWithCapture(log)
 
   // Step 3 — source.pull. May throw FigmaApiError → exit 2/3/4 via mapper.
+  // `configDir` is forwarded so source adapters that load sibling files
+  // (e.g. the figma adapter's variables.json fallback) resolve relative
+  // paths against the user's config location, not the CLI's cwd.
   let irFromSource: Ir
   try {
-    irFromSource = await config.source.pull({ log: captureLog })
+    irFromSource = await config.source.pull({ log: captureLog, configDir })
   }
   catch (err) {
     return mapErrorToExitCode([{ error: err }], [])

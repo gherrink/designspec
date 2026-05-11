@@ -143,6 +143,11 @@ export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
 
   // Step 1 — load config (or use the test seam).
   let config: ResolvedConfig & { outDir?: string }
+  // configDir is forwarded into `SourceContext` so adapters that load sibling
+  // files (figma's variables.json fallback) resolve paths against the user's
+  // config location. Test seam paths fall back to `cwd` because `__testConfig`
+  // tests never exercise the file-fallback path.
+  let configDir: string = cwd
   if (opts.__testConfig !== undefined) {
     config = opts.__testConfig
   }
@@ -153,6 +158,7 @@ export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
         ...(opts.configOverride !== undefined ? { configOverride: opts.configOverride } : {}),
       })
       config = loaded.config
+      configDir = loaded.configDir
     }
     catch (err) {
       return mapErrorToExitCode([{ error: err }], [])
@@ -165,7 +171,7 @@ export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
   // Step 3 — source.pull. May throw FigmaApiError → exit 2/3/4 via mapper.
   let ir
   try {
-    ir = await config.source.pull({ log: captureLog })
+    ir = await config.source.pull({ log: captureLog, configDir })
   }
   catch (err) {
     return mapErrorToExitCode([{ error: err }], [])

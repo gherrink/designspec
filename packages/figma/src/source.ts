@@ -1,7 +1,12 @@
 import type { Ir, SourceAdapter, SourceContext } from '@designspec/core'
+import type { GetLocalVariablesResponse } from './client/types.ts'
+import { existsSync } from 'node:fs'
+import * as path from 'node:path'
 import process from 'node:process'
+import { FigmaApiError } from './client/errors.js'
 import { FigmaClient } from './client/index.js'
 import { defaultNormalizer } from './normalizer/index.js'
+import { DEFAULT_VARIABLES_FILE, loadVariablesFile } from './variablesFile.js'
 
 /**
  * Options for `figmaSource()` (D4-21).
@@ -25,6 +30,29 @@ export interface FigmaSourceOptions {
    * to figmaSource.
    */
   baseUrl?: string
+  /**
+   * Optional — path to a JSON file exported by the designspec Figma plugin
+   * with the **exact** shape of `/v1/files/:id/variables/local`. Lets users on
+   * non-Enterprise plans (no `file_variables:read` scope) feed Variables to
+   * the pipeline without the REST call.
+   *
+   * Resolution:
+   *   - Absolute path → used verbatim.
+   *   - Relative path → resolved against `ctx.configDir` if the CLI provides
+   *     one, otherwise against `process.cwd()`.
+   *
+   * Setting this opts you into an *explicit* fallback: a missing or invalid
+   * file throws (rather than silently falling through to REST). When omitted,
+   * the adapter also auto-discovers `<configDir>/designspec/variables.json`
+   * and uses it transparently if present.
+   *
+   * **File wins when both exist.** An explicit committed export is more
+   * deterministic than a live API read and pinned to the user's intentional
+   * snapshot — a user who committed `variables.json` and then "fixes" their
+   * token would otherwise silently flip data sources, producing confusing
+   * diffs.
+   */
+  variablesFile?: string
 }
 
 /**
@@ -43,6 +71,21 @@ export interface FigmaSourceAdapter extends SourceAdapter {
   readonly fileId: string
 }
 
+const EMPTY_VARIABLES_RESPONSE: GetLocalVariablesResponse = {
+  status: 200,
+  error: false,
+  meta: { variables: {}, variableCollections: {} },
+}
+
+/**
+ * Resolve a user-supplied path against the config dir (CLI-provided) or cwd.
+ */
+function resolveAgainstConfigDir(p: string, configDir: string | undefined): string {
+  if (path.isAbsolute(p))
+    return p
+  return path.resolve(configDir ?? process.cwd(), p)
+}
+
 /**
  * Build the SourceAdapter that pulls a complete IR from Figma.
  *
@@ -59,6 +102,20 @@ export interface FigmaSourceAdapter extends SourceAdapter {
  * CR-01 fix) so the CLI can recover it for the change manifest and the
  * validate-side `figmaUrl` deep-link builder. Same trust level as `name`;
  * never leaks the `token`.
+ *
+ * Variables-source resolution (proposal §2 / §3):
+ *   1. `opts.variablesFile` set → load that file (missing/invalid = hard
+ *      error; user opted in explicitly).
+ *   2. `<configDir>/designspec/variables.json` exists → load it; **skip
+ *      REST**. Invalid contents at the default path are still a hard error
+ *      (a malformed export should not silently fall through to REST and
+ *      produce surprising data drift).
+ *   3. Neither file path used → call REST `getLocalVariables(fileId)`.
+ *   4. REST throws `FigmaApiError(402|403)` AND no `variablesFile` opt-in →
+ *      emit a warn-severity Issue via `ctx.log.warn`, continue with empty
+ *      Variables. Styles still pull normally.
+ *   5. Anything else from REST (5xx, 429, 401, network) propagates — those
+ *      represent real outages, not entitlement gaps.
  */
 export function figmaSource(opts: FigmaSourceOptions): FigmaSourceAdapter {
   return {
@@ -78,18 +135,63 @@ export function figmaSource(opts: FigmaSourceOptions): FigmaSourceAdapter {
         logger: ctx.log,
       })
 
-      // Fetch the three responses. file + variables in parallel; meta is a
-      // small, separate trip. Errors propagate (no try/catch — D4-29).
-      const [file, variables] = await Promise.all([
+      // Resolve the variables source BEFORE issuing the REST call. file +
+      // meta REST trips are still parallelizable with the file load, but
+      // skipping the variables REST trip entirely when a file is available
+      // saves the (often-failing) entitlement-gated request.
+      const variablesPromise = resolveVariables(opts, ctx, client)
+
+      const [file, variables, meta] = await Promise.all([
         client.getFile(opts.fileId),
-        client.getLocalVariables(opts.fileId),
+        variablesPromise,
+        client.getFileMeta(opts.fileId),
       ])
-      const meta = await client.getFileMeta(opts.fileId)
 
       return defaultNormalizer(
         { file, meta, variables, fileId: opts.fileId },
         ctx.log,
       )
     },
+  }
+}
+
+async function resolveVariables(
+  opts: FigmaSourceOptions,
+  ctx: SourceContext,
+  client: FigmaClient,
+): Promise<GetLocalVariablesResponse> {
+  // Step 1 — explicit opt-in: load that file or fail hard.
+  if (opts.variablesFile !== undefined) {
+    const abs = resolveAgainstConfigDir(opts.variablesFile, ctx.configDir)
+    return loadVariablesFile(abs)
+  }
+
+  // Step 2 — default sibling-to-config path.
+  if (ctx.configDir !== undefined) {
+    const defaultAbs = path.resolve(ctx.configDir, DEFAULT_VARIABLES_FILE)
+    if (existsSync(defaultAbs))
+      return loadVariablesFile(defaultAbs)
+  }
+
+  // Step 3 — REST, with warn-soft on entitlement-gated 402/403.
+  try {
+    return await client.getLocalVariables(opts.fileId)
+  }
+  catch (err) {
+    if (err instanceof FigmaApiError && (err.status === 402 || err.status === 403)) {
+      // ctx.log.warn → captured by the CLI's `LoggerWithCapture` and stamped
+      // `source: 'source'` in pull.ts / validate.ts. The message is a single
+      // actionable line so it survives terse formatters.
+      const reason = err.figmaMessage
+        ? `Figma Variables endpoint returned ${err.status}: ${err.figmaMessage}`
+        : `Figma Variables endpoint returned ${err.status} (likely missing \`file_variables:read\` scope — only available on Enterprise plans)`
+      ctx.log.warn(
+        `${reason}. Continuing with empty Variables — Styles still pulled normally. `
+        + `Export Variables locally via the designspec Figma plugin and commit `
+        + `\`./designspec/variables.json\`, then re-run.`,
+      )
+      return EMPTY_VARIABLES_RESPONSE
+    }
+    throw err
   }
 }

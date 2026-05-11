@@ -11,6 +11,15 @@ export interface SourceContext {
   log: Logger
   /** Adapters MAY cache to disk. Optional. */
   cacheDir?: string
+  /**
+   * Absolute path to the directory containing the loaded `designspec.config.*`
+   * file. Adapters resolve user-supplied relative paths (e.g. file-based
+   * fallback inputs) against this so behavior matches the user's mental model
+   * (paths relative to the config, not to whatever cwd the CLI was invoked
+   * from). Optional because non-CLI callers (tests, programmatic embedders)
+   * may not have a config file at all.
+   */
+  configDir?: string
 }
 
 /**

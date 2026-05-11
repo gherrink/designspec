@@ -1,11 +1,16 @@
 import type { SourceContext } from '@designspec/core'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import * as path from 'node:path'
 import process from 'node:process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { figmaSource } from '../src/source.js'
+import { VariablesFileNotFoundError } from '../src/variablesFile.js'
 import { silentLogger } from './helpers/silentLogger.js'
 
 /**
- * Tests for the `figmaSource()` factory (D4-21, D4-29, D4-30).
+ * Tests for the `figmaSource()` factory (D4-21, D4-29, D4-30 + proposal
+ * `PROPOSAL-figma-variables-fallback.md` §2/§3).
  *
  * The fetch mock returns a single polymorphic JSON body that satisfies
  * `GetFileResponse`, `GetFileMetaResponse`, AND `GetLocalVariablesResponse`
@@ -32,11 +37,62 @@ const POLYMORPHIC_BODY = {
   meta: { variables: {}, variableCollections: {} },
 }
 
-function makeOkResponse(): Response {
-  return new Response(JSON.stringify(POLYMORPHIC_BODY), {
+const VARIABLES_FILE_BODY = {
+  meta: {
+    variables: {
+      'VariableID:9:9': {
+        id: 'VariableID:9:9',
+        key: 'k9',
+        name: 'from-file',
+        resolvedType: 'STRING',
+        valuesByMode: { m: 'hello' },
+        variableCollectionId: 'VariableCollectionId:9',
+      },
+    },
+    variableCollections: {
+      'VariableCollectionId:9': {
+        id: 'VariableCollectionId:9',
+        key: 'col-9',
+        name: 'FromFile',
+        modes: [{ modeId: 'm', name: 'Default' }],
+        defaultModeId: 'm',
+      },
+    },
+  },
+}
+
+function makeOkResponse(body: unknown = POLYMORPHIC_BODY): Response {
+  return new Response(JSON.stringify(body), {
     status: 200,
     headers: { 'content-type': 'application/json' },
   })
+}
+
+function makeErrorResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+/**
+ * Build a fetch mock that routes by URL substring. Default = POLYMORPHIC_BODY
+ * 200 OK. Override per-endpoint via the routes map.
+ */
+function buildFetchMock(routes: { variables?: () => Response, file?: () => Response, meta?: () => Response } = {}) {
+  return vi.fn().mockImplementation((url: string) => {
+    if (url.includes('/variables/local')) {
+      return Promise.resolve(routes.variables ? routes.variables() : makeOkResponse())
+    }
+    if (url.endsWith('/meta')) {
+      return Promise.resolve(routes.meta ? routes.meta() : makeOkResponse())
+    }
+    return Promise.resolve(routes.file ? routes.file() : makeOkResponse())
+  })
+}
+
+function urlsCalled(fetchMock: ReturnType<typeof vi.fn>): string[] {
+  return fetchMock.mock.calls.map(c => c[0] as string)
 }
 
 describe('figmaSource() factory (D4-21)', () => {
@@ -45,7 +101,7 @@ describe('figmaSource() factory (D4-21)', () => {
 
   beforeEach(() => {
     originalEnv = process.env.FIGMA_TOKEN
-    fetchMock = vi.fn().mockImplementation(() => Promise.resolve(makeOkResponse()))
+    fetchMock = buildFetchMock()
     vi.stubGlobal('fetch', fetchMock)
   })
 
@@ -103,5 +159,190 @@ describe('figmaSource() factory (D4-21)', () => {
     await adapter.pull({ log: logger } as SourceContext)
     const headers = new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers)
     expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
+  })
+})
+
+describe('figmaSource() Variables fallback (proposal §2/§3)', () => {
+  let originalEnv: string | undefined
+  let fetchMock: ReturnType<typeof vi.fn>
+  let tmpDir: string
+
+  beforeEach(() => {
+    originalEnv = process.env.FIGMA_TOKEN
+    process.env.FIGMA_TOKEN = SENTINEL_TOKEN
+    tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-source-fallback-'))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    rmSync(tmpDir, { recursive: true, force: true })
+    if (originalEnv === undefined)
+      delete process.env.FIGMA_TOKEN
+    else
+      process.env.FIGMA_TOKEN = originalEnv
+  })
+
+  it('explicit variablesFile (absolute path): loads file and skips REST variables call', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(403, { status: 403, message: 'must not be called' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const filePath = path.join(tmpDir, 'vars.json')
+    writeFileSync(filePath, JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
+
+    const { logger } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test', variablesFile: filePath })
+    const ir = await adapter.pull({ log: logger } as SourceContext)
+
+    // Variables endpoint must NOT be called when the file path is used.
+    expect(urlsCalled(fetchMock).some(u => u.includes('/variables/local'))).toBe(false)
+    // The file's Variables should land in the IR's tokens (proves the file
+    // body, not the REST mock, drove the normalizer).
+    const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
+    expect(tokenNames).toContain('from-file')
+  })
+
+  it('explicit variablesFile (relative): resolves against ctx.configDir', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(403, { status: 403, message: 'must not be called' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    writeFileSync(path.join(tmpDir, 'rel.json'), JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
+
+    const { logger } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test', variablesFile: './rel.json' })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+
+    expect(urlsCalled(fetchMock).some(u => u.includes('/variables/local'))).toBe(false)
+    const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
+    expect(tokenNames).toContain('from-file')
+  })
+
+  it('explicit variablesFile that does not exist: throws (proposal §2 step 1 hard error)', async () => {
+    fetchMock = buildFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test', variablesFile: path.join(tmpDir, 'missing.json') })
+    await expect(adapter.pull({ log: logger } as SourceContext))
+      .rejects
+      .toThrow(VariablesFileNotFoundError)
+    // Hard-error path must not silently fall through to REST.
+    expect(urlsCalled(fetchMock).some(u => u.includes('/variables/local'))).toBe(false)
+  })
+
+  it('default path <configDir>/designspec/variables.json: loaded automatically, REST skipped', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(403, { status: 403, message: 'must not be called' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    mkdirSync(path.join(tmpDir, 'designspec'), { recursive: true })
+    writeFileSync(
+      path.join(tmpDir, 'designspec', 'variables.json'),
+      JSON.stringify(VARIABLES_FILE_BODY),
+      'utf8',
+    )
+
+    const { logger } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test' })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+
+    expect(urlsCalled(fetchMock).some(u => u.includes('/variables/local'))).toBe(false)
+    const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
+    expect(tokenNames).toContain('from-file')
+  })
+
+  it('no fallback file + REST 403: emits warn Issue and continues with empty Variables', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(403, {
+        status: 403,
+        error: true,
+        message: 'This endpoint requires the file_variables:read scope',
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger, captured } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test' })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+
+    // Pipeline did NOT throw; tokens collection is empty (no Variables).
+    expect(ir.tokens).toEqual([])
+
+    // A single actionable warn-severity log was emitted with the server-
+    // returned message embedded so the user understands the cause.
+    const warns = captured.filter(c => c.severity === 'warn')
+    expect(warns.length).toBeGreaterThanOrEqual(1)
+    const combined = warns.map(w => w.message).join('\n')
+    expect(combined).toContain('403')
+    expect(combined).toContain('file_variables:read')
+    expect(combined).toMatch(/empty Variables/i)
+    expect(combined).toMatch(/designspec\/variables\.json/)
+  })
+
+  it('no fallback file + REST 402: also warn-soft (payment-gated tier)', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(402, { status: 402, message: 'payment required' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger, captured } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test' })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+
+    expect(ir.tokens).toEqual([])
+    const warns = captured.filter(c => c.severity === 'warn')
+    expect(warns.some(w => w.message.includes('402'))).toBe(true)
+  })
+
+  it('no fallback file + REST 401: propagates (auth, not entitlement)', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(401, { status: 401, message: 'invalid token' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test' })
+    await expect(adapter.pull({ log: logger, configDir: tmpDir } as SourceContext))
+      .rejects
+      .toThrow(/Figma API 401/)
+  })
+
+  it('no fallback file + REST 500: propagates (real outage, not entitlement)', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(500, { status: 500, message: 'boom' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test' })
+    // retry will exhaust quickly with status 0/500 — final error surfaces.
+    await expect(adapter.pull({ log: logger, configDir: tmpDir } as SourceContext))
+      .rejects
+      .toThrow(/Figma API/)
+  })
+
+  it('explicit variablesFile takes precedence over default path (file-wins)', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(403, { status: 403, message: 'must not be called' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    // Default path exists...
+    mkdirSync(path.join(tmpDir, 'designspec'), { recursive: true })
+    writeFileSync(
+      path.join(tmpDir, 'designspec', 'variables.json'),
+      JSON.stringify({ meta: { variables: {}, variableCollections: {} } }),
+      'utf8',
+    )
+    // ...but explicit path points elsewhere with real content.
+    const explicit = path.join(tmpDir, 'explicit.json')
+    writeFileSync(explicit, JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
+
+    const { logger } = silentLogger()
+    const adapter = figmaSource({ fileId: 'test', variablesFile: explicit })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+
+    const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
+    expect(tokenNames).toContain('from-file')
   })
 })
