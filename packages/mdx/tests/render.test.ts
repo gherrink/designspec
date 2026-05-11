@@ -212,6 +212,31 @@ describe('renderComponent (D5-10, D5-11, D8-31)', () => {
     expect(componentBlock).toContain('IconArrow')
     expect(componentBlock).toContain('IconStar')
   })
+  it('test 22a — body starts with `# {Component.name}` H1 heading (CR-01 / ADR-0008 lines 99-104)', () => {
+    // First emit, no existing file — every fresh render must lead with the H1.
+    for (const [component, source] of [
+      [buttonComponent, stripped.source],
+      [noNotesComponent, strippedNoNotes.source],
+      [emptyComponent, stripped.source],
+      [headerMobileComponent, strippedHeaderMobile.source],
+    ] as const) {
+      const r = renderComponent({ component, source, schemaVersion: 1 })
+      // Skip past the closing `---\n` of the frontmatter to the body's first line.
+      const bodyStart = r.fileContent.indexOf('\n---\n') + '\n---\n'.length
+      const body = r.fileContent.slice(bodyStart).replace(/^\n+/, '')
+      expect(body.startsWith(`# ${component.name}\n`)).toBe(true)
+    }
+  })
+  it('test 22b — description with trailing whitespace produces exactly one blank line before delimiter (WR-02)', () => {
+    // Synthesise a component whose description ends with `\n` — the renderer
+    // must trim trailing whitespace and emit exactly one blank line before
+    // the delimiter (no 3+ blank-line drift, byte-identical determinism).
+    const tweakedButton = { ...buttonComponent, description: 'Primary call-to-action button.\n\n' }
+    const r = renderComponent({ component: tweakedButton, source: stripped.source, schemaVersion: 1 })
+    // Description followed by exactly one blank line, then the delimiter — no triple newlines.
+    expect(r.fileContent).toContain('Primary call-to-action button.\n\n<!-- designspec:reference:start -->')
+    expect(r.fileContent).not.toContain('Primary call-to-action button.\n\n\n')
+  })
   it('test 22 — HeaderMobile scope contract: no descendant leak (D8-24 / T-08-06-02)', () => {
     const r = renderComponent({
       component: headerMobileComponent,

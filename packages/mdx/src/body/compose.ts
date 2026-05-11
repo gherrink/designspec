@@ -3,6 +3,8 @@
  *
  * Layout per ADR-0008 § Body shape (lines 99-162):
  *
+ *   # {Component.name}
+ *
  *   <description verbatim, omitted if absent>
  *   <blank line if description present>
  *   <!-- designspec:reference:start -->
@@ -199,9 +201,18 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
 
   // No existing file: emit the full body template.
   if (input.existingFile === undefined) {
-    const description = input.description !== undefined ? `${input.description}\n\n` : ''
+    // CR-01 / WR-02 — ADR-0008 § Body shape (lines 99-104) requires the body
+    // to start with `# {Component.name}` H1 heading followed by the optional
+    // verbatim description, followed by the delimited reference block.
+    // Trailing whitespace in the description is normalised so a Figma
+    // description with a trailing `\n` does not produce 3+ consecutive
+    // blank lines (WR-02 — byte-identical determinism contract).
+    const heading = `# ${input.component.name}\n\n`
+    const description = input.description !== undefined
+      ? `${input.description.replace(/\s+$/, '')}\n\n`
+      : ''
     return {
-      body: `${description}${referenceBlock}`,
+      body: `${heading}${description}${referenceBlock}`,
       issues,
       refusedOverwrite: false,
     }

@@ -26,20 +26,24 @@ const empty = {
 } as typeof button
 
 describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
-  it('test 1 — description present + first run', () => {
+  it('test 1 — description present + first run (CR-01: body starts with H1 heading then description)', () => {
     const r = composeBody({
       description: 'Primary call-to-action button.',
       component: button,
       source: stripped.source,
       schemaVersion: 1,
     })
-    expect(r.body.startsWith('Primary call-to-action button.')).toBe(true)
+    // ADR-0008 § Body shape (lines 99-104): body opens with `# {Component.name}`
+    // H1, then a blank line, then the description verbatim.
+    expect(r.body.startsWith(`# ${button.name}\n\nPrimary call-to-action button.`)).toBe(true)
     expect(r.body).toContain(DELIMITER_START)
     expect(r.body).toContain(DELIMITER_END)
   })
-  it('test 2 — description absent', () => {
+  it('test 2 — description absent (CR-01: body still starts with H1 heading)', () => {
     const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
-    expect(r.body.startsWith(DELIMITER_START)).toBe(true)
+    // No description → body opens with `# {Component.name}`, then a blank
+    // line, then the delimiter (no orphan description line).
+    expect(r.body.startsWith(`# ${button.name}\n\n${DELIMITER_START}`)).toBe(true)
   })
   it('test 3 — notes present, INSIDE delimiters, in order', () => {
     const r = composeBody({
