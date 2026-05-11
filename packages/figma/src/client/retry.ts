@@ -52,6 +52,15 @@ export interface RetryFnResult<T> {
   retryAfter?: string | null
   /** Present on 2xx; absent on retryable failures. */
   result?: T
+  /**
+   * Diagnostic Figma headers (proposal §2) forwarded by `request()` so the
+   * internally-thrown `FigmaApiError` in `retry()` (ceiling-exceeded /
+   * retry-exhausted) carries the same context as the request-side throws.
+   */
+  rateLimitType?: string
+  planTier?: string
+  upgradeLink?: string
+  retryAfterSeconds?: number
 }
 
 export async function retry<T>(
@@ -88,6 +97,10 @@ export async function retry<T>(
           status: 429,
           retryable: false,
           figmaMessage: `rate limit exhausted after ${maxRetries} retries`,
+          ...(res.rateLimitType !== undefined ? { rateLimitType: res.rateLimitType } : {}),
+          ...(res.planTier !== undefined ? { planTier: res.planTier } : {}),
+          ...(res.upgradeLink !== undefined ? { upgradeLink: res.upgradeLink } : {}),
+          ...(res.retryAfterSeconds !== undefined ? { retryAfterSeconds: res.retryAfterSeconds } : {}),
         })
       }
 
@@ -104,6 +117,10 @@ export async function retry<T>(
             status: 429,
             retryable: false,
             figmaMessage: `Retry-After ${parsed}s exceeds ${RETRY_AFTER_CAP_SECONDS}s ceiling`,
+            ...(res.rateLimitType !== undefined ? { rateLimitType: res.rateLimitType } : {}),
+            ...(res.planTier !== undefined ? { planTier: res.planTier } : {}),
+            ...(res.upgradeLink !== undefined ? { upgradeLink: res.upgradeLink } : {}),
+            ...(res.retryAfterSeconds !== undefined ? { retryAfterSeconds: res.retryAfterSeconds } : {}),
           })
         }
         waitMs = parsed * 1000
@@ -127,6 +144,10 @@ export async function retry<T>(
           status: res.status,
           retryable: false,
           figmaMessage: `5xx retry exhausted (status ${res.status})`,
+          ...(res.rateLimitType !== undefined ? { rateLimitType: res.rateLimitType } : {}),
+          ...(res.planTier !== undefined ? { planTier: res.planTier } : {}),
+          ...(res.upgradeLink !== undefined ? { upgradeLink: res.upgradeLink } : {}),
+          ...(res.retryAfterSeconds !== undefined ? { retryAfterSeconds: res.retryAfterSeconds } : {}),
         })
       }
       const ceiling = Math.min(cap, base * 2 ** attempt)

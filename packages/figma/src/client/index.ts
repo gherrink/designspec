@@ -132,8 +132,19 @@ export class FigmaClient {
         }
         return { status: response.status, result }
       }
-      // Retryable / non-retryable handling delegated to retry(); just surface status + Retry-After.
+      // Retryable / non-retryable handling delegated to retry(); just surface
+      // status, Retry-After, and the rate-limit / plan-tier diagnostic
+      // headers (proposal §2). All four are forwarded to retry() so the
+      // internally-thrown FigmaApiError on ceiling-exceeded / retry-exhausted
+      // also carries them.
       const retryAfter = response.headers.get('Retry-After')
+      const rateLimitType = response.headers.get('x-figma-rate-limit-type') ?? undefined
+      const planTier = response.headers.get('x-figma-plan-tier') ?? undefined
+      const upgradeLink = response.headers.get('x-figma-upgrade-link') ?? undefined
+      // Same strict digit-only parse rule as retry.ts so both paths stay
+      // consistent — `"120abc"`, `"12.5"`, HTTP-date strings all yield undefined.
+      const retryAfterTrimmed = typeof retryAfter === 'string' ? retryAfter.trim() : ''
+      const retryAfterSeconds = /^\d+$/.test(retryAfterTrimmed) ? Number(retryAfterTrimmed) : undefined
       // Best-effort body parse for figmaCode/figmaMessage; never throw on malformed JSON.
       let body: { err?: string, message?: string, status?: number, code?: string } = {}
       try {
@@ -144,7 +155,8 @@ export class FigmaClient {
         body = {}
       }
       // If the status is non-recoverable (other 4xx), throw immediately so
-      // retry() does not attempt to retry. Surface server-returned `code`/`message`.
+      // retry() does not attempt to retry. Surface server-returned `code`/`message`
+      // plus the rate-limit / plan-tier headers (4xx may still carry them).
       if (response.status < 500 && response.status !== 429) {
         throw new FigmaApiError({
           status: response.status,
@@ -153,9 +165,20 @@ export class FigmaClient {
           ...(body.message
             ? { figmaMessage: body.message }
             : body.err ? { figmaMessage: body.err } : {}),
+          ...(rateLimitType !== undefined ? { rateLimitType } : {}),
+          ...(planTier !== undefined ? { planTier } : {}),
+          ...(upgradeLink !== undefined ? { upgradeLink } : {}),
+          ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
         })
       }
-      return { status: response.status, retryAfter }
+      return {
+        status: response.status,
+        retryAfter,
+        ...(rateLimitType !== undefined ? { rateLimitType } : {}),
+        ...(planTier !== undefined ? { planTier } : {}),
+        ...(upgradeLink !== undefined ? { upgradeLink } : {}),
+        ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+      }
     }, { logger: this.logger })
   }
 }
