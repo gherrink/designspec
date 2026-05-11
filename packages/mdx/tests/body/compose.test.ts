@@ -8,8 +8,10 @@ import { singleButton } from '../fixtures/ir/single-button.js'
 
 const stripped = stripForEmit(singleButton)
 const button = stripped.components.find(c => c.name === 'Button')!
-const stripWithNotes = stripForEmit(singleButtonWithNotes).components[0]!
-const stripNoNotes = stripForEmit(singleButtonWithoutNotes).components[0]!
+const strippedWithNotes = stripForEmit(singleButtonWithNotes)
+const stripWithNotes = strippedWithNotes.components[0]!
+const strippedNoNotes = stripForEmit(singleButtonWithoutNotes)
+const stripNoNotes = strippedNoNotes.components[0]!
 const empty = {
   id: 'x',
   name: 'Empty',
@@ -23,19 +25,28 @@ const empty = {
   composition: [],
 } as typeof button
 
-describe('composeBody (D5-07, T-5-02)', () => {
+describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
   it('test 1 — description present + first run', () => {
-    const r = composeBody({ description: 'Primary call-to-action button.', component: button })
+    const r = composeBody({
+      description: 'Primary call-to-action button.',
+      component: button,
+      source: stripped.source,
+      schemaVersion: 1,
+    })
     expect(r.body.startsWith('Primary call-to-action button.')).toBe(true)
     expect(r.body).toContain(DELIMITER_START)
     expect(r.body).toContain(DELIMITER_END)
   })
   it('test 2 — description absent', () => {
-    const r = composeBody({ component: button })
+    const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
     expect(r.body.startsWith(DELIMITER_START)).toBe(true)
   })
   it('test 3 — notes present, INSIDE delimiters, in order', () => {
-    const r = composeBody({ component: stripWithNotes })
+    const r = composeBody({
+      component: stripWithNotes,
+      source: strippedWithNotes.source,
+      schemaVersion: 1,
+    })
     const start = r.body.indexOf(DELIMITER_START)
     const end = r.body.indexOf(DELIMITER_END)
     const notesIdx = r.body.indexOf('## Notes')
@@ -45,12 +56,22 @@ describe('composeBody (D5-07, T-5-02)', () => {
     expect(r.body.indexOf('Apple:')).toBeLessThan(r.body.indexOf('Mango:'))
   })
   it('test 4 — notes empty omits ## Notes section', () => {
-    const r = composeBody({ component: stripNoNotes })
+    const r = composeBody({
+      component: stripNoNotes,
+      source: strippedNoNotes.source,
+      schemaVersion: 1,
+    })
     expect(r.body).not.toContain('## Notes')
   })
   it('test 5 — existing file with delimiters preserves user prose', () => {
     const existing = `User intro\n${DELIMITER_START}\nOLD\n${DELIMITER_END}\nUser outro`
-    const r = composeBody({ description: 'desc', component: button, existingFile: existing })
+    const r = composeBody({
+      description: 'desc',
+      component: button,
+      source: stripped.source,
+      schemaVersion: 1,
+      existingFile: existing,
+    })
     expect(r.refusedOverwrite).toBe(false)
     expect(r.body).toContain('User intro')
     expect(r.body).toContain('User outro')
@@ -58,7 +79,12 @@ describe('composeBody (D5-07, T-5-02)', () => {
   })
   it('test 6 — existing file missing end delimiter → refusedOverwrite + warn', () => {
     const existing = `${DELIMITER_START}\nUnclosed`
-    const r = composeBody({ component: button, existingFile: existing })
+    const r = composeBody({
+      component: button,
+      source: stripped.source,
+      schemaVersion: 1,
+      existingFile: existing,
+    })
     expect(r.refusedOverwrite).toBe(true)
     expect(r.issues.some(i => i.severity === 'warn')).toBe(true)
   })
@@ -66,6 +92,8 @@ describe('composeBody (D5-07, T-5-02)', () => {
     const r = composeBody({
       description: `Sneaky: ${DELIMITER_START} embedded`,
       component: button,
+      source: stripped.source,
+      schemaVersion: 1,
     })
     expect(r.refusedOverwrite).toBe(false)
     const reservedWarn = r.issues.find(i => /reserved delimiter/i.test(i.message))
@@ -73,30 +101,89 @@ describe('composeBody (D5-07, T-5-02)', () => {
     expect(reservedWarn?.severity).toBe('warn')
     expect(reservedWarn?.location?.componentName).toBe('Button')
   })
-  it('test 8 — empty component yields delimited block with no tables/notes', () => {
-    const r = composeBody({ component: empty })
+  it('test 8 — empty component still emits delimited block with ## Source (always-renders rule)', () => {
+    const r = composeBody({ component: empty, source: stripped.source, schemaVersion: 1 })
     expect(r.body).toContain(DELIMITER_START)
     expect(r.body).toContain(DELIMITER_END)
-    expect(r.body).not.toContain('| Axis |')
-    expect(r.body).not.toContain('| Name |')
+    // No variants / props / slots / tokens / notes sections.
+    expect(r.body).not.toContain('## Variants')
+    expect(r.body).not.toContain('## Props')
+    expect(r.body).not.toContain('## Slots')
+    expect(r.body).not.toContain('## Tokens')
     expect(r.body).not.toContain('## Notes')
+    // But Schematic + Source ALWAYS render (D8-12).
+    expect(r.body).toContain('## Schematic')
+    expect(r.body).toContain('## Source')
   })
   it('test 9 — return shape', () => {
-    const r = composeBody({ component: button })
+    const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
     expect(typeof r.body).toBe('string')
     expect(Array.isArray(r.issues)).toBe(true)
     expect(typeof r.refusedOverwrite).toBe('boolean')
     for (const i of r.issues)
       expect((i as unknown as Record<string, unknown>).source).toBeUndefined()
   })
-  it('test 10 — reference block ordering: variants → props → slots → tokens → notes', () => {
-    const r2 = composeBody({ component: button })
+  it('test 10 — reference block ordering: Schematic → Variants → Props → Slots → Tokens → Notes → Source (D8-12)', () => {
+    const r2 = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
     const idx = (s: string) => r2.body.indexOf(s)
-    // variants table uses '| Axis |' header
-    expect(idx('| Axis |')).toBeGreaterThan(-1)
-    // props/slots/tokens use '| Name |' header — verify variants appears before props
-    const variantsIdx = idx('| Axis |')
-    const propsIdx = idx('| Name |') // first occurrence is props (after variants)
-    expect(propsIdx).toBeGreaterThan(variantsIdx)
+    const schematicIdx = idx('## Schematic')
+    const variantsIdx = idx('## Variants')
+    const propsIdx = idx('## Props')
+    const slotsIdx = idx('## Slots')
+    const tokensIdx = idx('## Tokens')
+    const notesIdx = idx('## Notes')
+    const sourceIdx = idx('## Source')
+    // All sections present in the single-button fixture (it has variants /
+    // props / slots / tokens / notes).
+    expect(schematicIdx).toBeGreaterThan(-1)
+    expect(variantsIdx).toBeGreaterThan(-1)
+    expect(propsIdx).toBeGreaterThan(-1)
+    expect(slotsIdx).toBeGreaterThan(-1)
+    expect(tokensIdx).toBeGreaterThan(-1)
+    expect(notesIdx).toBeGreaterThan(-1)
+    expect(sourceIdx).toBeGreaterThan(-1)
+    // Strict order.
+    expect(schematicIdx).toBeLessThan(variantsIdx)
+    expect(variantsIdx).toBeLessThan(propsIdx)
+    expect(propsIdx).toBeLessThan(slotsIdx)
+    expect(slotsIdx).toBeLessThan(tokensIdx)
+    expect(tokensIdx).toBeLessThan(notesIdx)
+    expect(notesIdx).toBeLessThan(sourceIdx)
+  })
+  it('test 11 — ## H2 heading emitted for every non-empty section (D8-12)', () => {
+    const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
+    // Every non-empty section heading must appear.
+    expect(r.body).toMatch(/^## Schematic$/m)
+    expect(r.body).toMatch(/^## Variants$/m)
+    expect(r.body).toMatch(/^## Props$/m)
+    expect(r.body).toMatch(/^## Slots$/m)
+    expect(r.body).toMatch(/^## Tokens$/m)
+    expect(r.body).toMatch(/^## Notes$/m)
+    expect(r.body).toMatch(/^## Source$/m)
+  })
+  it('test 12 — omit-empty body: empty slots → no ## Slots heading (D8-12)', () => {
+    // stripNoNotes fixture has props=[], slots=[], tokens=[], variants populated, notes=[].
+    const r = composeBody({
+      component: stripNoNotes,
+      source: strippedNoNotes.source,
+      schemaVersion: 1,
+    })
+    expect(r.body).not.toContain('## Slots')
+    expect(r.body).not.toContain('## Props')
+    expect(r.body).not.toContain('## Tokens')
+    expect(r.body).not.toContain('## Notes')
+    // ## Variants is non-empty in this fixture so it renders.
+    expect(r.body).toContain('## Variants')
+    // ## Schematic + ## Source always render.
+    expect(r.body).toContain('## Schematic')
+    expect(r.body).toContain('## Source')
+  })
+  it('test 13 — schematic fenced as ```xml + ## Source last bullet (D8-16 / D8-19)', () => {
+    const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
+    // Fenced xml block exists.
+    expect(r.body).toContain('```xml')
+    expect(r.body).toContain('```\n')
+    // Source 3-bullet block — designspecVersion + schemaVersion bullet present.
+    expect(r.body).toMatch(/Generated by `designspec` v0\.1\.0, schema v1/)
   })
 })

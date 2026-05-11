@@ -26,6 +26,9 @@ function makeComponent(overrides: Partial<SerializableComponent> = {}): Serializ
     tokensUsed: [],
     variants: null,
     notes: [],
+    // Phase 8 D8-04: SerializableComponent.composition narrowed to required
+    // string[] by Plan 04 (stripForEmit.ts) — default to empty here.
+    composition: [],
     ...overrides,
   }
 }

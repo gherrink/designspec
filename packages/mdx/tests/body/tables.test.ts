@@ -2,82 +2,89 @@ import { describe, expect, it } from 'vitest'
 import {
   renderPropsTable,
   renderSlotsTable,
-  renderTokensTable,
   renderVariantsTable,
 } from '../../src/body/tables.js'
 
-describe('table renderers (D5-07)', () => {
+describe('table renderers (D8-13 / D8-15)', () => {
   it('test 1 — variants null → empty string', () => {
     expect(renderVariantsTable(null)).toBe('')
   })
   it('test 1b — variants with empty axes → empty string', () => {
     expect(renderVariantsTable({ axes: [], entries: {} })).toBe('')
   })
-  it('test 2 — variants populated produces table with axis row', () => {
+  it('test 2 — variants populated produces 3-column table with axis row + em-dash default when absent', () => {
     const out = renderVariantsTable({
       axes: [{ name: 'tone', values: ['primary', 'secondary'] }],
       entries: {},
     })
+    expect(out).toContain('| axis | values | default |')
+    expect(out).toContain('| --- | --- | --- |')
     expect(out).toContain('tone')
-    expect(out).toContain('primary')
-    expect(out).toContain('secondary')
+    expect(out).toContain('primary, secondary')
+    // Em-dash (U+2014) for the missing-default cell per D8-13.
+    expect(out).toContain('—')
     // Pipe-table shape: 3 lines (header, separator, row), trailing newline.
     expect(out.trimEnd().split('\n').length).toBe(3)
   })
-  it('test 3 — variant value order preserved', () => {
+  it('test 3 — variant value order preserved (3-column shape)', () => {
     const out = renderVariantsTable({
-      axes: [{ name: 'size', values: ['lg', 'md', 'sm'] }],
+      axes: [{ name: 'size', values: ['lg', 'md', 'sm'], default: 'md' }],
       entries: {},
     })
+    // Confirm new 3-column header order.
+    expect(out).toMatch(/^\| axis \| values \| default \|/)
     expect(out.indexOf('lg')).toBeLessThan(out.indexOf('md'))
     expect(out.indexOf('md')).toBeLessThan(out.indexOf('sm'))
+    // Populated default emits as a value (not the em-dash).
+    expect(out).toContain('| size | lg, md, sm | md |')
+  })
+  it('test 3b — em-dash on missing variant default (D8-13)', () => {
+    const out = renderVariantsTable({
+      axes: [{ name: 'tone', values: ['primary'] }],
+      entries: {},
+    })
+    expect(out).toMatch(/\| tone \| primary \| — \|/)
   })
   it('test 4 — props empty', () => {
     expect(renderPropsTable([])).toBe('')
   })
-  it('test 5 — props with all three kinds', () => {
+  it('test 5 — props with all three kinds emit 4-column table (D8-15)', () => {
     const out = renderPropsTable([
       { kind: 'boolean', name: 'disabled', default: false },
       { kind: 'text', name: 'label', default: 'Click me' },
       { kind: 'instanceSwap', name: 'icon', allowedComponents: ['IconStar', 'IconArrow'] },
     ])
-    expect(out).toContain('disabled')
-    expect(out).toContain('boolean')
-    expect(out).toContain('label')
-    expect(out).toContain('text')
-    expect(out).toContain('icon')
-    expect(out).toContain('instanceSwap')
-    expect(out).toContain('IconStar')
+    expect(out).toContain('| name | kind | default | allowed |')
+    expect(out).toContain('| --- | --- | --- | --- |')
+    // boolean: default value, allowed em-dash.
+    expect(out).toContain('| disabled | boolean | false | — |')
+    // text: default value, allowed em-dash.
+    expect(out).toContain('| label | text | Click me | — |')
+    // instanceSwap: default em-dash, allowed comma-joined.
+    expect(out).toContain('| icon | instanceSwap | — | IconStar, IconArrow |')
   })
   it('test 6 — slots empty', () => {
     expect(renderSlotsTable([])).toBe('')
   })
-  it('test 7 — slot populated', () => {
+  it('test 7 — slot populated emits 4-column shape (D8-15)', () => {
     const out = renderSlotsTable([{
       name: 'content',
       description: 'Inner.',
       preferredComponents: ['IconStar'],
       hasDefaultContent: true,
     }])
-    expect(out).toContain('content')
-    expect(out).toContain('Inner.')
-    expect(out).toContain('IconStar')
+    expect(out).toContain('| name | preferred | default content | description |')
+    expect(out).toContain('| --- | --- | --- | --- |')
+    expect(out).toContain('| content | IconStar | yes | Inner. |')
   })
-  it('test 8 — slot without description renders empty cell, not "undefined"', () => {
+  it('test 8 — slot without description / preferred / default renders em-dashes (D8-15)', () => {
     const out = renderSlotsTable([{
       name: 'content',
       preferredComponents: [],
       hasDefaultContent: false,
     }])
     expect(out).not.toContain('undefined')
-  })
-  it('test 9 — tokensUsed empty', () => {
-    expect(renderTokensTable([])).toBe('')
-  })
-  it('test 10 — tokensUsed populated', () => {
-    const out = renderTokensTable([{ property: 'background', tokenName: 'color.brand.primary' }])
-    expect(out).toContain('background')
-    expect(out).toContain('color.brand.primary')
+    expect(out).toContain('| content | — | no | — |')
   })
   it('test 11 — non-empty tables end with single newline', () => {
     const out = renderPropsTable([{ kind: 'boolean', name: 'x', default: false }])
