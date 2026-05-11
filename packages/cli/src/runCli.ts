@@ -71,6 +71,11 @@ export function buildProgram(): Command {
     .description('Capture design intent as structured, diff-friendly specs')
     .version(resolveCliVersion())
     .option('-c, --config <path>', 'path to designspec.config.{ts,js,mjs,cjs}')
+    .option(
+      '-v, --verbose',
+      'Verbose output (surfaces debug-level logs from the Figma client and pipeline; '
+      + '--json keeps stdout clean regardless)',
+    )
     .exitOverride()
   // Subcommand registration (Plan 07-06 Wave 4 wiring). Each helper attaches
   // its own `.command(name)` chain plus the per-command options & action.
