@@ -33,7 +33,7 @@ describe('figmaClient (D4-03, D4-04)', () => {
     return new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } })
   }
 
-  it('test 1: getFile() issues GET /v1/files/<id> with X-Figma-Token header', async () => {
+  it('test 1: getFile() issues GET /v1/files/<id> with X-Figma-Token header; returns { data, rateLimitType?, planTier? }', async () => {
     fetchMock.mockResolvedValueOnce(ok({ name: 'Test', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
     const { logger } = silentLogger()
     const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
@@ -43,19 +43,10 @@ describe('figmaClient (D4-03, D4-04)', () => {
     expect(String(url)).toBe('https://api.figma.com/v1/files/test-file-id')
     const headers = new Headers((init as RequestInit | undefined)?.headers)
     expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
-    expect(res.name).toBe('Test')
-  })
-
-  it('test 2: getFileMeta() hits /v1/files/<id>/meta with auth', async () => {
-    fetchMock.mockResolvedValueOnce(ok({ file: { name: 'Test', lastModified: 'x', version: 'v1' } }))
-    const { logger } = silentLogger()
-    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
-    const res = await client.getFileMeta('test-file-id')
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/test-file-id/meta')
-    const headers = new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers)
-    expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
-    expect(res.file.name).toBe('Test')
+    expect(res.data.name).toBe('Test')
+    // No rate-limit / plan-tier headers in the response → undefined.
+    expect(res.rateLimitType).toBeUndefined()
+    expect(res.planTier).toBeUndefined()
   })
 
   it('test 3: getLocalVariables() hits /variables/local + returns fixture body unchanged', async () => {
@@ -88,11 +79,11 @@ describe('figmaClient (D4-03, D4-04)', () => {
   })
 
   it('test 4c (WR-02): fileId with `?` and `#` is encoded — no query/fragment leak', async () => {
-    fetchMock.mockResolvedValueOnce(ok({ file: { name: 'X', lastModified: 'x', version: 'v1' } }))
+    fetchMock.mockResolvedValueOnce(ok({ name: 'X', lastModified: 'x', version: 'v1', document: { id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, components: {}, componentSets: {}, schemaVersion: 0, styles: {} }))
     const { logger } = silentLogger()
     const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
-    await client.getFileMeta('a?b#c')
-    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/a%3Fb%23c/meta')
+    await client.getFile('a?b#c')
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.figma.com/v1/files/a%3Fb%23c')
   })
 
   it('test 4d (WR-02): getLocalVariables encodes fileId before suffixing /variables/local', async () => {
@@ -203,5 +194,88 @@ describe('figmaClient (D4-03, D4-04)', () => {
     for (const entry of captured) {
       expect(entry.message.includes(SENTINEL_TOKEN)).toBe(false)
     }
+  })
+
+  // Proposal §2: rate-limit-type / plan-tier / upgrade-link / Retry-After
+  // headers ride through to FigmaApiError as structured fields AND surface in
+  // the error message.
+
+  function rateLimitedResponse(headers: Record<string, string>, body: unknown = {}): Response {
+    return new Response(JSON.stringify(body), {
+      status: 429,
+      headers: { 'content-type': 'application/json', ...headers },
+    })
+  }
+
+  it('proposal §2: 429 response with all four diagnostic headers — FigmaApiError carries them as fields + in message', async () => {
+    // Retry-After: 396507 exceeds the 60s ceiling so retry() throws immediately
+    // without any real setTimeout — keeps the test fast and deterministic.
+    fetchMock.mockResolvedValueOnce(rateLimitedResponse({
+      'Retry-After': '396507',
+      'x-figma-rate-limit-type': 'low',
+      'x-figma-plan-tier': 'org',
+      'x-figma-upgrade-link': 'https://www.figma.com/files?api_paywall=true',
+    }, { message: 'rate limited' }))
+    const { logger, captured } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    let caught: unknown = null
+    try {
+      await client.getFile('id')
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(FigmaApiError)
+    const err = caught as FigmaApiError
+    expect(err.status).toBe(429)
+    expect(err.rateLimitType).toBe('low')
+    expect(err.planTier).toBe('org')
+    expect(err.upgradeLink).toBe('https://www.figma.com/files?api_paywall=true')
+    expect(err.retryAfterSeconds).toBe(396507)
+    // Message composition surfaces all four diagnostic bits.
+    expect(err.message).toContain('rate-limit-type=low')
+    expect(err.message).toContain('plan-tier=org')
+    expect(err.message).toContain('retry-after=396507s')
+    expect(err.message).toContain('https://www.figma.com/files?api_paywall=true')
+    // Token-safety: serialize ALL own enumerable + non-enumerable props.
+    const errSerialized = JSON.stringify(err, Object.getOwnPropertyNames(err))
+    expect(errSerialized.includes(SENTINEL_TOKEN)).toBe(false)
+    expect(JSON.stringify(captured).includes(SENTINEL_TOKEN)).toBe(false)
+  })
+
+  it('proposal §2: non-retryable 4xx (403) with diagnostic headers — fields populated, retryable: false', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'forbidden' }), {
+      status: 403,
+      headers: {
+        'content-type': 'application/json',
+        'x-figma-rate-limit-type': 'high',
+        'x-figma-plan-tier': 'pro',
+        'x-figma-upgrade-link': 'https://www.figma.com/upgrade',
+      },
+    }))
+    const { logger, captured } = silentLogger()
+    const client = new FigmaClient({ token: SENTINEL_TOKEN, logger })
+    let caught: unknown = null
+    try {
+      await client.getFile('id')
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(FigmaApiError)
+    const err = caught as FigmaApiError
+    expect(err.status).toBe(403)
+    expect(err.retryable).toBe(false)
+    expect(err.rateLimitType).toBe('high')
+    expect(err.planTier).toBe('pro')
+    expect(err.upgradeLink).toBe('https://www.figma.com/upgrade')
+    // No Retry-After header was sent for this 4xx, so retryAfterSeconds is undefined.
+    expect(err.retryAfterSeconds).toBeUndefined()
+    expect(err.message).toContain('rate-limit-type=high')
+    expect(err.message).toContain('plan-tier=pro')
+    expect(err.message).toContain('https://www.figma.com/upgrade')
+    const errSerialized = JSON.stringify(err, Object.getOwnPropertyNames(err))
+    expect(errSerialized.includes(SENTINEL_TOKEN)).toBe(false)
+    expect(JSON.stringify(captured).includes(SENTINEL_TOKEN)).toBe(false)
   })
 })

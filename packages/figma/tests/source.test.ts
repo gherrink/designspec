@@ -12,12 +12,12 @@ import { silentLogger } from './helpers/silentLogger.js'
  * Tests for the `figmaSource()` factory (D4-21, D4-29, D4-30 + proposal
  * `PROPOSAL-figma-variables-fallback.md` §2/§3).
  *
- * The fetch mock returns a single polymorphic JSON body that satisfies
- * `GetFileResponse`, `GetFileMetaResponse`, AND `GetLocalVariablesResponse`
- * simultaneously — each typed cast in `FigmaClient` reads only the fields it
- * needs. `mockImplementation` (NOT `mockResolvedValue`) is required because
- * `Response.json()` consumes the body; reusing one Response across three
- * fetches would throw "Body has already been read".
+ * The fetch mock returns a single polymorphic JSON body that satisfies BOTH
+ * `GetFileResponse` AND `GetLocalVariablesResponse` simultaneously — each typed
+ * cast in `FigmaClient` reads only the fields it needs. `mockImplementation`
+ * (NOT `mockResolvedValue`) is required because `Response.json()` consumes the
+ * body; reusing one Response across multiple fetches would throw "Body has
+ * already been read".
  */
 const SENTINEL_TOKEN = 'sentinel-figma-token-DO-NOT-LEAK'
 
@@ -31,8 +31,6 @@ const POLYMORPHIC_BODY = {
   componentSets: {},
   schemaVersion: 0,
   styles: {},
-  // GetFileMetaResponse fields
-  file: { name: 'X', lastModified: 'x', version: 'v1' },
   // GetLocalVariablesResponse fields
   meta: { variables: {}, variableCollections: {} },
 }
@@ -68,6 +66,13 @@ function makeOkResponse(body: unknown = POLYMORPHIC_BODY): Response {
   })
 }
 
+function makeOkResponseWithHeaders(body: unknown, headers: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'content-type': 'application/json', ...headers },
+  })
+}
+
 function makeErrorResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -79,13 +84,10 @@ function makeErrorResponse(status: number, body: unknown): Response {
  * Build a fetch mock that routes by URL substring. Default = POLYMORPHIC_BODY
  * 200 OK. Override per-endpoint via the routes map.
  */
-function buildFetchMock(routes: { variables?: () => Response, file?: () => Response, meta?: () => Response } = {}) {
+function buildFetchMock(routes: { variables?: () => Response, file?: () => Response } = {}) {
   return vi.fn().mockImplementation((url: string) => {
     if (url.includes('/variables/local')) {
       return Promise.resolve(routes.variables ? routes.variables() : makeOkResponse())
-    }
-    if (url.endsWith('/meta')) {
-      return Promise.resolve(routes.meta ? routes.meta() : makeOkResponse())
     }
     return Promise.resolve(routes.file ? routes.file() : makeOkResponse())
   })
@@ -126,15 +128,19 @@ describe('figmaSource() factory (D4-21)', () => {
     await expect(adapter.pull({ log: logger } as SourceContext)).rejects.toThrow(/FIGMA_TOKEN/)
   })
 
-  it('test 3: reads token from process.env.FIGMA_TOKEN when opts.token unset', async () => {
+  it('test 3: reads token from process.env.FIGMA_TOKEN when opts.token unset; pull() makes exactly 2 REST calls (no /meta)', async () => {
     process.env.FIGMA_TOKEN = SENTINEL_TOKEN
     const { logger } = silentLogger()
     const adapter = figmaSource({ fileId: 'test' })
     const ir = await adapter.pull({ log: logger } as SourceContext)
-    // Verify all three endpoints were called with the env-token auth header.
+    // Verify both endpoints were called with the env-token auth header.
     expect(fetchMock).toHaveBeenCalled()
     const headers = new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers)
     expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
+    // Proposal §1: the /meta call is gone — pull() makes exactly 2 REST trips.
+    const urls = urlsCalled(fetchMock)
+    expect(urls.length).toBe(2)
+    expect(urls.some(u => u.endsWith('/meta'))).toBe(false)
     expect(ir.source.fileId).toBe('test')
     expect(ir.source.designspecVersion).toBe('0.3.0')
     expect(typeof ir.source.pulledAt).toBe('string')
@@ -159,6 +165,70 @@ describe('figmaSource() factory (D4-21)', () => {
     await adapter.pull({ log: logger } as SourceContext)
     const headers = new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers)
     expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
+  })
+
+  // Proposal §3: proactive warn when 2xx getFile carries x-figma-rate-limit-type: low.
+
+  it('proposal §3: warns when getFile 2xx response carries x-figma-rate-limit-type: low', async () => {
+    fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/variables/local')) {
+        return Promise.resolve(makeOkResponse())
+      }
+      return Promise.resolve(makeOkResponseWithHeaders(POLYMORPHIC_BODY, {
+        'x-figma-rate-limit-type': 'low',
+        'x-figma-plan-tier': 'org',
+      }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger, captured } = silentLogger()
+    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN })
+    const ir = await adapter.pull({ log: logger } as SourceContext)
+
+    // Pull still returned a valid IR.
+    expect(ir.source.fileId).toBe('f')
+
+    // Exactly one warn whose message identifies the proposal §3 wording.
+    const lowWarns = captured.filter(c => c.severity === 'warn' && c.message.includes('rate-limit-type'))
+    expect(lowWarns.length).toBe(1)
+    expect(lowWarns[0]!.message).toContain('6 per month')
+    expect(lowWarns[0]!.message).toContain('paid team')
+    // The warn is a single string with no meta object (so terse formatters surface the full message).
+    expect(lowWarns[0]!.meta).toBeUndefined()
+    // Token-safety: the proactive warn must not echo the token.
+    for (const entry of captured) {
+      expect(JSON.stringify(entry).includes(SENTINEL_TOKEN)).toBe(false)
+    }
+  })
+
+  it('proposal §3: does NOT warn when x-figma-rate-limit-type header is absent', async () => {
+    // Default buildFetchMock has no rate-limit header on either endpoint.
+    const { logger, captured } = silentLogger()
+    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN })
+    await adapter.pull({ log: logger } as SourceContext)
+
+    const lowWarns = captured.filter(c => c.severity === 'warn' && c.message.includes('rate-limit-type'))
+    expect(lowWarns.length).toBe(0)
+  })
+
+  it('proposal §3: does NOT warn when x-figma-rate-limit-type is "high"', async () => {
+    fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/variables/local')) {
+        return Promise.resolve(makeOkResponse())
+      }
+      return Promise.resolve(makeOkResponseWithHeaders(POLYMORPHIC_BODY, {
+        'x-figma-rate-limit-type': 'high',
+        'x-figma-plan-tier': 'enterprise',
+      }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger, captured } = silentLogger()
+    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN })
+    await adapter.pull({ log: logger } as SourceContext)
+
+    const lowWarns = captured.filter(c => c.severity === 'warn' && c.message.includes('rate-limit-type'))
+    expect(lowWarns.length).toBe(0)
   })
 })
 

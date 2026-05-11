@@ -1,7 +1,6 @@
 import type { Component, Ir, Issue, Logger, TokenCollection } from '@designspec/core'
 import type {
   FigmaComponentNode,
-  GetFileMetaResponse,
   GetFileResponse,
   GetLocalVariablesResponse,
 } from '../client/types.ts'
@@ -47,7 +46,6 @@ const DESIGNSPEC_VERSION = '0.3.0'
 
 export interface DefaultNormalizerInput {
   file: GetFileResponse
-  meta: GetFileMetaResponse
   variables: GetLocalVariablesResponse
   fileId: string
 }
