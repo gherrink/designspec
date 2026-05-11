@@ -165,7 +165,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] 08-04-PLAN.md — Wave 3 (TDD): Frontmatter layer extensions — keyOrder (D8-07/D8-09) + stripForEmit designspecVersion plumb-through (D8-30, Pitfall 1 test inversion) + composition sort
 - [x] 08-05-PLAN.md — Wave 3 (TDD): New body modules — schematic.ts (D8-20..D8-26) + tokenGrouping.ts (D8-27, Pitfall 3) + source.ts (D8-19)
 - [x] 08-06-PLAN.md — Wave 4: Replace tables.ts + compose.ts + render.ts + update tests + replace 3 MDX goldens + new header-mobile.mdx golden (D8-08, D8-12, D8-13, D8-15, D8-31, D8-33, D8-35)
-- [ ] 08-07-PLAN.md — Wave 5: docs/examples/component-spec.mdx canonical example (D8-37) + CLI e2e verify (D8-36 / Pitfall 7) + bundled minor changeset (D8-42)
+- [x] 08-07-PLAN.md — Wave 5: docs/examples/component-spec.mdx canonical example (D8-37) + CLI e2e verify (D8-36 / Pitfall 7) + bundled minor changeset (D8-42)
 
 ### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
