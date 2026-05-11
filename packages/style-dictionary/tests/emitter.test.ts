@@ -151,3 +151,81 @@ describe('styleDictionaryEmitter (D6-17)', () => {
     expect(result.written.some(p => p.includes(`${path.sep}Color${path.sep}`))).toBe(false)
   })
 })
+
+describe('overlap guard (collision-bug fix — PROPOSAL-style-dictionary-outdir-clobber.md)', () => {
+  it('throws when sourceDir === outDir (the original bug locus)', async () => {
+    const sdConfig = materializeArrayConfig(path.join(tmpDir, 'dist'))
+    const emitter = styleDictionaryEmitter({ sdConfig, sourceDir: tmpDir })
+    const { logger } = silentLogger()
+    await expect(
+      emitter.emit(multiModeTokens, { log: logger, outDir: tmpDir, dryRun: false }),
+    ).rejects.toThrow(/overlaps with outDir/)
+  })
+
+  it('throws when outDir is INSIDE sourceDir (rm would wipe outDir + siblings)', async () => {
+    const sdConfig = materializeArrayConfig(path.join(tmpDir, 'dist'))
+    const nestedOutDir = path.join(tmpDir, 'nested')
+    fs.mkdirSync(nestedOutDir, { recursive: true })
+    const emitter = styleDictionaryEmitter({ sdConfig, sourceDir: tmpDir })
+    const { logger } = silentLogger()
+    await expect(
+      emitter.emit(multiModeTokens, { log: logger, outDir: nestedOutDir, dryRun: false }),
+    ).rejects.toThrow(/overlaps with outDir/)
+  })
+
+  it('does NOT throw when sourceDir is INSIDE outDir (the safe new default direction)', async () => {
+    const buildDir = path.join(tmpDir, 'dist')
+    const sdConfig = materializeArrayConfig(buildDir)
+    const sourceDir = path.join(tmpDir, 'tokens', 'source')
+    const emitter = styleDictionaryEmitter({ sdConfig, sourceDir })
+    const { logger } = silentLogger()
+    const result = await emitter.emit(multiModeTokens, { log: logger, outDir: tmpDir, dryRun: false })
+    // emit completed; written[] populated.
+    expect(result.written.length).toBeGreaterThan(0)
+  })
+
+  it('does NOT throw when sourceDir and outDir are disjoint siblings', async () => {
+    const buildDir = path.join(tmpDir, 'dist')
+    const sdConfig = materializeArrayConfig(buildDir)
+    const sourceDir = path.join(tmpDir, 'a')
+    const outDir = path.join(tmpDir, 'b')
+    fs.mkdirSync(sourceDir, { recursive: true })
+    fs.mkdirSync(outDir, { recursive: true })
+    const emitter = styleDictionaryEmitter({ sdConfig, sourceDir })
+    const { logger } = silentLogger()
+    const result = await emitter.emit(multiModeTokens, { log: logger, outDir, dryRun: false })
+    expect(result.written.length).toBeGreaterThan(0)
+  })
+})
+
+describe('outDir survives SD emit (no clobber — PROPOSAL-style-dictionary-outdir-clobber.md)', () => {
+  it('pre-populated sibling file in outDir is NOT swept by SD emit when sourceDir is INSIDE outDir', async () => {
+    // Simulate the bug scenario: mdxEmitter (or any sibling emitter) wrote a
+    // file into outDir before SD runs. With the new sourceDir default
+    // (outDir/tokens/source), SD's fs.rm(sourceDir) only sweeps its own
+    // subtree — the sibling file MUST survive.
+    const buildDir = path.join(tmpDir, 'dist')
+    const sdConfig = materializeArrayConfig(buildDir)
+    const sourceDir = path.join(tmpDir, 'tokens', 'source')
+
+    const siblingFile = path.join(tmpDir, 'sibling-emitter-output.txt')
+    const siblingContent = 'I am from another emitter'
+    fs.mkdirSync(tmpDir, { recursive: true })
+    fs.writeFileSync(siblingFile, siblingContent, 'utf8')
+    expect(fs.existsSync(siblingFile)).toBe(true)
+
+    const emitter = styleDictionaryEmitter({ sdConfig, sourceDir })
+    const { logger } = silentLogger()
+    await emitter.emit(multiModeTokens, { log: logger, outDir: tmpDir, dryRun: false })
+
+    // Sibling file MUST survive — proves the v0.7 fix closes the bug.
+    expect(fs.existsSync(siblingFile)).toBe(true)
+    expect(fs.readFileSync(siblingFile, 'utf8')).toBe(siblingContent)
+
+    // SD source JSON files landed under tmpDir/tokens/source — sourceDir is
+    // inside outDir, not equal to it.
+    const sdJsonFiles = fs.readdirSync(sourceDir, { recursive: true })
+      .filter(name => typeof name === 'string' && name.endsWith('.json'))
+    expect(sdJsonFiles.length).toBeGreaterThan(0)
+  })
+})

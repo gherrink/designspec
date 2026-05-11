@@ -55,9 +55,23 @@ export interface SdEmitterOptions {
    */
   sdConfig: string
   /**
-   * Optional. Defaults to `EmitContext.outDir`. Where Phase 6 writes the
-   * derived SD source JSON tree. Per D6-20 this directory is wholly emitter-
-   * owned and is fully rewritten on every non-dryRun emit.
+   * Optional. Defaults to `path.join(EmitContext.outDir, 'tokens/source')`.
+   * Where Phase 6 writes the derived SD source JSON tree. Per D6-20 this
+   * directory is wholly emitter-owned and is fully rewritten on every
+   * non-dryRun emit.
+   *
+   * RATIONALE for the nested default (changed from `ctx.outDir` in v0.7):
+   * sibling emitters (e.g. `mdxEmitter`) also write into `ctx.outDir`. If
+   * SD's `sourceDir` collapses onto `ctx.outDir`, the D6-20 full-rewrite
+   * step (`fs.rm(sourceDir, { recursive, force })`) destroys those siblings'
+   * output silently. The new default puts SD inside a dedicated subtree
+   * under `outDir/tokens/source/` so the destructive rm only sweeps SD's
+   * own files. The runtime collision guard below catches anyone who
+   * explicitly re-introduces the foot-gun by passing `sourceDir === outDir`
+   * (or an outer parent of `outDir`).
+   *
+   * Phase 7's `resolveConfig` already resolves user-supplied paths to
+   * absolutes per D2-15; this emitter does NOT re-resolve `opts.sourceDir`.
    */
   sourceDir?: string
 }
@@ -118,7 +132,13 @@ export function styleDictionaryEmitter(opts: SdEmitterOptions): Emitter {
       // filesystem mutation so the throw is non-destructive.
       const resolvedConfig = await resolveConfig(opts.sdConfig)
 
-      const sourceDir = opts.sourceDir ?? ctx.outDir
+      // sourceDir default (v0.7 layout fix): nest under `<outDir>/tokens/source`
+      // so sibling emitters writing into `outDir` are NOT swept by the D6-20
+      // full-rewrite step below. See SdEmitterOptions.sourceDir JSDoc for the
+      // full rationale.
+      const sourceDir = opts.sourceDir !== undefined
+        ? opts.sourceDir
+        : path.join(ctx.outDir, 'tokens/source')
       const stripped = stripForEmit(ir)
 
       const issues: Issue[] = []
@@ -131,6 +151,33 @@ export function styleDictionaryEmitter(opts: SdEmitterOptions): Emitter {
 
       const mapResult = mapTokens(stripped)
       issues.push(...tagEmitter(mapResult.issues))
+
+      // Collision guard (v0.7 — paired with the new sourceDir default).
+      // Refuse the destructive D6-20 cleanup when `sourceDir` overlaps with
+      // `ctx.outDir` in the UNSAFE direction:
+      //   - `sourceAbs === outAbs`      → would rm `outDir` itself (the bug).
+      //   - `outAbs` is INSIDE `sourceAbs` → rm of sourceDir wipes outDir + siblings.
+      //
+      // The SAFE direction (`sourceAbs` is INSIDE `outAbs` — the new default)
+      // does NOT throw. Disjoint siblings (neither contains the other) also
+      // do NOT throw.
+      //
+      // The `+ path.sep` trick on `startsWith` prevents `/foo/barbar` from
+      // being mis-classified as nested inside `/foo/bar`. Bare `startsWith`
+      // alone would falsely flag sibling paths.
+      //
+      // Runs BEFORE the `if (!ctx.dryRun)` gate so a dry-run of a misconfigured
+      // project also fails loud — a destructive op that would silently destroy
+      // sibling output should not appear to "succeed" during preview.
+      const sourceAbs = path.resolve(sourceDir)
+      const outAbs = path.resolve(ctx.outDir)
+      const isEqual = sourceAbs === outAbs
+      const outInSrc = (outAbs + path.sep).startsWith(sourceAbs + path.sep) && !isEqual
+      if (isEqual || outInSrc) {
+        throw new Error(
+          `style-dictionary sourceDir (${sourceDir}) overlaps with outDir (${ctx.outDir}); refusing destructive cleanup. Set sourceDir to a dedicated subdirectory (e.g. <outDir>/tokens/source).`,
+        )
+      }
 
       // Step 3: cleanup (D6-20 full directory rewrite — gated by dryRun).
       if (!ctx.dryRun) {
