@@ -1,2 +1,148 @@
-// @designspec/figma-plugin — sandbox entry. Implemented in Plan 08.1-06.
-export {}
+/**
+ * @designspec/figma-plugin — Sandbox entry (Figma plugin IIFE).
+ *
+ * Plan 08.1-06 Task 1. Thin glue: marshals `figma.*` globals into the pure
+ * extract functions (Plan 05), validates the output through the Zod schemas
+ * (Plan 02), posts the artifact bundle to the Preact UI for download.
+ *
+ * Runtime sequence (D-30 + D-39, RESEARCH.md §5.2):
+ *
+ *   1. `await figma.loadAllPagesAsync()` — MANDATORY under
+ *      `documentAccess: 'dynamic-page'` (D-39(d)). Without it,
+ *      `findAllWithCriteria` throws on any PageNode.
+ *   2. Enumerate document-scoped style + variable collections in parallel.
+ *   3. For each PageNode (`figma.root.children`), call its subtree-scoped
+ *      `findAllWithCriteria` once per type (COMPONENT, COMPONENT_SET).
+ *      NEVER call `findAllWithCriteria` on `figma.root` itself (D-39(a)).
+ *   4. Compose the FileArtifact / VariablesArtifact / SourceMeta envelopes
+ *      via the pure extract functions in `./extract/`.
+ *   5. Zod-validate at the trust boundary, then postMessage to the UI.
+ *
+ * Settings persistence (D-31): three booleans (exportFile / exportVariables /
+ * rememberSelection) stored under one `clientStorage` key. Far below the
+ * 5 MB quota.
+ */
+
+import type { FindCriteriaFn } from './extract/index.js'
+import type { PluginMessage } from './messages.js'
+import { fileArtifactSchema, sourceMetaSchema, variablesArtifactSchema } from '@designspec/figma/artifact-schemas'
+import { extractComponents, extractFile, extractVariables } from './extract/index.js'
+
+// Substituted at build time by esbuild's `define` from `package.json:version`
+// (see `scripts/build.mjs`). Always a string literal in the IIFE.
+declare const __PLUGIN_VERSION__: string
+
+const SETTINGS_KEY = 'designspec.export-selection'
+const ARTIFACT_SCHEMA_VERSION = 1
+
+interface StoredSettings {
+  exportFile: boolean
+  exportVariables: boolean
+  rememberSelection: boolean
+}
+
+const DEFAULT_SETTINGS: StoredSettings = { exportFile: true, exportVariables: true, rememberSelection: false }
+
+figma.showUI(__html__, { width: 320, height: 280 })
+
+figma.ui.onmessage = (msg: PluginMessage) => {
+  if (msg.type === 'EXPORT_CLICKED')
+    void exportAll(msg.mode).catch(err => figma.notify(`Export failed — ${err instanceof Error ? err.message : 'unknown error'}`, { error: true }))
+  else if (msg.type === 'SETTINGS_LOAD')
+    void loadSettings()
+  else if (msg.type === 'SETTINGS_PERSIST')
+    void figma.clientStorage.setAsync(SETTINGS_KEY, { exportFile: msg.exportFile, exportVariables: msg.exportVariables, rememberSelection: msg.rememberSelection })
+}
+
+async function loadSettings(): Promise<void> {
+  const stored = ((await figma.clientStorage.getAsync(SETTINGS_KEY)) as StoredSettings | undefined) ?? DEFAULT_SETTINGS
+  figma.ui.postMessage({ type: 'SETTINGS_LOADED', exportFile: stored.exportFile, exportVariables: stored.exportVariables, rememberSelection: stored.rememberSelection })
+}
+
+async function exportAll(mode: 'all' | 'file' | 'variables'): Promise<void> {
+  // 1. MANDATORY under documentAccess: 'dynamic-page' (D-39(d)).
+  await figma.loadAllPagesAsync()
+
+  const wantFile = mode === 'all' || mode === 'file'
+  const wantVariables = mode === 'all' || mode === 'variables'
+
+  // 2. Document-scoped collections — no page-walk needed.
+  const [paintStyles, textStyles, effectStyles, gridStyles, rawCollections, rawVariables] = await Promise.all([
+    figma.getLocalPaintStylesAsync(),
+    figma.getLocalTextStylesAsync(),
+    figma.getLocalEffectStylesAsync(),
+    figma.getLocalGridStylesAsync(),
+    figma.variables.getLocalVariableCollectionsAsync(),
+    figma.variables.getLocalVariablesAsync(),
+  ])
+
+  // 3. Components/sets — subtree-scoped per PageNode (D-39(a)). NEVER call
+  // findAllWithCriteria on figma.root directly.
+  const pages = figma.root.children.map(p => ({ id: p.id, name: p.name }))
+  const findOnPage: FindCriteriaFn = (pageId, criteria) => {
+    const page = figma.getNodeById(pageId)
+    if (!page || page.type !== 'PAGE')
+      return []
+    return page.findAllWithCriteria({ types: [...criteria.types] }).map(n => ({ id: n.id, name: n.name, type: n.type as 'COMPONENT' | 'COMPONENT_SET', key: 'key' in n ? n.key : '', description: 'description' in n ? n.description : '' }))
+  }
+  const { components, componentSets } = extractComponents({ pages, findOnPage })
+
+  const payload: { file?: unknown, variables?: unknown, sourceMeta: unknown } = { sourceMeta: composeSourceMeta(wantFile, wantVariables) }
+
+  if (wantFile) {
+    const styles = aggregateStyles({ paintStyles, textStyles, effectStyles, gridStyles })
+    const document = walkDocumentTree(figma.root)
+    const file = extractFile({ name: figma.root.name, lastModified: new Date().toISOString(), version: __PLUGIN_VERSION__, document, components, componentSets, styles })
+    payload.file = fileArtifactSchema.parse(file)
+  }
+  if (wantVariables) {
+    const variables = extractVariables({ rawCollections: rawCollections.map(serializeCollection), rawVariables: rawVariables.map(serializeVariable) })
+    payload.variables = variablesArtifactSchema.parse(variables)
+  }
+
+  payload.sourceMeta = sourceMetaSchema.parse(payload.sourceMeta)
+  figma.ui.postMessage({ type: 'EXPORT_READY', payload } satisfies PluginMessage)
+}
+
+function composeSourceMeta(wantFile: boolean, wantVariables: boolean): unknown {
+  const fileId = figma.fileKey ?? ''
+  const stamp = { source: 'plugin' as const, fetchedAt: new Date().toISOString(), pluginVersion: __PLUGIN_VERSION__ }
+  return { designspecArtifactSchemaVersion: ARTIFACT_SCHEMA_VERSION, fileId, artifacts: { ...(wantFile ? { file: stamp } : {}), ...(wantVariables ? { variables: stamp } : {}) } }
+}
+
+function aggregateStyles(input: { paintStyles: ReadonlyArray<PaintStyle>, textStyles: ReadonlyArray<TextStyle>, effectStyles: ReadonlyArray<EffectStyle>, gridStyles: ReadonlyArray<GridStyle> }): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  const push = (s: { id: string, key: string, name: string, type: string, description: string }, styleType: string): void => {
+    out[s.id] = { key: s.key, name: s.name, description: s.description, styleType, remote: false }
+  }
+  for (const s of input.paintStyles) push(s, 'FILL')
+  for (const s of input.textStyles) push(s, 'TEXT')
+  for (const s of input.effectStyles) push(s, 'EFFECT')
+  for (const s of input.gridStyles) push(s, 'GRID')
+  return out
+}
+
+function walkDocumentTree(root: DocumentNode): unknown {
+  return { id: root.id, name: root.name, type: root.type, children: root.children.map(walkPage) }
+}
+
+function walkPage(page: PageNode): unknown {
+  return { id: page.id, name: page.name, type: page.type, children: page.children.map(walkScene) }
+}
+
+function walkScene(node: SceneNode): unknown {
+  const base: Record<string, unknown> = { id: node.id, name: node.name, type: node.type }
+  if ('children' in node && Array.isArray(node.children))
+    base.children = node.children.map(walkScene)
+  if ('key' in node && typeof node.key === 'string')
+    base.key = node.key
+  return base
+}
+
+function serializeCollection(c: VariableCollection): { id: string, name: string, modes: Array<{ modeId: string, name: string }>, defaultModeId?: string, hiddenFromPublishing?: boolean, remote?: boolean } {
+  return { id: c.id, name: c.name, modes: c.modes.map(m => ({ modeId: m.modeId, name: m.name })), defaultModeId: c.defaultModeId, hiddenFromPublishing: c.hiddenFromPublishing, remote: c.remote }
+}
+
+function serializeVariable(v: Variable): { id: string, name: string, resolvedType: 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN', variableCollectionId: string, valuesByMode: Record<string, unknown>, remote?: boolean, description?: string, hiddenFromPublishing?: boolean, scopes?: ReadonlyArray<string> } {
+  return { id: v.id, name: v.name, resolvedType: v.resolvedType, variableCollectionId: v.variableCollectionId, valuesByMode: { ...v.valuesByMode }, remote: v.remote, description: v.description, hiddenFromPublishing: v.hiddenFromPublishing, scopes: [...v.scopes] }
+}
