@@ -1,2 +1,110 @@
-// @designspec/figma-plugin — UI iframe entry. Implemented in Plan 08.1-06.
-export {}
+/**
+ * @designspec/figma-plugin — Preact UI iframe entry.
+ *
+ * Plan 08.1-06 Task 1. Renders the 3-button export form + remember-selection
+ * toggle inside the Figma plugin iframe. All `figma.*` calls live in the
+ * sandbox (`code.ts`) — this iframe communicates via `postMessage`.
+ *
+ * Three buttons (matches D-31 selection state):
+ *   • Export everything   — file + variables + source.meta
+ *   • Export file only    — file + source.meta
+ *   • Export variables    — variables + source.meta
+ *
+ * Trust boundary (threat T-08.1-postmessage-spoof, T-3):
+ *   Every `message` event MUST be filtered by the `evt.data?.pluginMessage`
+ *   envelope check before dispatch. Figma injects internal messages onto the
+ *   same `window` and the UI must ignore them.
+ *
+ * Download flow (RESEARCH.md §5.5): Blob → URL.createObjectURL → synthetic
+ * `<a download>` click → revokeObjectURL. JSON is stringified with 2-space
+ * indent + trailing newline so plugin-emitted bytes byte-match the REST
+ * writer's atomic-write output (Plan 04). The byte-identity is required by
+ * ROADMAP success criterion #2 ("REST + plugin produce identical bytes").
+ */
+
+import type { PluginMessage } from './messages.js'
+import { render } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
+
+function App(): preact.JSX.Element {
+  const [exportFile, setExportFile] = useState(true)
+  const [exportVariables, setExportVariables] = useState(true)
+  const [rememberSelection, setRememberSelection] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  // On mount: ask the sandbox to read clientStorage and populate state.
+  useEffect(() => {
+    sendToSandbox({ type: 'SETTINGS_LOAD' })
+    const onMessage = (evt: MessageEvent): void => {
+      // T-3 envelope check — Figma posts internal messages alongside ours.
+      if (!evt.data?.pluginMessage)
+        return
+      const msg = evt.data.pluginMessage as PluginMessage
+      if (msg.type === 'SETTINGS_LOADED') {
+        setExportFile(msg.exportFile)
+        setExportVariables(msg.exportVariables)
+        setRememberSelection(msg.rememberSelection)
+      }
+      else if (msg.type === 'EXPORT_READY') {
+        if (msg.payload.file)
+          downloadJson('file.json', msg.payload.file)
+        if (msg.payload.variables)
+          downloadJson('variables.json', msg.payload.variables)
+        if (msg.payload.sourceMeta)
+          downloadJson('source.meta.json', msg.payload.sourceMeta)
+        setBusy(false)
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
+  function clickExport(mode: 'all' | 'file' | 'variables'): void {
+    setBusy(true)
+    if (rememberSelection)
+      sendToSandbox({ type: 'SETTINGS_PERSIST', exportFile, exportVariables, rememberSelection })
+    sendToSandbox({ type: 'EXPORT_CLICKED', mode })
+  }
+
+  return (
+    <div>
+      <p>Export Figma source artifacts to disk.</p>
+      <button type="button" disabled={busy} onClick={() => clickExport('all')}>Export everything</button>
+      {' '}
+      <button type="button" disabled={busy} onClick={() => clickExport('file')}>File only</button>
+      {' '}
+      <button type="button" disabled={busy} onClick={() => clickExport('variables')}>Variables only</button>
+      <p>
+        <label>
+          <input type="checkbox" checked={rememberSelection} onChange={evt => setRememberSelection((evt.currentTarget as HTMLInputElement).checked)} />
+          {' '}
+          Remember selection
+        </label>
+      </p>
+    </div>
+  )
+}
+
+function sendToSandbox(message: PluginMessage): void {
+  parent.postMessage({ pluginMessage: message }, '*')
+}
+
+function downloadJson(filename: string, body: unknown): void {
+  // Stringify with 2-space indent + trailing newline to byte-match the REST
+  // writer's atomic-write output (Plan 04). Plugin + REST must produce
+  // identical bytes per ROADMAP success criterion #2.
+  const text = `${JSON.stringify(body, null, 2)}\n`
+  const blob = new Blob([text], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+const root = document.getElementById('root')
+if (root)
+  render(<App />, root)
