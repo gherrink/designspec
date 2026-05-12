@@ -435,10 +435,22 @@ export function registerInitCommand(program: Command): void {
       // the root program level for pull/validate; init has no config to
       // load. Warn to stderr (visible in CI logs) but do NOT fail — the
       // command still succeeds, the flag is just a no-op.
-      const rootConfig = (cmd.parent?.opts() as { config?: string } | undefined)?.config
+      const rootOpts = cmd.parent?.opts() as { config?: string, verbose?: boolean } | undefined
+      const rootConfig = rootOpts?.config
       if (rootConfig !== undefined) {
         process.stderr.write(
           `⚠ --config has no effect on \`init\` (init scaffolds files; it does not load a config). Ignoring \`--config ${rootConfig}\`.\n`,
+        )
+      }
+
+      // Phase 8.1 WR-11: --verbose is ALSO inert on init. init does not
+      // run a pipeline or call source adapters, so there is no log
+      // chatter to surface. Mirror the --config warning so users who
+      // pass `designspec --config x --verbose init` see BOTH no-ops,
+      // not just one.
+      if (rootOpts?.verbose === true) {
+        process.stderr.write(
+          `⚠ --verbose has no effect on \`init\` (init scaffolds files; no pipeline or source). Ignoring.\n`,
         )
       }
 
