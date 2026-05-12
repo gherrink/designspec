@@ -181,12 +181,12 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   5. **`init` flow updated**: `designspec init` asks (a) `rest` vs `plugin` per source preference (default `plugin` for non-Enterprise) and writes the value into the scaffolded `designspec.config.ts`; (b) commit-artifacts-to-git → on `yes`, writes `.gitkeep` under `./designspec/figma/`; on `no`, appends `designspec/figma/` to `.gitignore`. Trade-offs documented in the configuration reference (not a recommendation).
   6. **CLI surfaces provenance**: `pull` summary shows per-artifact source + age; `validate` warns when an artifact is older than a configurable freshness threshold (default 30 days).
   7. **v1-scope.md amended**: "Figma plugin" moved out of Out-of-Scope; "Caching layer" removed from v2 candidates; PROJECT.md and `docs/backlog.md` updated to reference this phase and ADR-0009; `docs/technical-spec.md` extended with a "Source acquisition" section detailing the three Zod schemas and the loader resolution algorithm.
-**Plans:** 1/8 plans executed
+**Plans:** 3/8 plans executed
 - [x] 08.1-01-PLAN.md — Wave 1 (execute): deps + tsup multi-entry + plugin package scaffold + .gitignore/.changeset wiring
-- [ ] 08.1-02-PLAN.md — Wave 2 (TDD): zod/mini artifact schemas (fileArtifactSchema, variablesArtifactSchema, sourceMetaSchema) + sub-export build
+- [x] 08.1-02-PLAN.md — Wave 2 (TDD): zod/mini artifact schemas (fileArtifactSchema, variablesArtifactSchema, sourceMetaSchema) + sub-export build
 - [ ] 08.1-03-PLAN.md — Wave 3 (TDD): atomic disk I/O (read/write/updateSourceMeta) + 5 typed error classes + version-check helpers
 - [ ] 08.1-04-PLAN.md — Wave 4 (TDD): rewrite figmaSource.pull per D-15; delete variablesFile.ts; replace source.test.ts L235-418; add 2 security tests
-- [ ] 08.1-05-PLAN.md — Wave 3 (TDD): plugin pure-fn extract layer (file, variables, components) + 4 fixture pairs + 8 fixture-driven tests
+- [x] 08.1-05-PLAN.md — Wave 3 (TDD): plugin pure-fn extract layer (file, variables, components) + 4 fixture pairs + 8 fixture-driven tests
 - [ ] 08.1-06-PLAN.md — Wave 4 (execute): plugin runtime (code.ts thin entry + Preact UI + esbuild + inliner) + dist artifacts + security tests
 - [ ] 08.1-07-PLAN.md — Wave 5 (TDD): init flow extensions (@inquirer/prompts + 3 commander flags + idempotent gitignore + buildDesignspecConfigTemplate)
 - [ ] 08.1-08-PLAN.md — Wave 6 (execute): pull/validate provenance surfacing + exitCode mapper + docs + bundled major changeset (D-17)
