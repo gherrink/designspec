@@ -55,6 +55,7 @@
  */
 
 import type * as z from 'zod/mini'
+import { randomBytes } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import process from 'node:process'
@@ -109,7 +110,14 @@ const SUPPORTED_ARTIFACT_SCHEMA_MAJOR = 1
 async function atomicWriteJson(absPath: string, body: unknown): Promise<void> {
   const dir = path.dirname(absPath)
   await fs.mkdir(dir, { recursive: true })
-  const tmpPath = `${absPath}.${process.pid}.${Date.now()}.tmp`
+  // WR-05: pid + Date.now() alone could collide for two same-process,
+  // same-millisecond parallel writes to the same absPath. The current
+  // Phase 8.1 callers don't exercise that path (file.json and
+  // variables.json target different paths; source.meta.json is written
+  // sequentially) so the bug is latent — but the helper is a primitive
+  // other call sites will reach for. A 4-byte random suffix is cheap
+  // and removes the latent race.
+  const tmpPath = `${absPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
   try {
     await fs.writeFile(tmpPath, `${JSON.stringify(body, null, 2)}\n`, 'utf8')
     await fs.rename(tmpPath, absPath)
