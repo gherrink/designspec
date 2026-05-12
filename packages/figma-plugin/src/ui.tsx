@@ -53,13 +53,30 @@ function App(): preact.JSX.Element {
         setRememberSelection(msg.rememberSelection)
       }
       else if (msg.type === 'EXPORT_READY') {
-        if (msg.payload.file)
-          downloadJson('file.json', msg.payload.file)
-        if (msg.payload.variables)
-          downloadJson('variables.json', msg.payload.variables)
-        if (msg.payload.sourceMeta)
-          downloadJson('source.meta.json', msg.payload.sourceMeta)
-        setBusy(false)
+        // WR-06: Stage the downloads with a small interval so the
+        // browser does not throttle / suppress subsequent
+        // URL.createObjectURL → a.click() chains. Chrome, Firefox, and
+        // Safari prompt "Allow this site to download multiple files?"
+        // on the first chained click and silently throttle later ones,
+        // which previously left users with only file.json (the first
+        // download) and no variables.json or source.meta.json — with
+        // no UI signal that artifacts were missing. The 150 ms gap is
+        // below user-perception threshold but past every major
+        // browser's chained-click guard. setBusy(false) only fires
+        // after the last download is queued.
+        void (async () => {
+          if (msg.payload.file) {
+            downloadJson('file.json', msg.payload.file)
+            await sleep(150)
+          }
+          if (msg.payload.variables) {
+            downloadJson('variables.json', msg.payload.variables)
+            await sleep(150)
+          }
+          if (msg.payload.sourceMeta)
+            downloadJson('source.meta.json', msg.payload.sourceMeta)
+          setBusy(false)
+        })()
       }
       else if (msg.type === 'EXPORT_ERROR') {
         // CR-03: clear busy on sandbox-side failure so the three Export
@@ -113,6 +130,17 @@ function App(): preact.JSX.Element {
 
 function sendToSandbox(message: PluginMessage): void {
   parent.postMessage({ pluginMessage: message }, '*')
+}
+
+/**
+ * Small delay used by the download stager (WR-06). Returns a Promise
+ * that resolves after `ms` milliseconds. Browser-only — the plugin's
+ * UI iframe runs in a DOM-realm so setTimeout is available.
+ */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
 }
 
 function downloadJson(filename: string, body: unknown): void {

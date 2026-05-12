@@ -430,13 +430,19 @@
           setExportVariables(msg.exportVariables);
           setRememberSelection(msg.rememberSelection);
         } else if (msg.type === "EXPORT_READY") {
-          if (msg.payload.file)
-            downloadJson("file.json", msg.payload.file);
-          if (msg.payload.variables)
-            downloadJson("variables.json", msg.payload.variables);
-          if (msg.payload.sourceMeta)
-            downloadJson("source.meta.json", msg.payload.sourceMeta);
-          setBusy(false);
+          void (async () => {
+            if (msg.payload.file) {
+              downloadJson("file.json", msg.payload.file);
+              await sleep(150);
+            }
+            if (msg.payload.variables) {
+              downloadJson("variables.json", msg.payload.variables);
+              await sleep(150);
+            }
+            if (msg.payload.sourceMeta)
+              downloadJson("source.meta.json", msg.payload.sourceMeta);
+            setBusy(false);
+          })();
         } else if (msg.type === "EXPORT_ERROR") {
           setBusy(false);
         }
@@ -470,6 +476,11 @@
   }
   function sendToSandbox(message) {
     parent.postMessage({ pluginMessage: message }, "*");
+  }
+  function sleep(ms) {
+    return new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   }
   function downloadJson(filename, body) {
     const text = `${JSON.stringify(body, null, 2)}
