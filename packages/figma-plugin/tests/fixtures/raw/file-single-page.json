@@ -1,0 +1,35 @@
+{
+  "name": "Test Doc",
+  "lastModified": "2026-05-12T00:00:00.000Z",
+  "version": "12345",
+  "document": {
+    "id": "0:0",
+    "name": "Document",
+    "type": "DOCUMENT",
+    "children": [
+      {
+        "id": "1:0",
+        "name": "Page 1",
+        "type": "CANVAS",
+        "children": [
+          {
+            "id": "2:0",
+            "name": "Frame",
+            "type": "FRAME",
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "components": {},
+  "styles": {
+    "S:1": {
+      "key": "paint-1",
+      "name": "fg/primary",
+      "styleType": "FILL",
+      "description": ""
+    }
+  },
+  "schemaVersion": 1
+}

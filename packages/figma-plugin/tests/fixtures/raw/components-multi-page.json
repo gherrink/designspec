@@ -1,0 +1,60 @@
+{
+  "pages": [
+    { "id": "page-1", "name": "Cover" },
+    { "id": "page-2", "name": "Components" },
+    { "id": "page-3", "name": "Specs" }
+  ],
+  "findOnPageResults": {
+    "page-1": {
+      "COMPONENT": [
+        {
+          "id": "10:1",
+          "name": "Logo",
+          "type": "COMPONENT",
+          "key": "logo-key",
+          "description": "Brand logo"
+        }
+      ],
+      "COMPONENT_SET": []
+    },
+    "page-2": {
+      "COMPONENT": [
+        {
+          "id": "20:1",
+          "name": "Button/Primary",
+          "type": "COMPONENT",
+          "key": "btn-primary-key",
+          "description": ""
+        },
+        {
+          "id": "20:2",
+          "name": "Button/Secondary",
+          "type": "COMPONENT",
+          "key": "btn-secondary-key",
+          "description": ""
+        }
+      ],
+      "COMPONENT_SET": [
+        {
+          "id": "20:0",
+          "name": "Button",
+          "type": "COMPONENT_SET",
+          "key": "btn-set-key",
+          "description": "Button variant set"
+        }
+      ]
+    },
+    "page-3": {
+      "COMPONENT": [
+        {
+          "id": "30:1",
+          "name": "Card",
+          "type": "COMPONENT",
+          "key": "card-key",
+          "description": ""
+        }
+      ],
+      "COMPONENT_SET": []
+    }
+  }
+}

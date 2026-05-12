@@ -1,0 +1,75 @@
+{
+  "meta": {
+    "variableCollections": {
+      "VariableCollectionId:2:1": {
+        "id": "VariableCollectionId:2:1",
+        "name": "Theme",
+        "modes": [
+          { "modeId": "2:0", "name": "light" },
+          { "modeId": "2:1", "name": "dark" }
+        ],
+        "defaultModeId": "2:0",
+        "hiddenFromPublishing": false,
+        "remote": false
+      }
+    },
+    "variables": {
+      "VariableID:2:1": {
+        "id": "VariableID:2:1",
+        "name": "color/bg/primary",
+        "resolvedType": "COLOR",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "valuesByMode": {
+          "2:0": { "r": 1, "g": 1, "b": 1, "a": 1 },
+          "2:1": { "r": 0.05, "g": 0.05, "b": 0.05, "a": 1 }
+        },
+        "remote": false,
+        "description": "Page background",
+        "hiddenFromPublishing": false,
+        "scopes": ["FRAME_FILL"]
+      },
+      "VariableID:2:2": {
+        "id": "VariableID:2:2",
+        "name": "color/fg/primary",
+        "resolvedType": "COLOR",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "valuesByMode": {
+          "2:0": { "r": 0.1, "g": 0.1, "b": 0.1, "a": 1 },
+          "2:1": { "r": 0.95, "g": 0.95, "b": 0.95, "a": 1 }
+        },
+        "remote": false,
+        "description": "Primary foreground",
+        "hiddenFromPublishing": false,
+        "scopes": ["TEXT_FILL"]
+      },
+      "VariableID:2:3": {
+        "id": "VariableID:2:3",
+        "name": "color/border/subtle",
+        "resolvedType": "COLOR",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "valuesByMode": {
+          "2:0": { "r": 0.9, "g": 0.9, "b": 0.9, "a": 1 },
+          "2:1": { "r": 0.2, "g": 0.2, "b": 0.2, "a": 1 }
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["STROKE_COLOR"]
+      },
+      "VariableID:2:4": {
+        "id": "VariableID:2:4",
+        "name": "radius/sm",
+        "resolvedType": "FLOAT",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "valuesByMode": {
+          "2:0": 4,
+          "2:1": 4
+        },
+        "remote": false,
+        "description": "",
+        "hiddenFromPublishing": false,
+        "scopes": ["CORNER_RADIUS"]
+      }
+    }
+  }
+}

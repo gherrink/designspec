@@ -1,0 +1,42 @@
+{
+  "rawCollections": [
+    {
+      "id": "VariableCollectionId:1:1",
+      "name": "Brand",
+      "modes": [
+        { "modeId": "1:0", "name": "Default" }
+      ],
+      "defaultModeId": "1:0",
+      "hiddenFromPublishing": false,
+      "remote": false
+    }
+  ],
+  "rawVariables": [
+    {
+      "id": "VariableID:1:1",
+      "name": "color/brand",
+      "resolvedType": "COLOR",
+      "variableCollectionId": "VariableCollectionId:1:1",
+      "valuesByMode": {
+        "1:0": { "r": 0, "g": 0.4, "b": 1, "a": 1 }
+      },
+      "remote": false,
+      "description": "",
+      "hiddenFromPublishing": false,
+      "scopes": ["ALL_SCOPES"]
+    },
+    {
+      "id": "VariableID:1:2",
+      "name": "space/sm",
+      "resolvedType": "FLOAT",
+      "variableCollectionId": "VariableCollectionId:1:1",
+      "valuesByMode": {
+        "1:0": 8
+      },
+      "remote": false,
+      "description": "",
+      "hiddenFromPublishing": false,
+      "scopes": ["GAP"]
+    }
+  ]
+}
