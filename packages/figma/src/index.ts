@@ -22,8 +22,21 @@
  *     boundary so the mapper and the FigmaClient share one constructor.
  */
 
+// Artifact errors — runtime (Phase 8.1 D-22: required for CLI mapErrorToExitCode
+// discrimination — the disk reader (artifactIO.ts), the REST writer (Plan 04
+// source.ts), and the plugin-import path all throw these classes; the CLI's
+// exit-code mapper uses `instanceof` across the package boundary to assign
+// exit codes 5 (config), 6 (disk-IO / invalid artifact), etc.
+export {
+  ArtifactFileIdMismatchError,
+  ArtifactInvalidError,
+  ArtifactNotFoundError,
+  RestEntitlementGapError,
+  SchemaVersionError,
+} from './artifactErrors.js'
 // Errors — runtime (Phase 7 D7-08 / D7-20: required for CLI mapper instanceof checks)
 export { FigmaApiError } from './client/errors.js'
+
 // Errors — types
 export type { FigmaApiErrorOpts } from './client/errors.ts'
 
