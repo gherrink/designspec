@@ -151,13 +151,28 @@ function walkDocumentTree(root: DocumentNode): unknown {
 }
 
 function walkPage(page: PageNode): unknown {
-  return { id: page.id, name: page.name, type: page.type, children: page.children.map(walkScene) }
+  return { id: page.id, name: page.name, type: page.type, children: page.children.map(c => walkScene(c, 0)) }
 }
 
-function walkScene(node: SceneNode): unknown {
+// WR-09: hard depth limit on the SceneNode walk. Figma allows arbitrarily
+// nested frames/groups; pathological documents (or accidentally-built
+// recursive component instances) could exceed Node's default call-stack
+// limit (~10k frames) and the plugin would crash silently inside the
+// sandbox, with only the figma.notify toast surfacing. 256 is well past
+// any reasonable hand-built document and well below the stack ceiling.
+const MAX_SCENE_DEPTH = 256
+
+function walkScene(node: SceneNode, depth: number): unknown {
+  if (depth > MAX_SCENE_DEPTH) {
+    throw new Error(
+      `Document tree exceeds maximum depth ${MAX_SCENE_DEPTH} at node '${node.name}' (${node.id}). `
+      + `This usually indicates an accidental recursive component instance or a pathological frame nesting; `
+      + `flatten the deepest branches and re-run the export.`,
+    )
+  }
   const base: Record<string, unknown> = { id: node.id, name: node.name, type: node.type }
   if ('children' in node && Array.isArray(node.children))
-    base.children = node.children.map(walkScene)
+    base.children = node.children.map(c => walkScene(c, depth + 1))
   if ('key' in node && typeof node.key === 'string')
     base.key = node.key
   return base

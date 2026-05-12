@@ -1253,12 +1253,18 @@
     return { id: root.id, name: root.name, type: root.type, children: root.children.map(walkPage) };
   }
   function walkPage(page) {
-    return { id: page.id, name: page.name, type: page.type, children: page.children.map(walkScene) };
+    return { id: page.id, name: page.name, type: page.type, children: page.children.map((c) => walkScene(c, 0)) };
   }
-  function walkScene(node) {
+  var MAX_SCENE_DEPTH = 256;
+  function walkScene(node, depth) {
+    if (depth > MAX_SCENE_DEPTH) {
+      throw new Error(
+        `Document tree exceeds maximum depth ${MAX_SCENE_DEPTH} at node '${node.name}' (${node.id}). This usually indicates an accidental recursive component instance or a pathological frame nesting; flatten the deepest branches and re-run the export.`
+      );
+    }
     const base = { id: node.id, name: node.name, type: node.type };
     if ("children" in node && Array.isArray(node.children))
-      base.children = node.children.map(walkScene);
+      base.children = node.children.map((c) => walkScene(c, depth + 1));
     if ("key" in node && typeof node.key === "string")
       base.key = node.key;
     return base;
