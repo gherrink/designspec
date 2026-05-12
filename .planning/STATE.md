@@ -3,11 +3,11 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 8 context gathered (assumptions mode)
-last_updated: "2026-05-11T19:51:53.016Z"
+stopped_at: Phase 8.1 context gathered (assumptions mode)
+last_updated: "2026-05-12T12:40:29.943Z"
 last_activity: 2026-05-11 -- Phase 8 execution started
 progress:
-  total_phases: 9
+  total_phases: 10
   completed_phases: 8
   total_plans: 60
   completed_plans: 60
@@ -88,6 +88,7 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - Phase 8 (2026-05-11): MDX emitter output-format rewrite — ADR-0008 / technical-spec § MDX Output Format; smoketest-driven, motivated by `~/tmp/designspec-smoketest/specs/header-mobile.mdx`. Phase 5 shipped `@designspec/mdx` on 2026-05-08 with the legacy output shape; Phase 8 rewrites the emitter's output format (not the package surface) to the new ADR-0008 contract.
 - Phase 9 (2026-05-11): Documentation & worked example — formerly Phase 8, renumbered to depend on Phase 8's rewritten MDX format so the MDX format reference documents the new spec shape, not the legacy one.
 - Progress-table correction (2026-05-11): Phase 5 was stale-marked "Not started 0/TBD" — actually completed 2026-05-08 (6/6 plans, verification + code review passed, changeset 0.3.0 → 0.4.0). Table corrected.
+- Phase 8.1 inserted after Phase 8: Figma plugin & on-disk source artifacts — adds @designspec/figma-plugin (6th package), file.json/variables.json/source.meta.json artifact model, per-artifact source resolution, init-flow questions; retires fail-soft empty-variables compromise (ADR-0009). v1-scope amended: plugin moves Out→In; v2 caching layer removed (subsumed). (URGENT)
 
 ### Pending Todos
 
@@ -118,7 +119,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-11T16:31:48.553Z
-Stopped at: Phase 8 context gathered (assumptions mode)
+Last session: 2026-05-12T12:40:29.936Z
+Stopped at: Phase 8.1 context gathered (assumptions mode)
 Resume file: 
-.planning/phases/08-mdx-emitter-rewrite/08-CONTEXT.md
+.planning/phases/08.1-figma-plugin-and-source-artifacts/08.1-CONTEXT.md
