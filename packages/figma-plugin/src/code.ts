@@ -105,7 +105,19 @@ async function exportAll(mode: 'all' | 'file' | 'variables'): Promise<void> {
 }
 
 function composeSourceMeta(wantFile: boolean, wantVariables: boolean): unknown {
-  const fileId = figma.fileKey ?? ''
+  // CR-01: Fail loudly when `figma.fileKey` is nullish (brand-new unsaved
+  // file, or some plugin contexts). Previously emitted `fileId: ''` which
+  // passed the looseObject schema but produced a downstream
+  // ArtifactFileIdMismatchError with the cryptic message
+  // `produced for file ''`. The thrown Error is caught by the
+  // figma.ui.onmessage handler and surfaced via `figma.notify` +
+  // EXPORT_ERROR so the busy state also clears (see CR-03).
+  if (!figma.fileKey) {
+    throw new Error(
+      'figma.fileKey is unavailable. Save this Figma file (Ctrl/Cmd+S) so it has a stable file id, then re-run the export.',
+    )
+  }
+  const fileId = figma.fileKey
   const stamp = { source: 'plugin' as const, fetchedAt: new Date().toISOString(), pluginVersion: __PLUGIN_VERSION__ }
   return { designspecArtifactSchemaVersion: ARTIFACT_SCHEMA_VERSION, fileId, artifacts: { ...(wantFile ? { file: stamp } : {}), ...(wantVariables ? { variables: stamp } : {}) } }
 }
