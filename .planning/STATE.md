@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 8.1 context gathered (assumptions mode)
-last_updated: "2026-05-12T12:40:29.943Z"
-last_activity: 2026-05-11 -- Phase 8 execution started
+last_updated: "2026-05-12T13:48:46.304Z"
+last_activity: 2026-05-12 -- Phase 08.1 execution started
 progress:
   total_phases: 10
   completed_phases: 8
-  total_plans: 60
+  total_plans: 68
   completed_plans: 60
-  percent: 100
+  percent: 88
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-06)
 
 **Core value:** Capture design intent as structured, diff-friendly specs that AI coding agents can act on — and stop one step short of code generation.
-**Current focus:** Phase 8 — Rewrite MDX emitter for new spec format
+**Current focus:** Phase 08.1 — Figma plugin & on-disk source artifacts
 
 ## Current Position
 
-Phase: 8 (Rewrite MDX emitter for new spec format) — EXECUTING
-Plan: 1 of 7
-Status: Executing Phase 8
-Last activity: 2026-05-11 -- Phase 8 execution started
+Phase: 08.1 (Figma plugin & on-disk source artifacts) — EXECUTING
+Plan: 1 of 8
+Status: Executing Phase 08.1
+Last activity: 2026-05-12 -- Phase 08.1 execution started
 
 Progress: [██████████] 100%
 
