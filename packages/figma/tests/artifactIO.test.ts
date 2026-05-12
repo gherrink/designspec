@@ -327,6 +327,34 @@ describe('updateSourceMeta', () => {
       pluginVersion: '0.6.0',
     })
   })
+
+  // CR-04 regression: a corrupt (e.g. hand-edited, truncated) source.meta.json
+  // must surface as ArtifactInvalidError so the CLI's mapErrorToExitCode
+  // routes it to the typed exit-6 (disk-IO/invalid-artifact) path. Pre-fix,
+  // JSON.parse threw a SyntaxError with no .code field; the read-block's
+  // `code !== 'ENOENT'` check let it propagate raw → exit 1 (generic),
+  // breaking the typed-error contract for CI scripts.
+  it('cR-04: throws ArtifactInvalidError when existing source.meta.json is not valid JSON', async () => {
+    const metaPath = path.join(dir, 'source.meta.json')
+    await fs.writeFile(metaPath, '{not-json', 'utf8')
+    let caught: unknown
+    try {
+      await updateSourceMeta(
+        dir,
+        'file',
+        { source: 'rest', fetchedAt: '2026-05-12T00:00:00Z' },
+        'FILE_ID_DDD',
+      )
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(ArtifactInvalidError)
+    const err = caught as ArtifactInvalidError
+    expect(err.code).toBe('ARTIFACT_INVALID')
+    expect(err.path).toBe(metaPath)
+    expect(err.reason).toMatch(/json-parse failed/)
+  })
 })
 
 // ---------------------------------------------------------------------------

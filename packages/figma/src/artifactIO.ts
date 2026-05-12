@@ -259,20 +259,38 @@ export async function updateSourceMeta(
     artifacts: Record<string, unknown>
   } | undefined
 
+  // CR-04: mirror the read+parse pattern from `readArtifactFromDisk` so
+  // a corrupt source.meta.json (truncated, partially written, or
+  // hand-edited) surfaces as ArtifactInvalidError → typed-error/exit-6
+  // path. Pre-fix, JSON.parse's SyntaxError (which has no .code field)
+  // bypassed the ENOENT branch and propagated raw — the CLI's
+  // mapErrorToExitCode then routed it to the generic exit-1 fallback,
+  // silently breaking the typed-error contract for CI scripts.
+  let raw: string | undefined
   try {
-    const raw = await fs.readFile(metaPath, 'utf8')
-    const parsed: unknown = JSON.parse(raw)
-    // We don't full-schema-validate here — `readArtifactFromDisk` is the
-    // canonical validation entry point and the load-path in Plan 04
-    // source.ts will re-validate. The structural fields we need
-    // (fileId + artifacts + designspecArtifactSchemaVersion) are read
-    // defensively below.
-    existing = parsed as typeof existing
+    raw = await fs.readFile(metaPath, 'utf8')
   }
   catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
       throw err
-    existing = undefined
+    raw = undefined
+  }
+
+  if (raw !== undefined) {
+    try {
+      // We don't full-schema-validate here — `readArtifactFromDisk` is the
+      // canonical validation entry point and the load-path in Plan 04
+      // source.ts will re-validate. The structural fields we need
+      // (fileId + artifacts + designspecArtifactSchemaVersion) are read
+      // defensively below.
+      existing = JSON.parse(raw) as typeof existing
+    }
+    catch (parseErr) {
+      throw new ArtifactInvalidError(
+        metaPath,
+        `json-parse failed: ${(parseErr as Error).message}`,
+      )
+    }
   }
 
   if (existing !== undefined) {
