@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "jsx": "preserve",
+    "jsxImportSource": "preact",
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "rootDir": ".",
+    "outDir": "dist/.tsbuild/ui"
+  },
+  "include": ["src/ui.tsx", "src/messages.ts"],
+  "exclude": ["dist", "node_modules"]
+}

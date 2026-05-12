@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "outDir": "dist"
+  },
+  "references": [
+    { "path": "./tsconfig.code.json" },
+    { "path": "./tsconfig.ui.json" }
+  ],
+  "files": [],
+  "exclude": ["dist", "node_modules"]
+}
