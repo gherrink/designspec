@@ -355,6 +355,36 @@ describe('updateSourceMeta', () => {
     expect(err.path).toBe(metaPath)
     expect(err.reason).toMatch(/json-parse failed/)
   })
+
+  // WR-03 regression: an existing source.meta.json with a missing or
+  // empty fileId must surface as ArtifactInvalidError, NOT a
+  // ArtifactFileIdMismatchError with "produced for file 'undefined'"
+  // (broken stringification, operator-hostile).
+  it('wR-03: throws ArtifactInvalidError when existing source.meta.json has no fileId', async () => {
+    const metaPath = path.join(dir, 'source.meta.json')
+    await fs.writeFile(
+      metaPath,
+      JSON.stringify({ designspecArtifactSchemaVersion: 1, artifacts: {} }),
+      'utf8',
+    )
+    let caught: unknown
+    try {
+      await updateSourceMeta(
+        dir,
+        'file',
+        { source: 'rest', fetchedAt: '2026-05-12T00:00:00Z' },
+        'FILE_ID_EEE',
+      )
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(ArtifactInvalidError)
+    const err = caught as ArtifactInvalidError
+    expect(err.code).toBe('ARTIFACT_INVALID')
+    expect(err.path).toBe(metaPath)
+    expect(err.reason).toMatch(/missing or empty fileId/)
+  })
 })
 
 // ---------------------------------------------------------------------------

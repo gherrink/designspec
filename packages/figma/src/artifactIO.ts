@@ -294,6 +294,18 @@ export async function updateSourceMeta(
   }
 
   if (existing !== undefined) {
+    // WR-03: validate structural fields BEFORE comparing. Pre-fix, a
+    // hand-edited source.meta.json with a missing or empty `fileId`
+    // produced an ArtifactFileIdMismatchError whose message stringified
+    // `undefined` into `produced for file 'undefined'` — broken and
+    // operator-hostile. Treat structural breakage as an invalid
+    // artifact instead (typed-error/exit-6).
+    if (typeof existing.fileId !== 'string' || existing.fileId.length === 0) {
+      throw new ArtifactInvalidError(
+        metaPath,
+        'missing or empty fileId — source.meta.json must carry the originating Figma fileId. Re-run `designspec pull` to regenerate, or restore the file from version control.',
+      )
+    }
     if (existing.fileId !== consumerFileId) {
       throw new ArtifactFileIdMismatchError(
         existing.fileId,
