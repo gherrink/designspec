@@ -293,6 +293,27 @@ export function figmaSource(opts: FigmaSourceOptions): FigmaSourceAdapter {
 
       for (const artifact of ['file', 'variables'] as const) {
         const block = metaTyped.artifacts[artifact]
+
+        // WR-08: non-fatal config↔meta source-mismatch warning. If the
+        // user's designspec.config.ts says e.g. source.file: 'rest' but
+        // source.meta.json's artifacts.file.source is 'plugin', the
+        // on-disk file.json was NOT just refreshed by this pull — it's
+        // stale from a previous plugin-mode run that the user moved
+        // away from without re-running pull. The cross-check passes
+        // (looseObject + normalizer handle both shapes) but the
+        // artifact is older than the user thinks. Warn so the operator
+        // can re-run pull explicitly.
+        const configSource = opts.source[artifact]
+        const metaSource = block?.source
+        if (metaSource !== undefined && metaSource !== configSource) {
+          ctx.log.warn(
+            `source.meta.json says artifacts.${artifact}.source === '${metaSource}', `
+            + `but designspec.config.ts has source.${artifact}: '${configSource}'. `
+            + `The on-disk ${artifact}.json may be stale. `
+            + `Re-run \`designspec pull\` to refresh.`,
+          )
+        }
+
         if (block?.source === 'plugin') {
           if (typeof block.pluginVersion !== 'string' || block.pluginVersion.length === 0) {
             throw new SchemaVersionError(
