@@ -59,6 +59,36 @@ export interface InitOptions {
    * untouched (Backlog G4 default).
    */
   force?: boolean
+  /**
+   * Non-TTY flag (D-27): per-artifact source for `file.json`. When all three
+   * non-TTY flags (`sourceForFile`, `sourceForVariables`, `commitArtifacts`)
+   * are provided, prompts are skipped. In a TTY without these flags, the
+   * `@inquirer/prompts.select` is used.
+   *
+   * Phase 8.1 — wired in Plan 08.1-07 Task 2 (GREEN).
+   */
+  sourceForFile?: 'plugin' | 'rest'
+  /**
+   * Non-TTY flag (D-27): per-artifact source for `variables.json`. See
+   * `sourceForFile` for resolution priority.
+   */
+  sourceForVariables?: 'plugin' | 'rest'
+  /**
+   * Non-TTY flag (D-26): `'yes'` writes `./designspec/figma/.gitkeep` to
+   * track the artifact directory in git; `'no'` idempotently appends the
+   * artifact dir to `.gitignore`.
+   */
+  commitArtifacts?: 'yes' | 'no'
+  /**
+   * Test seam (D-28) — mirrors the `__testConfig` pattern at
+   * `packages/cli/src/commands/pull.ts:86-89`. When set, fully bypasses
+   * prompts AND flag checks; production callers never provide this.
+   */
+  __testAnswers?: {
+    sourceForFile: 'plugin' | 'rest'
+    sourceForVariables: 'plugin' | 'rest'
+    commitArtifacts: 'yes' | 'no'
+  }
 }
 
 export interface InitResult {
