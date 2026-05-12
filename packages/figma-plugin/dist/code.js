@@ -1020,7 +1020,7 @@
     return _superRefine(fn, params);
   }
 
-  // ../figma/dist/artifact-schemas.mjs
+  // ../figma/dist/chunk-5GD65IHJ.mjs
   var fileArtifactSchema = looseObject({
     name: string2(),
     lastModified: string2(),
@@ -1178,12 +1178,17 @@
   var DEFAULT_SETTINGS = { exportFile: true, exportVariables: true, rememberSelection: false };
   figma.showUI(__html__, { width: 320, height: 280 });
   figma.ui.onmessage = (msg) => {
-    if (msg.type === "EXPORT_CLICKED")
-      void exportAll(msg.mode).catch((err) => figma.notify(`Export failed \u2014 ${err instanceof Error ? err.message : "unknown error"}`, { error: true }));
-    else if (msg.type === "SETTINGS_LOAD")
+    if (msg.type === "EXPORT_CLICKED") {
+      void exportAll(msg.mode).catch((err) => {
+        const reason = err instanceof Error ? err.message : "unknown error";
+        figma.notify(`Export failed \u2014 ${reason}`, { error: true });
+        figma.ui.postMessage({ type: "EXPORT_ERROR", reason });
+      });
+    } else if (msg.type === "SETTINGS_LOAD") {
       void loadSettings();
-    else if (msg.type === "SETTINGS_PERSIST")
+    } else if (msg.type === "SETTINGS_PERSIST") {
       void figma.clientStorage.setAsync(SETTINGS_KEY, { exportFile: msg.exportFile, exportVariables: msg.exportVariables, rememberSelection: msg.rememberSelection });
+    }
   };
   async function loadSettings() {
     const stored = await figma.clientStorage.getAsync(SETTINGS_KEY) ?? DEFAULT_SETTINGS;
@@ -1224,7 +1229,12 @@
     figma.ui.postMessage({ type: "EXPORT_READY", payload });
   }
   function composeSourceMeta(wantFile, wantVariables) {
-    const fileId = figma.fileKey ?? "";
+    if (!figma.fileKey) {
+      throw new Error(
+        "figma.fileKey is unavailable. Save this Figma file (Ctrl/Cmd+S) so it has a stable file id, then re-run the export."
+      );
+    }
+    const fileId = figma.fileKey;
     const stamp = { source: "plugin", fetchedAt: (/* @__PURE__ */ new Date()).toISOString(), pluginVersion: "0.6.0" };
     return { designspecArtifactSchemaVersion: ARTIFACT_SCHEMA_VERSION, fileId, artifacts: { ...wantFile ? { file: stamp } : {}, ...wantVariables ? { variables: stamp } : {} } };
   }

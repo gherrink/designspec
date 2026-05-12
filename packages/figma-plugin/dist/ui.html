@@ -415,8 +415,8 @@
 
   // src/ui.tsx
   function App() {
-    const [exportFile, setExportFile] = d2(true);
-    const [exportVariables, setExportVariables] = d2(true);
+    const [_exportFile, setExportFile] = d2(true);
+    const [_exportVariables, setExportVariables] = d2(true);
     const [rememberSelection, setRememberSelection] = d2(false);
     const [busy, setBusy] = d2(false);
     y2(() => {
@@ -437,6 +437,8 @@
           if (msg.payload.sourceMeta)
             downloadJson("source.meta.json", msg.payload.sourceMeta);
           setBusy(false);
+        } else if (msg.type === "EXPORT_ERROR") {
+          setBusy(false);
         }
       };
       window.addEventListener("message", onMessage);
@@ -444,8 +446,12 @@
     }, []);
     function clickExport(mode) {
       setBusy(true);
+      const nextFile = mode === "all" || mode === "file";
+      const nextVars = mode === "all" || mode === "variables";
+      setExportFile(nextFile);
+      setExportVariables(nextVars);
       if (rememberSelection)
-        sendToSandbox({ type: "SETTINGS_PERSIST", exportFile, exportVariables, rememberSelection });
+        sendToSandbox({ type: "SETTINGS_PERSIST", exportFile: nextFile, exportVariables: nextVars, rememberSelection });
       sendToSandbox({ type: "EXPORT_CLICKED", mode });
     }
     return /* @__PURE__ */ u3("div", { children: [

@@ -27,8 +27,15 @@ import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 
 function App(): preact.JSX.Element {
-  const [exportFile, setExportFile] = useState(true)
-  const [exportVariables, setExportVariables] = useState(true)
+  // WR-01: exportFile/exportVariables are setters-only at this revision —
+  // there are no UI controls bound to them and clickExport derives the
+  // next values from the just-pressed button's mode. We keep the state
+  // setters so SETTINGS_LOADED can hydrate persisted values (round-trip
+  // observable on next open) and clickExport can write them through
+  // before SETTINGS_PERSIST. The `_` prefix marks them allowed-unused
+  // under the antfu ESLint preset's `unused-imports/no-unused-vars` rule.
+  const [_exportFile, setExportFile] = useState(true)
+  const [_exportVariables, setExportVariables] = useState(true)
   const [rememberSelection, setRememberSelection] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -68,8 +75,20 @@ function App(): preact.JSX.Element {
 
   function clickExport(mode: 'all' | 'file' | 'variables'): void {
     setBusy(true)
+    // WR-01: persist what the user JUST exported, not the unchanged
+    // initial state. Pre-fix, exportFile/exportVariables were never
+    // mutated by the UI (no checkbox controls exist), so the persisted
+    // payload always reflected the defaults and SETTINGS_LOADED hydrated
+    // the same defaults on next open — the toggle stored values the
+    // user could neither read nor modify. Deriving from `mode` makes
+    // "Remember selection" actually remember the user's three-button
+    // choice.
+    const nextFile = mode === 'all' || mode === 'file'
+    const nextVars = mode === 'all' || mode === 'variables'
+    setExportFile(nextFile)
+    setExportVariables(nextVars)
     if (rememberSelection)
-      sendToSandbox({ type: 'SETTINGS_PERSIST', exportFile, exportVariables, rememberSelection })
+      sendToSandbox({ type: 'SETTINGS_PERSIST', exportFile: nextFile, exportVariables: nextVars, rememberSelection })
     sendToSandbox({ type: 'EXPORT_CLICKED', mode })
   }
 
