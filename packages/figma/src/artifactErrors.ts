@@ -130,6 +130,29 @@ export function buildArtifactMissingHint(
   artifact: 'file' | 'variables' | 'source.meta',
   artifactPath: string,
 ): string {
+  // WR-02: `source.meta` is NOT a user-configurable source field — it
+  // is a provenance sidecar emitted alongside file.json or variables.json
+  // by both the REST writer and the plugin. The original template ("...
+  // source.${artifact}: 'plugin'...") interpolated to the nonsense
+  // `source.source.meta: 'plugin'` and pointed users at a non-existent
+  // "Export source.meta" button. Special-case it with a sidecar-aware
+  // hint.
+  if (artifact === 'source.meta') {
+    return (
+      `Figma artifact missing: ${artifactPath}\n`
+      + `\n`
+      + `source.meta.json is a provenance sidecar emitted alongside `
+      + `file.json / variables.json by both the REST writer and the `
+      + `designspec Figma plugin. It is not a separately-configurable `
+      + `source. To fix:\n`
+      + `  1. Re-run \`designspec pull\` (REST mode) — the REST writer `
+      + `regenerates source.meta.json automatically.\n`
+      + `  2. Or, if you sourced your artifacts via the Figma plugin: `
+      + `re-run the plugin and ensure you keep ALL three downloaded `
+      + `JSON files (file.json, variables.json, source.meta.json) `
+      + `together under <artifactsDir>.\n`
+    )
+  }
   return (
     `Figma artifact missing: ${artifactPath}\n`
     + `\n`
