@@ -1,14 +1,22 @@
 // @designspec/figma/artifact-schemas — Phase 8.1 sub-export.
 //
-// Scaffolding stub (Plan 08.1-01). Real schemas (fileArtifactSchema,
-// variablesArtifactSchema, sourceMetaSchema) are authored in Plan 08.1-02
-// using `zod/mini` per D-07/D-08. This empty re-export exists so:
-//   1. `packages/figma/tsup.config.ts` (multi-entry) can resolve the entry,
-//   2. `pnpm typecheck` passes repo-wide while the scaffolding wave runs in
-//      parallel with subsequent waves,
-//   3. consumers of the path-only sub-export (`@designspec/figma-plugin` at
-//      build time, per D-01) do not see a broken module-resolution.
+// RED-gate placeholder for Plan 08.1-02 Task 1. Types are declared so the
+// failing test file (`tests/artifactSchemas.test.ts`) passes typecheck; the
+// runtime values are deliberately broken so the 14 RED-gate tests fail.
+// Task 2 (GREEN) replaces this file wholesale with the real `zod/mini`
+// schemas per D-07 / D-08.
 //
-// The file is intentionally empty (`export {}`) — replaced wholesale in
-// Plan 08.1-02.
-export {}
+// Why types-without-runtime: this repo runs `pnpm -r typecheck` as a
+// pre-commit hook (lefthook); a true RED commit (missing exports) would be
+// blocked there. Cast the stub through `unknown` to satisfy the inferred
+// `ZodMiniObject` type without importing the real zod runtime.
+
+import type * as z from 'zod/mini'
+
+type LooseObj = z.ZodMiniObject<Record<string, z.ZodMiniType>, z.core.$loose>
+
+const RED_STUB = undefined as unknown as LooseObj
+
+export const fileArtifactSchema: LooseObj = RED_STUB
+export const variablesArtifactSchema: LooseObj = RED_STUB
+export const sourceMetaSchema: LooseObj = RED_STUB
