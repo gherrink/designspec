@@ -88,6 +88,19 @@ export interface FigmaSourceOptions {
  */
 export interface FigmaSourceAdapter extends SourceAdapter {
   readonly fileId: string
+  /**
+   * The user-supplied `artifactsDir` override from `figmaSource({
+   * artifactsDir })`. `undefined` when the user did not customize the
+   * location (the default `'designspec/figma'` is then resolved by the
+   * CLI's `resolveArtifactsDir`).
+   *
+   * Phase 8.1 CR-02 fix: pull.ts and validate.ts previously read this
+   * field via a structural cast on `config.source`, but the field did
+   * not exist on the returned adapter — so a user's `artifactsDir`
+   * override silently fell back to the default. Exposing it on the
+   * adapter restores the override.
+   */
+  readonly artifactsDir: string | undefined
 }
 
 /**
@@ -138,6 +151,7 @@ export function figmaSource(opts: FigmaSourceOptions): FigmaSourceAdapter {
   return {
     name: 'figma',
     fileId: opts.fileId,
+    artifactsDir: opts.artifactsDir,
     async pull(ctx: SourceContext): Promise<Ir> {
       const needsToken
         = opts.source.file === 'rest' || opts.source.variables === 'rest'

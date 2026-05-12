@@ -746,3 +746,31 @@ describe('figmaSource REST error mapping', () => {
       .toThrow(/Figma API/)
   })
 })
+
+/**
+ * Phase 8.1 CR-02 regression: figmaSource() must expose the user-supplied
+ * `artifactsDir` override on the returned adapter so the CLI's pull-summary
+ * and validate-freshness helpers (`pull.ts:resolveArtifactsDirOverride`,
+ * `validate.ts:resolveValidateArtifactsDirOverride`) — which read this field
+ * structurally off `config.source` — actually see the override the user set.
+ * Pre-fix the field did NOT exist on the returned object and the helpers
+ * silently fell back to the default `'designspec/figma'` directory.
+ */
+describe('figmaSource adapter shape (CR-02)', () => {
+  it('exposes opts.artifactsDir verbatim on the returned adapter', () => {
+    const adapter = figmaSource({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+      artifactsDir: 'x/y',
+    })
+    expect(adapter.artifactsDir).toBe('x/y')
+  })
+
+  it('reports artifactsDir as undefined when the user did not set the override', () => {
+    const adapter = figmaSource({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    expect(adapter.artifactsDir).toBeUndefined()
+  })
+})
