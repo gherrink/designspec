@@ -1,11 +1,37 @@
 import type { SourceContext } from '@designspec/core'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+/**
+ * RED-phase type-widening helper. The new D-15 algorithm tests call
+ * `figmaSource({fileId, source:{...}, artifactsDir?})` but the legacy
+ * `FigmaSourceOptions` declared in `src/source.ts` does not yet have those
+ * fields (Task 2 introduces them). Casting the literal through this
+ * indirection lets the tests typecheck while still failing at runtime
+ * because the production code ignores the new fields and falls into the
+ * old `resolveVariables` path. Task 2 removes this helper.
+ */
+import type { FigmaSourceOptions } from '../src/source.ts'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import process from 'node:process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// ---------------------------------------------------------------------------
+// Plan 08.1-04 D-15 algorithm tests (replaces the deleted proposal §2/§3
+// Variables-fallback block). Additional imports (existsSync, readFileSync)
+// were merged into line 2's node:fs import to satisfy eslint
+// `import/no-duplicates` (single deviation from the byte-identical
+// preservation directive — necessary because lint forbids two `import`
+// statements from the same path).
+// ---------------------------------------------------------------------------
+import {
+  ArtifactFileIdMismatchError,
+  ArtifactInvalidError,
+  ArtifactNotFoundError,
+  RestEntitlementGapError,
+  SchemaVersionError,
+} from '../src/artifactErrors.js'
+
 import { figmaSource } from '../src/source.js'
-import { VariablesFileNotFoundError } from '../src/variablesFile.js'
+
 import { silentLogger } from './helpers/silentLogger.js'
 
 /**
@@ -232,15 +258,68 @@ describe('figmaSource() factory (D4-21)', () => {
   })
 })
 
-describe('figmaSource() Variables fallback (proposal §2/§3)', () => {
+interface D15FigmaSourceOptions {
+  fileId: string
+  token?: string
+  baseUrl?: string
+  source: { file: 'rest' | 'plugin', variables: 'rest' | 'plugin' }
+  artifactsDir?: string
+}
+
+function figmaSourceD15(opts: D15FigmaSourceOptions): ReturnType<typeof figmaSource> {
+  return figmaSource(opts as unknown as FigmaSourceOptions)
+}
+
+/**
+ * Build a minimal but schema-valid `source.meta.json` body. Defaults can be
+ * overridden via `partials.{...}`. The two artifact blocks default to
+ * `source: 'plugin'` + `pluginVersion: '0.6.0'` to satisfy
+ * `sourceMetaSchema`'s cross-field constraint.
+ */
+function makeSourceMetaBody(overrides: {
+  fileId?: string
+  designspecArtifactSchemaVersion?: number
+  artifacts?: {
+    file?: { source: 'rest' | 'plugin', fetchedAt: string, pluginVersion?: string }
+    variables?: { source: 'rest' | 'plugin', fetchedAt: string, pluginVersion?: string }
+  }
+} = {}): unknown {
+  return {
+    designspecArtifactSchemaVersion: overrides.designspecArtifactSchemaVersion ?? 1,
+    fileId: overrides.fileId ?? 'test',
+    artifacts: overrides.artifacts ?? {
+      file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
+      variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
+    },
+  }
+}
+
+/**
+ * Seed `<artifactsDir>/{file,variables,source.meta}.json` with valid bodies.
+ * Used by D-15 plugin-mode and cross-check tests.
+ */
+function seedArtifacts(artifactsDir: string, metaOverrides: Parameters<typeof makeSourceMetaBody>[0] = {}): void {
+  mkdirSync(artifactsDir, { recursive: true })
+  writeFileSync(path.join(artifactsDir, 'file.json'), JSON.stringify(POLYMORPHIC_BODY), 'utf8')
+  writeFileSync(path.join(artifactsDir, 'variables.json'), JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
+  writeFileSync(
+    path.join(artifactsDir, 'source.meta.json'),
+    JSON.stringify(makeSourceMetaBody(metaOverrides)),
+    'utf8',
+  )
+}
+
+describe('figmaSource D-15 algorithm', () => {
   let originalEnv: string | undefined
   let fetchMock: ReturnType<typeof vi.fn>
   let tmpDir: string
+  let artifactsDir: string
 
   beforeEach(() => {
     originalEnv = process.env.FIGMA_TOKEN
     process.env.FIGMA_TOKEN = SENTINEL_TOKEN
-    tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-source-fallback-'))
+    tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-source-d15-'))
+    artifactsDir = path.join(tmpDir, 'designspec', 'figma')
   })
 
   afterEach(() => {
@@ -252,77 +331,371 @@ describe('figmaSource() Variables fallback (proposal §2/§3)', () => {
       process.env.FIGMA_TOKEN = originalEnv
   })
 
-  it('explicit variablesFile (absolute path): loads file and skips REST variables call', async () => {
-    fetchMock = buildFetchMock({
-      variables: () => makeErrorResponse(403, { status: 403, message: 'must not be called' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    const filePath = path.join(tmpDir, 'vars.json')
-    writeFileSync(filePath, JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
-
-    const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test', variablesFile: filePath })
-    const ir = await adapter.pull({ log: logger } as SourceContext)
-
-    // Variables endpoint must NOT be called when the file path is used.
-    expect(urlsCalled(fetchMock).some(u => u.includes('/variables/local'))).toBe(false)
-    // The file's Variables should land in the IR's tokens (proves the file
-    // body, not the REST mock, drove the normalizer).
-    const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
-    expect(tokenNames).toContain('from-file')
-  })
-
-  it('explicit variablesFile (relative): resolves against ctx.configDir', async () => {
-    fetchMock = buildFetchMock({
-      variables: () => makeErrorResponse(403, { status: 403, message: 'must not be called' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    writeFileSync(path.join(tmpDir, 'rel.json'), JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
-
-    const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test', variablesFile: './rel.json' })
-    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
-
-    expect(urlsCalled(fetchMock).some(u => u.includes('/variables/local'))).toBe(false)
-    const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
-    expect(tokenNames).toContain('from-file')
-  })
-
-  it('explicit variablesFile that does not exist: throws (proposal §2 step 1 hard error)', async () => {
+  it('rest mode end-to-end: fetches both, writes 3 files to disk, normalizes IR', async () => {
     fetchMock = buildFetchMock()
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test', variablesFile: path.join(tmpDir, 'missing.json') })
-    await expect(adapter.pull({ log: logger } as SourceContext))
-      .rejects
-      .toThrow(VariablesFileNotFoundError)
-    // Hard-error path must not silently fall through to REST.
-    expect(urlsCalled(fetchMock).some(u => u.includes('/variables/local'))).toBe(false)
-  })
-
-  it('default path <configDir>/designspec/variables.json: loaded automatically, REST skipped', async () => {
-    fetchMock = buildFetchMock({
-      variables: () => makeErrorResponse(403, { status: 403, message: 'must not be called' }),
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'rest', variables: 'rest' },
     })
-    vi.stubGlobal('fetch', fetchMock)
-    mkdirSync(path.join(tmpDir, 'designspec'), { recursive: true })
-    writeFileSync(
-      path.join(tmpDir, 'designspec', 'variables.json'),
-      JSON.stringify(VARIABLES_FILE_BODY),
-      'utf8',
-    )
-
-    const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test' })
     const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
 
-    expect(urlsCalled(fetchMock).some(u => u.includes('/variables/local'))).toBe(false)
+    // REST endpoints both hit (file + variables; no /meta per proposal §1).
+    const urls = urlsCalled(fetchMock)
+    expect(urls.length).toBe(2)
+    expect(urls.some(u => u.endsWith(`/v1/files/${encodeURIComponent('test')}`))).toBe(true)
+    expect(urls.some(u => u.includes('/variables/local'))).toBe(true)
+
+    // All 3 artifacts written to disk under <configDir>/designspec/figma/.
+    expect(existsSync(path.join(artifactsDir, 'file.json'))).toBe(true)
+    expect(existsSync(path.join(artifactsDir, 'variables.json'))).toBe(true)
+    expect(existsSync(path.join(artifactsDir, 'source.meta.json'))).toBe(true)
+
+    // IR resolves with correct fileId.
+    expect(ir.source.fileId).toBe('test')
+  })
+
+  it('plugin mode: pre-seeded disk → no fetch is called, IR reads from disk', async () => {
+    seedArtifacts(artifactsDir)
+    fetchMock = buildFetchMock({
+      file: () => makeErrorResponse(500, { status: 500, message: 'must not be called' }),
+      variables: () => makeErrorResponse(500, { status: 500, message: 'must not be called' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    // Plugin-only mode does not require a token per the D-15 token gate.
+    delete process.env.FIGMA_TOKEN
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+
+    expect(urlsCalled(fetchMock).length).toBe(0)
+    expect(ir.source.fileId).toBe('test')
+    // The seeded variables.json carries 'from-file' to prove the disk read drove the pipeline.
     const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
     expect(tokenNames).toContain('from-file')
   })
 
-  it('no fallback file + REST 403: emits warn Issue and continues with empty Variables', async () => {
+  it('mixed mode (file=rest, variables=plugin): fetches file only, reads variables from disk', async () => {
+    // Pre-seed variables + source.meta only (file gets written by REST).
+    mkdirSync(artifactsDir, { recursive: true })
+    writeFileSync(path.join(artifactsDir, 'variables.json'), JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
+    // Pre-seed meta marking variables as plugin-sourced; file block will be added by REST writer.
+    writeFileSync(
+      path.join(artifactsDir, 'source.meta.json'),
+      JSON.stringify(makeSourceMetaBody({
+        artifacts: {
+          variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
+        },
+      })),
+      'utf8',
+    )
+
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(500, { status: 500, message: 'must not be called' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'rest', variables: 'plugin' },
+    })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+
+    // Only the file endpoint was called.
+    const urls = urlsCalled(fetchMock)
+    expect(urls.length).toBe(1)
+    expect(urls.some(u => u.includes('/variables/local'))).toBe(false)
+    // Variables read from disk drove the normalizer.
+    const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
+    expect(tokenNames).toContain('from-file')
+    // file.json was written by the REST branch.
+    expect(existsSync(path.join(artifactsDir, 'file.json'))).toBe(true)
+    expect(ir.source.fileId).toBe('test')
+  })
+
+  it('plugin mode + missing file.json: throws ArtifactNotFoundError with migration hint', async () => {
+    // Seed variables + source.meta but NOT file.json.
+    mkdirSync(artifactsDir, { recursive: true })
+    writeFileSync(path.join(artifactsDir, 'variables.json'), JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
+    writeFileSync(
+      path.join(artifactsDir, 'source.meta.json'),
+      JSON.stringify(makeSourceMetaBody()),
+      'utf8',
+    )
+
+    fetchMock = buildFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    let caught: unknown
+    try {
+      await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(ArtifactNotFoundError)
+    const err = caught as ArtifactNotFoundError
+    expect(err.artifact).toBe('file')
+    expect(err.migrationHint).toContain(path.join(artifactsDir, 'file.json'))
+    expect(err.migrationHint).toMatch(/designspec Figma plugin/)
+  })
+
+  it('plugin mode + missing source.meta.json: throws ArtifactNotFoundError for source.meta', async () => {
+    // Seed file + variables but NOT source.meta.
+    mkdirSync(artifactsDir, { recursive: true })
+    writeFileSync(path.join(artifactsDir, 'file.json'), JSON.stringify(POLYMORPHIC_BODY), 'utf8')
+    writeFileSync(path.join(artifactsDir, 'variables.json'), JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
+
+    fetchMock = buildFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    let caught: unknown
+    try {
+      await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(ArtifactNotFoundError)
+    const err = caught as ArtifactNotFoundError
+    expect(err.artifact).toBe('source.meta')
+    expect(err.path).toBe(path.join(artifactsDir, 'source.meta.json'))
+  })
+
+  it('plugin mode + corrupted file.json: throws ArtifactInvalidError', async () => {
+    seedArtifacts(artifactsDir)
+    // Overwrite file.json with malformed JSON.
+    writeFileSync(path.join(artifactsDir, 'file.json'), '{ not json', 'utf8')
+
+    fetchMock = buildFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    await expect(adapter.pull({ log: logger, configDir: tmpDir } as SourceContext))
+      .rejects
+      .toBeInstanceOf(ArtifactInvalidError)
+  })
+})
+
+describe('figmaSource cross-checks', () => {
+  let originalEnv: string | undefined
+  let fetchMock: ReturnType<typeof vi.fn>
+  let tmpDir: string
+  let artifactsDir: string
+
+  beforeEach(() => {
+    originalEnv = process.env.FIGMA_TOKEN
+    process.env.FIGMA_TOKEN = SENTINEL_TOKEN
+    tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-source-cc-'))
+    artifactsDir = path.join(tmpDir, 'designspec', 'figma')
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    rmSync(tmpDir, { recursive: true, force: true })
+    if (originalEnv === undefined)
+      delete process.env.FIGMA_TOKEN
+    else
+      process.env.FIGMA_TOKEN = originalEnv
+  })
+
+  it('fileId mismatch in source.meta.json: throws ArtifactFileIdMismatchError', async () => {
+    seedArtifacts(artifactsDir, { fileId: 'OTHER_FILE' })
+    fetchMock = buildFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'MY_FILE',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    let caught: unknown
+    try {
+      await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(ArtifactFileIdMismatchError)
+    const err = caught as ArtifactFileIdMismatchError
+    expect(err.code).toBe('ARTIFACT_FILE_ID_MISMATCH')
+    expect(err.metaFileId).toBe('OTHER_FILE')
+    expect(err.configFileId).toBe('MY_FILE')
+  })
+
+  it('designspecArtifactSchemaVersion strict-major mismatch: throws SchemaVersionError(kind=artifact)', async () => {
+    seedArtifacts(artifactsDir, { designspecArtifactSchemaVersion: 2 })
+    fetchMock = buildFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    let caught: unknown
+    try {
+      await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(SchemaVersionError)
+    const err = caught as SchemaVersionError
+    expect(err.kind).toBe('artifact')
+    expect(err.expectedMajor).toBe(1)
+    expect(err.actualMajor).toBe(2)
+  })
+
+  it('plugin-sourced artifact missing pluginVersion: throws SchemaVersionError(kind=plugin)', async () => {
+    // Bypass sourceMetaSchema's superRefine by writing a meta body with
+    // source:'plugin' + no pluginVersion. The Zod schema will fail to parse
+    // (via readArtifactFromDisk), surfacing as ArtifactInvalidError — that
+    // is the canonical surfacing for this case AND it covers the threat.
+    //
+    // However the plan's D-15 algorithm ALSO performs an explicit
+    // checkPluginVersion guard on each plugin-sourced block; this test
+    // covers the post-parse path where pluginVersion is somehow missing
+    // (e.g. it parsed but is undefined). We assert SchemaVersionError(plugin)
+    // OR ArtifactInvalidError — both are valid surfacings, but the plan
+    // prefers SchemaVersionError(kind=plugin) with a descriptive message.
+    mkdirSync(artifactsDir, { recursive: true })
+    writeFileSync(path.join(artifactsDir, 'file.json'), JSON.stringify(POLYMORPHIC_BODY), 'utf8')
+    writeFileSync(path.join(artifactsDir, 'variables.json'), JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
+    writeFileSync(
+      path.join(artifactsDir, 'source.meta.json'),
+      JSON.stringify({
+        designspecArtifactSchemaVersion: 1,
+        fileId: 'test',
+        artifacts: {
+          file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z' /* pluginVersion missing */ },
+          variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
+        },
+      }),
+      'utf8',
+    )
+    fetchMock = buildFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    let caught: unknown
+    try {
+      await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+    }
+    catch (e) {
+      caught = e
+    }
+    // The Zod schema rejects missing pluginVersion at the readArtifactFromDisk
+    // layer (superRefine), producing ArtifactInvalidError. If a future change
+    // moves the check post-parse, SchemaVersionError(kind=plugin) is also OK.
+    expect(
+      caught instanceof SchemaVersionError || caught instanceof ArtifactInvalidError,
+    ).toBe(true)
+    if (caught instanceof SchemaVersionError) {
+      expect(caught.kind).toBe('plugin')
+    }
+  })
+
+  it('pluginVersion major mismatch (stored 1.0.0, supported 0): throws SchemaVersionError(kind=plugin)', async () => {
+    seedArtifacts(artifactsDir, {
+      artifacts: {
+        file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
+        variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
+      },
+    })
+    fetchMock = buildFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'plugin', variables: 'plugin' },
+    })
+    let caught: unknown
+    try {
+      await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(SchemaVersionError)
+    const err = caught as SchemaVersionError
+    expect(err.kind).toBe('plugin')
+    expect(err.actualMajor).toBe(1)
+    expect(err.expectedMajor).toBe(0)
+  })
+})
+
+describe('figmaSource REST error mapping', () => {
+  let originalEnv: string | undefined
+  let fetchMock: ReturnType<typeof vi.fn>
+  let tmpDir: string
+
+  beforeEach(() => {
+    originalEnv = process.env.FIGMA_TOKEN
+    process.env.FIGMA_TOKEN = SENTINEL_TOKEN
+    tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-source-rest-err-'))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    rmSync(tmpDir, { recursive: true, force: true })
+    if (originalEnv === undefined)
+      delete process.env.FIGMA_TOKEN
+    else
+      process.env.FIGMA_TOKEN = originalEnv
+  })
+
+  it('402 on variables: throws RestEntitlementGapError(status: 402) (replaces warn-soft)', async () => {
+    fetchMock = buildFetchMock({
+      variables: () => makeErrorResponse(402, { status: 402, message: 'payment required' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'rest', variables: 'rest' },
+    })
+    let caught: unknown
+    try {
+      await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(RestEntitlementGapError)
+    const err = caught as RestEntitlementGapError
+    expect(err.code).toBe('REST_ENTITLEMENT_GAP')
+    expect(err.status).toBe(402)
+  })
+
+  it('403 on variables: throws RestEntitlementGapError(status: 403)', async () => {
     fetchMock = buildFetchMock({
       variables: () => makeErrorResponse(403, {
         status: 403,
@@ -332,87 +705,52 @@ describe('figmaSource() Variables fallback (proposal §2/§3)', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const { logger, captured } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test' })
-    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
-
-    // Pipeline did NOT throw; tokens collection is empty (no Variables).
-    expect(ir.tokens).toEqual([])
-
-    // A single actionable warn-severity log was emitted with the server-
-    // returned message embedded so the user understands the cause.
-    const warns = captured.filter(c => c.severity === 'warn')
-    expect(warns.length).toBeGreaterThanOrEqual(1)
-    const combined = warns.map(w => w.message).join('\n')
-    expect(combined).toContain('403')
-    expect(combined).toContain('file_variables:read')
-    expect(combined).toMatch(/empty Variables/i)
-    expect(combined).toMatch(/designspec\/variables\.json/)
-  })
-
-  it('no fallback file + REST 402: also warn-soft (payment-gated tier)', async () => {
-    fetchMock = buildFetchMock({
-      variables: () => makeErrorResponse(402, { status: 402, message: 'payment required' }),
+    const { logger } = silentLogger()
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'rest', variables: 'rest' },
     })
-    vi.stubGlobal('fetch', fetchMock)
-
-    const { logger, captured } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test' })
-    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
-
-    expect(ir.tokens).toEqual([])
-    const warns = captured.filter(c => c.severity === 'warn')
-    expect(warns.some(w => w.message.includes('402'))).toBe(true)
+    let caught: unknown
+    try {
+      await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
+    }
+    catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(RestEntitlementGapError)
+    expect((caught as RestEntitlementGapError).status).toBe(403)
+    expect((caught as RestEntitlementGapError).figmaMessage).toContain('file_variables:read')
   })
 
-  it('no fallback file + REST 401: propagates (auth, not entitlement)', async () => {
+  it('401 on file: propagates FigmaApiError unmodified (auth, not entitlement)', async () => {
     fetchMock = buildFetchMock({
-      variables: () => makeErrorResponse(401, { status: 401, message: 'invalid token' }),
+      file: () => makeErrorResponse(401, { status: 401, message: 'invalid token' }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test' })
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'rest', variables: 'rest' },
+    })
     await expect(adapter.pull({ log: logger, configDir: tmpDir } as SourceContext))
       .rejects
       .toThrow(/Figma API 401/)
   })
 
-  it('no fallback file + REST 500: propagates (real outage, not entitlement)', async () => {
+  it('500 on file: propagates FigmaApiError (real outage, not entitlement)', async () => {
     fetchMock = buildFetchMock({
-      variables: () => makeErrorResponse(500, { status: 500, message: 'boom' }),
+      file: () => makeErrorResponse(500, { status: 500, message: 'boom' }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test' })
-    // retry will exhaust quickly with status 0/500 — final error surfaces.
+    const adapter = figmaSourceD15({
+      fileId: 'test',
+      source: { file: 'rest', variables: 'rest' },
+    })
     await expect(adapter.pull({ log: logger, configDir: tmpDir } as SourceContext))
       .rejects
       .toThrow(/Figma API/)
-  })
-
-  it('explicit variablesFile takes precedence over default path (file-wins)', async () => {
-    fetchMock = buildFetchMock({
-      variables: () => makeErrorResponse(403, { status: 403, message: 'must not be called' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    // Default path exists...
-    mkdirSync(path.join(tmpDir, 'designspec'), { recursive: true })
-    writeFileSync(
-      path.join(tmpDir, 'designspec', 'variables.json'),
-      JSON.stringify({ meta: { variables: {}, variableCollections: {} } }),
-      'utf8',
-    )
-    // ...but explicit path points elsewhere with real content.
-    const explicit = path.join(tmpDir, 'explicit.json')
-    writeFileSync(explicit, JSON.stringify(VARIABLES_FILE_BODY), 'utf8')
-
-    const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test', variablesFile: explicit })
-    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
-
-    const tokenNames = ir.tokens.flatMap(c => c.variables.map(v => v.name))
-    expect(tokenNames).toContain('from-file')
   })
 })
