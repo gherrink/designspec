@@ -54,6 +54,13 @@ function App(): preact.JSX.Element {
           downloadJson('source.meta.json', msg.payload.sourceMeta)
         setBusy(false)
       }
+      else if (msg.type === 'EXPORT_ERROR') {
+        // CR-03: clear busy on sandbox-side failure so the three Export
+        // buttons re-enable. figma.notify already shows the operator
+        // toast (sandbox side); `msg.reason` is carried for a future
+        // inline error surface but we don't render it today.
+        setBusy(false)
+      }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)

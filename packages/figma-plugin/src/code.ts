@@ -46,12 +46,24 @@ const DEFAULT_SETTINGS: StoredSettings = { exportFile: true, exportVariables: tr
 figma.showUI(__html__, { width: 320, height: 280 })
 
 figma.ui.onmessage = (msg: PluginMessage) => {
-  if (msg.type === 'EXPORT_CLICKED')
-    void exportAll(msg.mode).catch(err => figma.notify(`Export failed — ${err instanceof Error ? err.message : 'unknown error'}`, { error: true }))
-  else if (msg.type === 'SETTINGS_LOAD')
+  if (msg.type === 'EXPORT_CLICKED') {
+    void exportAll(msg.mode).catch((err) => {
+      // CR-03: surface the failure both as a toast AND a postMessage so
+      // the UI can clear its `busy` state. Without the EXPORT_ERROR
+      // postMessage, the three Export buttons stay disabled forever
+      // after any extraction error (the UI's setBusy(false) is only
+      // wired to EXPORT_READY).
+      const reason = err instanceof Error ? err.message : 'unknown error'
+      figma.notify(`Export failed — ${reason}`, { error: true })
+      figma.ui.postMessage({ type: 'EXPORT_ERROR', reason } satisfies PluginMessage)
+    })
+  }
+  else if (msg.type === 'SETTINGS_LOAD') {
     void loadSettings()
-  else if (msg.type === 'SETTINGS_PERSIST')
+  }
+  else if (msg.type === 'SETTINGS_PERSIST') {
     void figma.clientStorage.setAsync(SETTINGS_KEY, { exportFile: msg.exportFile, exportVariables: msg.exportVariables, rememberSelection: msg.rememberSelection })
+  }
 }
 
 async function loadSettings(): Promise<void> {

@@ -5,10 +5,14 @@
  * import these types so the wire-protocol shapes match by construction. The
  * file is type-only — no runtime code emitted.
  *
- * Five message variants (per Plan 06 `<interfaces>` spec):
+ * Six message variants (per Plan 06 `<interfaces>` spec + Phase 8.1 CR-03):
  *
  *   • EXPORT_CLICKED      UI  → sandbox — user pressed an Export button.
  *   • EXPORT_READY        sandbox → UI  — validated artifacts ready to download.
+ *   • EXPORT_ERROR        sandbox → UI  — extraction / validation threw; the
+ *                          UI clears its `busy` state so the user can retry
+ *                          (Phase 8.1 CR-03; without this the buttons remain
+ *                          disabled forever after any extraction error).
  *   • SETTINGS_PERSIST    UI  → sandbox — persist the remember-selection toggle.
  *   • SETTINGS_LOAD       UI  → sandbox — ask sandbox to read clientStorage.
  *   • SETTINGS_LOADED     sandbox → UI  — settings payload from clientStorage.
@@ -37,6 +41,20 @@ export interface ExportReadyMessage {
   }
 }
 
+/**
+ * Sandbox → UI signal that the export pipeline threw (e.g. an
+ * unsaved-file fileKey is null per CR-01, or a Zod validation failure on
+ * the extracted shape). The UI uses this to clear its `busy` state so
+ * the three Export buttons re-enable; `figma.notify` already surfaces
+ * the operator-facing toast, so `reason` is supplied for future inline
+ * display but the UI is not required to render it today (Phase 8.1
+ * CR-03).
+ */
+export interface ExportErrorMessage {
+  type: 'EXPORT_ERROR'
+  reason: string
+}
+
 export interface SettingsPersistMessage {
   type: 'SETTINGS_PERSIST'
   rememberSelection: boolean
@@ -58,6 +76,7 @@ export interface SettingsLoadedMessage {
 export type PluginMessage
   = | ExportClickedMessage
     | ExportReadyMessage
+    | ExportErrorMessage
     | SettingsPersistMessage
     | SettingsLoadMessage
     | SettingsLoadedMessage
