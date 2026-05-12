@@ -13,7 +13,6 @@
  * means a writer was changed to leak the auth header by mistake.
  */
 import type { SourceContext } from '@designspec/core'
-import type { FigmaSourceOptions } from '../src/source.ts'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
@@ -21,21 +20,6 @@ import process from 'node:process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { figmaSource } from '../src/source.js'
 import { silentLogger } from './helpers/silentLogger.js'
-
-/**
- * RED-phase type-widening helper — see tests/source.test.ts for rationale.
- * Task 2 removes this when `source` is added to `FigmaSourceOptions`.
- */
-interface D15FigmaSourceOptions {
-  fileId: string
-  token?: string
-  baseUrl?: string
-  source: { file: 'rest' | 'plugin', variables: 'rest' | 'plugin' }
-  artifactsDir?: string
-}
-function figmaSourceD15(opts: D15FigmaSourceOptions): ReturnType<typeof figmaSource> {
-  return figmaSource(opts as unknown as FigmaSourceOptions)
-}
 
 const SENTINEL_TOKEN = 'figd_SENTINELxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
 
@@ -74,7 +58,7 @@ describe('security: FIGMA_TOKEN never persisted (T-1)', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test-file-id',
       source: { file: 'rest', variables: 'rest' },
     })

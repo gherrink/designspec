@@ -16,7 +16,11 @@ import { figmaSource } from '../src/index.js'
 
 describe('@designspec/figma smoke', () => {
   it('figmaSource(opts) returns a SourceAdapter-shaped object with name: "figma"', () => {
-    const adapter = figmaSource({ fileId: 'smoke-test', token: 'smoke-test-token' })
+    const adapter = figmaSource({
+      fileId: 'smoke-test',
+      token: 'smoke-test-token',
+      source: { file: 'rest', variables: 'rest' },
+    })
     expect(adapter.name).toBe('figma')
     expect(typeof adapter.pull).toBe('function')
   })

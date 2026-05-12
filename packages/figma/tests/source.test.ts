@@ -1,14 +1,4 @@
 import type { SourceContext } from '@designspec/core'
-/**
- * RED-phase type-widening helper. The new D-15 algorithm tests call
- * `figmaSource({fileId, source:{...}, artifactsDir?})` but the legacy
- * `FigmaSourceOptions` declared in `src/source.ts` does not yet have those
- * fields (Task 2 introduces them). Casting the literal through this
- * indirection lets the tests typecheck while still failing at runtime
- * because the production code ignores the new fields and falls into the
- * old `resolveVariables` path. Task 2 removes this helper.
- */
-import type { FigmaSourceOptions } from '../src/source.ts'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
@@ -126,15 +116,24 @@ function urlsCalled(fetchMock: ReturnType<typeof vi.fn>): string[] {
 describe('figmaSource() factory (D4-21)', () => {
   let originalEnv: string | undefined
   let fetchMock: ReturnType<typeof vi.fn>
+  // Plan 08.1-04 D-15: figmaSource is now disk-mediated. Tests that call
+  // `pull()` need a sandboxed configDir so the REST writer doesn't pollute
+  // the workspace cwd. Each test gets a fresh tmpDir via mkdtempSync.
+  let tmpDir: string
+  // Shared `source` shape — the legacy adapter was REST-for-both, so these
+  // preserved tests now opt into the same behavior via source: {rest,rest}.
+  const REST_BOTH = { file: 'rest', variables: 'rest' } as const
 
   beforeEach(() => {
     originalEnv = process.env.FIGMA_TOKEN
     fetchMock = buildFetchMock()
     vi.stubGlobal('fetch', fetchMock)
+    tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-source-legacy-'))
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    rmSync(tmpDir, { recursive: true, force: true })
     if (originalEnv === undefined)
       delete process.env.FIGMA_TOKEN
     else
@@ -142,7 +141,7 @@ describe('figmaSource() factory (D4-21)', () => {
   })
 
   it('test 1: returns SourceAdapter-shaped object with name: "figma"', () => {
-    const adapter = figmaSource({ fileId: 'test', token: SENTINEL_TOKEN })
+    const adapter = figmaSource({ fileId: 'test', token: SENTINEL_TOKEN, source: REST_BOTH })
     expect(adapter.name).toBe('figma')
     expect(typeof adapter.pull).toBe('function')
   })
@@ -150,15 +149,15 @@ describe('figmaSource() factory (D4-21)', () => {
   it('test 2: throws when neither opts.token nor process.env.FIGMA_TOKEN is set', async () => {
     delete process.env.FIGMA_TOKEN
     const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test' })
-    await expect(adapter.pull({ log: logger } as SourceContext)).rejects.toThrow(/FIGMA_TOKEN/)
+    const adapter = figmaSource({ fileId: 'test', source: REST_BOTH })
+    await expect(adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)).rejects.toThrow(/FIGMA_TOKEN/)
   })
 
   it('test 3: reads token from process.env.FIGMA_TOKEN when opts.token unset; pull() makes exactly 2 REST calls (no /meta)', async () => {
     process.env.FIGMA_TOKEN = SENTINEL_TOKEN
     const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test' })
-    const ir = await adapter.pull({ log: logger } as SourceContext)
+    const adapter = figmaSource({ fileId: 'test', source: REST_BOTH })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
     // Verify both endpoints were called with the env-token auth header.
     expect(fetchMock).toHaveBeenCalled()
     const headers = new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers)
@@ -176,8 +175,8 @@ describe('figmaSource() factory (D4-21)', () => {
   it('test 4 (security): no captured log entry contains the token (T-04-09-02)', async () => {
     process.env.FIGMA_TOKEN = SENTINEL_TOKEN
     const { logger, captured } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test' })
-    await adapter.pull({ log: logger } as SourceContext)
+    const adapter = figmaSource({ fileId: 'test', source: REST_BOTH })
+    await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
     // The token must never appear in any captured message or meta payload.
     for (const entry of captured) {
       expect(JSON.stringify(entry).includes(SENTINEL_TOKEN)).toBe(false)
@@ -187,8 +186,8 @@ describe('figmaSource() factory (D4-21)', () => {
   it('test 5: opts.token overrides process.env.FIGMA_TOKEN', async () => {
     process.env.FIGMA_TOKEN = 'env-token-IGNORE'
     const { logger } = silentLogger()
-    const adapter = figmaSource({ fileId: 'test', token: SENTINEL_TOKEN })
-    await adapter.pull({ log: logger } as SourceContext)
+    const adapter = figmaSource({ fileId: 'test', token: SENTINEL_TOKEN, source: REST_BOTH })
+    await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
     const headers = new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers)
     expect(headers.get('X-Figma-Token')).toBe(SENTINEL_TOKEN)
   })
@@ -208,8 +207,8 @@ describe('figmaSource() factory (D4-21)', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger, captured } = silentLogger()
-    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN })
-    const ir = await adapter.pull({ log: logger } as SourceContext)
+    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN, source: REST_BOTH })
+    const ir = await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
 
     // Pull still returned a valid IR.
     expect(ir.source.fileId).toBe('f')
@@ -230,8 +229,8 @@ describe('figmaSource() factory (D4-21)', () => {
   it('proposal §3: does NOT warn when x-figma-rate-limit-type header is absent', async () => {
     // Default buildFetchMock has no rate-limit header on either endpoint.
     const { logger, captured } = silentLogger()
-    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN })
-    await adapter.pull({ log: logger } as SourceContext)
+    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN, source: REST_BOTH })
+    await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
 
     const lowWarns = captured.filter(c => c.severity === 'warn' && c.message.includes('rate-limit-type'))
     expect(lowWarns.length).toBe(0)
@@ -250,25 +249,13 @@ describe('figmaSource() factory (D4-21)', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger, captured } = silentLogger()
-    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN })
-    await adapter.pull({ log: logger } as SourceContext)
+    const adapter = figmaSource({ fileId: 'f', token: SENTINEL_TOKEN, source: REST_BOTH })
+    await adapter.pull({ log: logger, configDir: tmpDir } as SourceContext)
 
     const lowWarns = captured.filter(c => c.severity === 'warn' && c.message.includes('rate-limit-type'))
     expect(lowWarns.length).toBe(0)
   })
 })
-
-interface D15FigmaSourceOptions {
-  fileId: string
-  token?: string
-  baseUrl?: string
-  source: { file: 'rest' | 'plugin', variables: 'rest' | 'plugin' }
-  artifactsDir?: string
-}
-
-function figmaSourceD15(opts: D15FigmaSourceOptions): ReturnType<typeof figmaSource> {
-  return figmaSource(opts as unknown as FigmaSourceOptions)
-}
 
 /**
  * Build a minimal but schema-valid `source.meta.json` body. Defaults can be
@@ -336,7 +323,7 @@ describe('figmaSource D-15 algorithm', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'rest', variables: 'rest' },
     })
@@ -368,7 +355,7 @@ describe('figmaSource D-15 algorithm', () => {
     delete process.env.FIGMA_TOKEN
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -402,7 +389,7 @@ describe('figmaSource D-15 algorithm', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'rest', variables: 'plugin' },
     })
@@ -434,7 +421,7 @@ describe('figmaSource D-15 algorithm', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -462,7 +449,7 @@ describe('figmaSource D-15 algorithm', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -488,7 +475,7 @@ describe('figmaSource D-15 algorithm', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -526,7 +513,7 @@ describe('figmaSource cross-checks', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'MY_FILE',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -550,7 +537,7 @@ describe('figmaSource cross-checks', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -599,7 +586,7 @@ describe('figmaSource cross-checks', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -632,7 +619,7 @@ describe('figmaSource cross-checks', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -678,7 +665,7 @@ describe('figmaSource REST error mapping', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'rest', variables: 'rest' },
     })
@@ -706,7 +693,7 @@ describe('figmaSource REST error mapping', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'rest', variables: 'rest' },
     })
@@ -729,7 +716,7 @@ describe('figmaSource REST error mapping', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'rest', variables: 'rest' },
     })
@@ -745,7 +732,7 @@ describe('figmaSource REST error mapping', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'test',
       source: { file: 'rest', variables: 'rest' },
     })

@@ -25,7 +25,10 @@ const skipReason = !FIGMA_TOKEN || !FIGMA_TEST_FILE_ID
  */
 describe('figmaSource — live smoke (D4-24)', () => {
   it.skipIf(skipReason)('pulls a real file and validates as Ir', async () => {
-    const adapter = figmaSource({ fileId: FIGMA_TEST_FILE_ID! })
+    const adapter = figmaSource({
+      fileId: FIGMA_TEST_FILE_ID!,
+      source: { file: 'rest', variables: 'rest' },
+    })
     const { logger } = silentLogger()
     const ir = await adapter.pull({ log: logger })
     expect(() => validateIr(ir)).not.toThrow()

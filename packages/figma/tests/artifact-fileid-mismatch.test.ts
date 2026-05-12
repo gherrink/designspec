@@ -13,7 +13,6 @@
  * applied AFTER reading meta + BEFORE normalization.
  */
 import type { SourceContext } from '@designspec/core'
-import type { FigmaSourceOptions } from '../src/source.ts'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
@@ -22,21 +21,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ArtifactFileIdMismatchError } from '../src/artifactErrors.js'
 import { figmaSource } from '../src/source.js'
 import { silentLogger } from './helpers/silentLogger.js'
-
-/**
- * RED-phase type-widening helper — see tests/source.test.ts for rationale.
- * Task 2 removes this when `source` is added to `FigmaSourceOptions`.
- */
-interface D15FigmaSourceOptions {
-  fileId: string
-  token?: string
-  baseUrl?: string
-  source: { file: 'rest' | 'plugin', variables: 'rest' | 'plugin' }
-  artifactsDir?: string
-}
-function figmaSourceD15(opts: D15FigmaSourceOptions): ReturnType<typeof figmaSource> {
-  return figmaSource(opts as unknown as FigmaSourceOptions)
-}
 
 const SENTINEL_TOKEN = 'sentinel-figma-token-DO-NOT-LEAK'
 
@@ -98,7 +82,7 @@ describe('security: cross-file artifact swap prevention (T-4)', () => {
     seed(artifactsDir, 'WRONG_FILE_ID')
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'MY_FILE_ID',
       source: { file: 'plugin', variables: 'plugin' },
     })
@@ -121,7 +105,7 @@ describe('security: cross-file artifact swap prevention (T-4)', () => {
     seed(artifactsDir, 'MY_FILE_ID')
 
     const { logger } = silentLogger()
-    const adapter = figmaSourceD15({
+    const adapter = figmaSource({
       fileId: 'MY_FILE_ID',
       source: { file: 'plugin', variables: 'plugin' },
     })
