@@ -31,4 +31,14 @@ describe('extractFile (Plan 08.1-05 / D-32 pure function)', () => {
     expect(result.components).toBeDefined()
     expect(result.styles).toBeDefined()
   })
+
+  it('f3 — required-field guard: throws TypeError when a required field is missing', () => {
+    const valid = loadFixture<ExtractFileInput>('raw/file-single-page.json')
+    // Omit each required field one at a time and verify the guard fires.
+    for (const required of ['name', 'lastModified', 'version', 'document', 'components', 'styles'] as const) {
+      const broken = { ...valid } as Partial<ExtractFileInput>
+      delete broken[required]
+      expect(() => extractFile(broken as ExtractFileInput)).toThrow(TypeError)
+    }
+  })
 })

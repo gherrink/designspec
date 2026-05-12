@@ -35,7 +35,7 @@ describe('extractVariables (Plan 08.1-05 / D-32 pure function)', () => {
     }
   })
 
-  it('v3 — forward-compat: unknown extra fields do not throw (passthrough OR strip; documented in SUMMARY)', () => {
+  it('v3 — forward-compat: unknown extra fields do not throw (strip-on-emit; documented in SUMMARY)', () => {
     const input = loadFixture<ExtractVariablesInput>('raw/variables-simple.json')
     // Add an unknown top-level field — extractor must not crash on future API additions.
     const augmented = { ...input, futureFigmaField: 'lorem' } as ExtractVariablesInput & { futureFigmaField: string }
@@ -44,5 +44,28 @@ describe('extractVariables (Plan 08.1-05 / D-32 pure function)', () => {
     const result = extractVariables(augmented) as { meta: { variables: Record<string, unknown>, variableCollections: Record<string, unknown> } }
     expect(Object.keys(result.meta.variables).sort()).toEqual(['VariableID:1:1', 'VariableID:1:2'])
     expect(Object.keys(result.meta.variableCollections)).toEqual(['VariableCollectionId:1:1'])
+    // Strip-on-emit policy (recorded in SUMMARY): unknown top-level fields are NOT
+    // copied into the output envelope. The extractor's allowed top-level keys are
+    // exactly `meta`. Plan 06's downstream Zod validation (zod/mini loose-object)
+    // accepts additional keys but the extractor itself does not introduce them.
+    expect(Object.keys(result).sort()).toEqual(['meta'])
+  })
+
+  it('v4 — explicit field selection: unknown per-variable / per-collection fields are stripped (strip-on-emit)', () => {
+    // Add unknown fields per-variable and per-collection. The extractor's
+    // explicit-field-selection policy strips them so future Figma API additions
+    // never leak into the artifact without a schema bump.
+    const input = loadFixture<ExtractVariablesInput>('raw/variables-simple.json')
+    const augmentedCollection = { ...input.rawCollections[0]!, futureCollectionField: 'x' }
+    const augmentedVariable = { ...input.rawVariables[0]!, futureVariableField: 'y' }
+    const augmented: ExtractVariablesInput = {
+      rawCollections: [augmentedCollection as ExtractVariablesInput['rawCollections'][number]],
+      rawVariables: [augmentedVariable as ExtractVariablesInput['rawVariables'][number]],
+    }
+    const result = extractVariables(augmented)
+    const variable = result.meta.variables['VariableID:1:1'] as Record<string, unknown>
+    const collection = result.meta.variableCollections['VariableCollectionId:1:1'] as Record<string, unknown>
+    expect(Object.keys(variable)).not.toContain('futureVariableField')
+    expect(Object.keys(collection)).not.toContain('futureCollectionField')
   })
 })
