@@ -228,6 +228,49 @@ describe('runInit (Phase 8.1 extensions)', () => {
       const designspecLines = gi.split('\r\n').filter(l => l.trim() === 'designspec/figma/')
       expect(designspecLines.length).toBe(1)
     })
+
+    // WR-04 regression: the dedup check previously only matched the
+    // exact pattern and the no-trailing-slash variant. A user who
+    // manually anchored the pattern to the repo root (leading slash —
+    // valid .gitignore syntax) got a duplicate append.
+    it('wR-04: existing /designspec/figma/ entry (leading slash) → no append', async () => {
+      fs.writeFileSync(path.join(tmpDir, '.gitignore'), 'node_modules\n/designspec/figma/\n', 'utf8')
+      const before = readGitignore()
+
+      await runInit({
+        cwd: tmpDir,
+        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+      })
+
+      const after = readGitignore()
+      expect(after).toBe(before)
+    })
+
+    it('wR-04: existing /designspec/figma (leading slash, no trailing) → no append', async () => {
+      fs.writeFileSync(path.join(tmpDir, '.gitignore'), '/designspec/figma\n', 'utf8')
+      const before = readGitignore()
+
+      await runInit({
+        cwd: tmpDir,
+        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+      })
+
+      const after = readGitignore()
+      expect(after).toBe(before)
+    })
+
+    it('wR-04: commented out entry (`# designspec/figma/`) → does NOT suppress real append', async () => {
+      fs.writeFileSync(path.join(tmpDir, '.gitignore'), '# designspec/figma/\nnode_modules\n', 'utf8')
+
+      await runInit({
+        cwd: tmpDir,
+        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+      })
+
+      const gi = readGitignore()
+      const designspecLines = gi.split('\n').filter(l => l.trim() === 'designspec/figma/')
+      expect(designspecLines.length).toBe(1)
+    })
   })
 
   describe('flag enum validation (D-27)', () => {

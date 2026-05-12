@@ -307,13 +307,21 @@ async function idempotentGitignoreAppend(
     return 'created'
   }
 
-  // Idempotency check: normalise line endings, split, look for exact-match
-  // OR the no-trailing-slash variant (git treats `designspec/figma/` and
-  // `designspec/figma` differently in some matchers, but both should
-  // suppress this append per D-26 spirit).
+  // Idempotency check (WR-04): normalise line endings + leading/trailing
+  // slashes so all four valid spellings collapse to one:
+  //   designspec/figma     designspec/figma/
+  //   /designspec/figma    /designspec/figma/
+  // git's .gitignore tolerates duplicates, but the function's contract
+  // says "idempotent". Comments (`# designspec/figma/`) are skipped so
+  // they don't accidentally suppress a real append.
   const lines = existing.replace(/\r\n/g, '\n').split('\n').map(l => l.trim())
-  const noTrailingSlash = pattern.replace(/\/$/, '')
-  const alreadyHas = lines.some(l => l === pattern || l === noTrailingSlash)
+  const wanted = pattern.replace(/^\//, '').replace(/\/$/, '')
+  const alreadyHas = lines.some((l) => {
+    if (l.startsWith('#'))
+      return false
+    const normalized = l.replace(/^\//, '').replace(/\/$/, '')
+    return normalized === wanted
+  })
   if (alreadyHas)
     return 'skipped'
 
