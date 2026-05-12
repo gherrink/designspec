@@ -1,0 +1,23 @@
+{
+  "name": "@designspec/figma-plugin",
+  "type": "module",
+  "version": "0.6.0",
+  "private": true,
+  "sideEffects": false,
+  "files": ["LICENSE", "README.md", "dist", "manifest.json"],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "vitest run",
+    "test:live": "RUN_PLUGIN_LIVE=1 vitest run --config vitest.live.config.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@designspec/figma": "workspace:*",
+    "@figma/plugin-typings": "^1.125.0",
+    "esbuild": "^0.28.0",
+    "preact": "^10.29.1"
+  }
+}
