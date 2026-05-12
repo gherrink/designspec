@@ -8,7 +8,8 @@
       "@designspec/figma",
       "@designspec/mdx",
       "@designspec/style-dictionary",
-      "designspec"
+      "designspec",
+      "@designspec/figma-plugin"
     ]
   ],
   "linked": [],

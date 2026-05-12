@@ -6,6 +6,11 @@ node_modules
 dist
 *.tsbuildinfo
 
+# Phase 8.1: the figma-plugin's dist/ is intentionally committed
+# (v1 distribution = "clone + import from manifest" per ADR-0009).
+!packages/figma-plugin/dist
+!packages/figma-plugin/dist/**
+
 # Test outputs
 coverage
 
