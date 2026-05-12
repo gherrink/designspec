@@ -13,6 +13,16 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./artifact-schemas": {
+      "import": {
+        "types": "./dist/artifact-schemas.d.mts",
+        "default": "./dist/artifact-schemas.mjs"
+      },
+      "require": {
+        "types": "./dist/artifact-schemas.d.cts",
+        "default": "./dist/artifact-schemas.cjs"
+      }
     }
   },
   "main": "./dist/index.cjs",
@@ -25,11 +35,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsup && node ../../scripts/post-build.mjs index",
+    "build": "tsup && node ../../scripts/post-build.mjs index artifact-schemas",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@designspec/core": "workspace:*"
+    "@designspec/core": "workspace:*",
+    "zod": "^4.4.3"
   }
 }
