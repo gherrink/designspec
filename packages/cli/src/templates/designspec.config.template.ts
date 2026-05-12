@@ -1,6 +1,6 @@
 /**
  * Template content for `designspec init` to scaffold `designspec.config.ts`
- * (Plan 07-03 Task 2, D7-14).
+ * (Plan 07-03 Task 2, D7-14; Phase 8.1 Plan 07 D-25 — string → function).
  *
  * Imports match `docs/examples/designspec.config.ts` (canonical user-facing
  * shape):
@@ -13,7 +13,15 @@
  * `figmaSource` defaults it to `process.env.FIGMA_TOKEN` per Phase 4 D4-21
  * (REQ-constraints: secrets are NEVER written to disk).
  *
- * v0.7 (quick-260511-lr3): the scaffolded `outDir` is now `./.designspec` —
+ * Phase 8.1 (D-25): the template is now a FUNCTION that interpolates the
+ * user's per-artifact source preference (`'plugin'` vs `'rest'`) into the
+ * `source: { file, variables }` block of `figmaSource(...)`. The two answers
+ * come from `gatherAnswers()` in `init.ts` (either via the @inquirer/prompts
+ * select on TTY, the `--source-for-file` / `--source-for-variables` flags on
+ * non-TTY, or the `__testAnswers` seam). Everything else — imports, pipeline,
+ * emitters, outDir, comments — stays IDENTICAL to the pre-8.1 template.
+ *
+ * v0.7 (quick-260511-lr3): the scaffolded `outDir` is `./.designspec` —
  * the unified root every emitter writes under. `mdxEmitter` writes to
  * `<outDir>/specs/`; `styleDictionaryEmitter` defaults `sourceDir` to
  * `<outDir>/tokens/source/`; the manifest writer writes
@@ -24,7 +32,15 @@
  * The string is designed to be human-readable and editable post-init —
  * users get sensible commented-out built-in transforms they can uncomment.
  */
-export const DESIGNSPEC_CONFIG_TEMPLATE = `import { defineConfig, transforms } from 'designspec'
+export interface BuildDesignspecConfigTemplateArgs {
+  /** Per-artifact source for `file.json` (D-15, D-24). */
+  sourceForFile: 'plugin' | 'rest'
+  /** Per-artifact source for `variables.json` (D-15, D-24). */
+  sourceForVariables: 'plugin' | 'rest'
+}
+
+export function buildDesignspecConfigTemplate(args: BuildDesignspecConfigTemplateArgs): string {
+  return `import { defineConfig, transforms } from 'designspec'
 import { figmaSource } from 'designspec/figma'
 import { mdxEmitter } from 'designspec/mdx'
 import { styleDictionaryEmitter } from 'designspec/style-dictionary'
@@ -32,7 +48,10 @@ import { styleDictionaryEmitter } from 'designspec/style-dictionary'
 export default defineConfig({
   source: figmaSource({
     fileId: process.env.FIGMA_FILE_ID!,
-    // token defaults to process.env.FIGMA_TOKEN — never written to disk.
+    source: {
+      file: '${args.sourceForFile}',
+      variables: '${args.sourceForVariables}',
+    },
   }),
   pipeline: [
     // Add transforms here. Built-ins available via the imported \`transforms\`:
@@ -50,3 +69,4 @@ export default defineConfig({
   outDir: './.designspec',
 })
 `
+}

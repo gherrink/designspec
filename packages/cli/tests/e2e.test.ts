@@ -68,7 +68,18 @@ describe('e2e: init && pull happy path (criterion #1)', () => {
     })
 
     // 1. designspec init — scaffolds the canonical 3 user-facing files.
-    const initRes = await runCli(['init'])
+    // Phase 8.1 D-27: vitest pipes stdin so init runs in non-TTY mode; the
+    // new flow REQUIRES the three flags. Pass `plugin/plugin/no` to match
+    // the historical pre-8.1 default behaviour (single-source, no commit).
+    const initRes = await runCli([
+      'init',
+      '--source-for-file',
+      'plugin',
+      '--source-for-variables',
+      'plugin',
+      '--commit-artifacts',
+      'no',
+    ])
     expect(initRes.exitCode).toBe(0)
     expect(fs.existsSync(path.join(project.dir, 'designspec.config.ts'))).toBe(true)
     expect(fs.existsSync(path.join(project.dir, 'style-dictionary.config.cjs'))).toBe(true)

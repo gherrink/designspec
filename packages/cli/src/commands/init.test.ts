@@ -22,8 +22,27 @@ import { Command } from 'commander'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AGENT_MD_TEMPLATE } from '../templates/AGENT.md.template.js'
-import { DESIGNSPEC_CONFIG_TEMPLATE } from '../templates/designspec.config.template.js'
+import { buildDesignspecConfigTemplate } from '../templates/designspec.config.template.js'
 import { registerInitCommand, runInit } from './init.js'
+
+/**
+ * Phase 8.1 D-25 update: the config template is now a function (NOT a
+ * string constant). The existing tests below were authored when the
+ * template was a constant; they now use the `'plugin'/'plugin'` default
+ * shape (matching what the interactive prompt's `select` default
+ * produces) via `__testAnswers` so the test suite continues to verify
+ * scaffolding behaviour without dragging the new prompt UX into every
+ * test.
+ */
+const DEFAULT_TEST_ANSWERS = {
+  sourceForFile: 'plugin' as const,
+  sourceForVariables: 'plugin' as const,
+  commitArtifacts: 'no' as const,
+}
+const SCAFFOLDED_CONFIG_DEFAULT = buildDesignspecConfigTemplate({
+  sourceForFile: 'plugin',
+  sourceForVariables: 'plugin',
+})
 
 let tmpDir: string
 
@@ -37,7 +56,7 @@ afterEach(() => {
 
 describe('runInit (happy path)', () => {
   it('writes 3 files to cwd and returns { written, skipped: [] }', async () => {
-    const result = await runInit({ cwd: tmpDir })
+    const result = await runInit({ cwd: tmpDir, __testAnswers: DEFAULT_TEST_ANSWERS })
 
     expect(result.written).toEqual([
       'designspec.config.ts',
@@ -51,11 +70,11 @@ describe('runInit (happy path)', () => {
     expect(fs.existsSync(path.join(tmpDir, 'AGENT.md'))).toBe(true)
   })
 
-  it('writes designspec.config.ts equal to DESIGNSPEC_CONFIG_TEMPLATE with required imports', async () => {
-    await runInit({ cwd: tmpDir })
+  it('writes designspec.config.ts equal to buildDesignspecConfigTemplate(plugin,plugin) with required imports', async () => {
+    await runInit({ cwd: tmpDir, __testAnswers: DEFAULT_TEST_ANSWERS })
     const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
 
-    expect(content).toBe(DESIGNSPEC_CONFIG_TEMPLATE)
+    expect(content).toBe(SCAFFOLDED_CONFIG_DEFAULT)
     expect(content).toContain('import { defineConfig, transforms } from \'designspec\'')
     expect(content).toContain('import { figmaSource } from \'designspec/figma\'')
     expect(content).toContain('import { mdxEmitter } from \'designspec/mdx\'')
@@ -63,7 +82,7 @@ describe('runInit (happy path)', () => {
   })
 
   it('writes style-dictionary.config.cjs that round-trips to defaultSdConfig via createRequire', async () => {
-    await runInit({ cwd: tmpDir })
+    await runInit({ cwd: tmpDir, __testAnswers: DEFAULT_TEST_ANSWERS })
     const sdPath = path.join(tmpDir, 'style-dictionary.config.cjs')
     const content = fs.readFileSync(sdPath, 'utf8')
 
@@ -75,7 +94,7 @@ describe('runInit (happy path)', () => {
   })
 
   it('writes AGENT.md equal to AGENT_MD_TEMPLATE with the substring "designspec"', async () => {
-    await runInit({ cwd: tmpDir })
+    await runInit({ cwd: tmpDir, __testAnswers: DEFAULT_TEST_ANSWERS })
     const content = fs.readFileSync(path.join(tmpDir, 'AGENT.md'), 'utf8')
 
     expect(content).toBe(AGENT_MD_TEMPLATE)
@@ -87,7 +106,7 @@ describe('runInit (per-file overwrite refusal — D7-15 / Backlog G4)', () => {
   it('skips designspec.config.ts when it already exists, writes the other two', async () => {
     fs.writeFileSync(path.join(tmpDir, 'designspec.config.ts'), 'pre-existing', 'utf8')
 
-    const result = await runInit({ cwd: tmpDir })
+    const result = await runInit({ cwd: tmpDir, __testAnswers: DEFAULT_TEST_ANSWERS })
 
     expect(result.skipped).toEqual(['designspec.config.ts'])
     expect(result.written).toEqual(['style-dictionary.config.cjs', 'AGENT.md'])
@@ -105,7 +124,7 @@ describe('runInit (per-file overwrite refusal — D7-15 / Backlog G4)', () => {
     fs.writeFileSync(path.join(tmpDir, 'style-dictionary.config.cjs'), 'b', 'utf8')
     fs.writeFileSync(path.join(tmpDir, 'AGENT.md'), 'c', 'utf8')
 
-    const result = await runInit({ cwd: tmpDir })
+    const result = await runInit({ cwd: tmpDir, __testAnswers: DEFAULT_TEST_ANSWERS })
 
     expect(result.written).toEqual([])
     expect(result.skipped).toEqual([
@@ -126,7 +145,7 @@ describe('runInit (--force override)', () => {
     fs.writeFileSync(path.join(tmpDir, 'designspec.config.ts'), 'pre-existing', 'utf8')
     fs.writeFileSync(path.join(tmpDir, 'AGENT.md'), 'old', 'utf8')
 
-    const result = await runInit({ cwd: tmpDir, force: true })
+    const result = await runInit({ cwd: tmpDir, force: true, __testAnswers: DEFAULT_TEST_ANSWERS })
 
     expect(result.skipped).toEqual([])
     expect(result.written).toEqual([
@@ -138,7 +157,7 @@ describe('runInit (--force override)', () => {
     // Pre-existing content is replaced with the template.
     const cfg = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
     const agent = fs.readFileSync(path.join(tmpDir, 'AGENT.md'), 'utf8')
-    expect(cfg).toBe(DESIGNSPEC_CONFIG_TEMPLATE)
+    expect(cfg).toBe(SCAFFOLDED_CONFIG_DEFAULT)
     expect(agent).toBe(AGENT_MD_TEMPLATE)
   })
 })
@@ -199,7 +218,19 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
     const origCwd = process.cwd()
     process.chdir(tmpDir)
     try {
-      await program.parseAsync(['node', 'designspec', '--config', './alt.ts', 'init'])
+      await program.parseAsync([
+        'node',
+        'designspec',
+        '--config',
+        './alt.ts',
+        'init',
+        '--source-for-file',
+        'plugin',
+        '--source-for-variables',
+        'plugin',
+        '--commit-artifacts',
+        'no',
+      ])
       const stderr = stderrChunks.join('')
       expect(stderr).toContain('--config has no effect on `init`')
       expect(stderr).toContain('./alt.ts')
@@ -230,7 +261,17 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
     const origCwd = process.cwd()
     process.chdir(tmpDir)
     try {
-      await program.parseAsync(['node', 'designspec', 'init'])
+      await program.parseAsync([
+        'node',
+        'designspec',
+        'init',
+        '--source-for-file',
+        'plugin',
+        '--source-for-variables',
+        'plugin',
+        '--commit-artifacts',
+        'no',
+      ])
       const stderr = stderrChunks.join('')
       expect(stderr).not.toContain('--config has no effect')
     }
@@ -258,7 +299,17 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
       // The thrown Error propagates out of parseAsync. main() (Plan 01) catches and
       // hands it to mapErrorToExitCode → priority 1 (generic) → exit 1.
       await expect(
-        program.parseAsync(['node', 'designspec', 'init']),
+        program.parseAsync([
+          'node',
+          'designspec',
+          'init',
+          '--source-for-file',
+          'plugin',
+          '--source-for-variables',
+          'plugin',
+          '--commit-artifacts',
+          'no',
+        ]),
       ).rejects.toThrow(/init refused to overwrite/)
     }
     finally {
