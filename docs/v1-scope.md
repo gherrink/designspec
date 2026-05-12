@@ -4,9 +4,18 @@
 
 Ship a working CLI that one real project can adopt and use end-to-end: pull tokens, pull components, hand the output to an AI coding agent, get sensible code changes back. Treat v1 as a proof of concept whose primary purpose is to validate the abstract component spec format against real designer/developer workflows.
 
-The architecture is source- and emitter-agnostic from day one (see ADR-0007). v1 ships exactly one source (`@designspec/figma`) and two emitters (`@designspec/mdx` for components, `@designspec/style-dictionary` for tokens). Other adapters are explicitly out of scope for v1 but the interfaces in `@designspec/core` are designed to accept them later without breaking changes.
+The architecture is source- and emitter-agnostic from day one (see ADR-0007). v1 ships exactly one source (`@designspec/figma`) and two emitters (`@designspec/mdx` for components, `@designspec/style-dictionary` for tokens), plus a companion Figma plugin (`@designspec/figma-plugin`) that exports the same on-disk artifacts the source adapter consumes. Other adapters are explicitly out of scope for v1 but the interfaces in `@designspec/core` are designed to accept them later without breaking changes.
 
 ## In Scope
+
+### Figma source acquisition
+
+- Two raw artifacts on disk under a configurable directory (default `./designspec/figma/`): `file.json` (mirror of the Figma file response), `variables.json` (mirror of the Variables response), plus `source.meta.json` carrying per-artifact provenance (source, fetch time, plugin version where applicable).
+- Each artifact's source is configured explicitly per artifact in `designspec.config.ts`: `rest` (the source adapter fetches and writes) or `plugin` (the user runs the Figma plugin and drops the export into the artifacts directory).
+- A Figma plugin (`@designspec/figma-plugin`, sixth top-level package) that exports `file.json`, `variables.json`, or both — required for any user whose plan tier blocks the corresponding REST endpoint (Variables = Enterprise scope; file = 6/month Tier 1 budget for View/Collab seats and out-of-team files).
+- v1 distribution of the plugin: built artifact in the repo, imported into Figma via "Plugins → Development → Import plugin from manifest." Figma Community submission is a v1.x candidate.
+- No fail-soft for missing artifacts — when a configured `rest` source fails, the CLI errors out with a clear message pointing at the alternative (switch the artifact to `plugin` and run it).
+- Format and rationale: see [ADR-0009](./adr/0009-figma-plugin-and-source-artifacts.md).
 
 ### Token pipeline
 
@@ -76,7 +85,6 @@ The architecture is source- and emitter-agnostic from day one (see ADR-0007). v1
 - Two-way sync.
 - Plugin system, third-party transforms.
 - Watch mode, webhooks, hosted services.
-- Figma plugin (separate effort if pursued later).
 - Direct agent invocation (the user calls the agent themselves).
 - Multi-file Figma projects (Figma teams, libraries spanning multiple files).
 - Instance overrides as first-class data (we record their existence but do not flatten them in v1).
@@ -114,8 +122,8 @@ Recorded here so they are not lost, and so v1 design does not preclude them:
 - Page / screen layout extraction.
 - Plugin system for third-party transforms.
 - Watch mode with file or polling triggers.
-- Caching layer to reduce API usage during iteration.
-- Figma plugin companion for in-Figma annotation (semantic role, ARIA hints).
+- Figma Community submission of `@designspec/figma-plugin` for one-click install.
+- Figma plugin companion for in-Figma annotation (semantic role, ARIA hints) — distinct effort from the v1 source-export plugin.
 - Multi-file project support.
 - Direct agent integration (e.g. an `apply` command that drives a coding agent).
 - Output formats other than MDX (JSON, YAML, JSX).
