@@ -268,6 +268,51 @@ Read Figma's native Slots from the REST API instead of inferring slots from stru
 
 **Acceptance:** Integration test against a fixture file produces a valid IR (passes `validateIr`).
 
+### D12: REST writer + on-disk artifact reader (figma)
+
+- `figmaSource.pull` writes REST responses to disk before normalization.
+- Disk reader is the single normalization input path (`rest` OR `plugin` mode).
+- `source.meta.json` carries provenance + `designspecArtifactSchemaVersion` + `fileId` cross-check; `ArtifactFileIdMismatchError` / `SchemaVersionError` raised at the cross-check boundary.
+
+**Acceptance:** A CLI pull with `source.{file,variables}: 'rest'` leaves three artifact files on disk (`file.json`, `variables.json`, `source.meta.json`); subsequent dry-run pulls re-read those files without an additional REST call. Per ADR-0009.
+
+---
+
+## Epic D2: Figma plugin (figma-plugin)
+
+Implements the designspec Figma plugin: a browser-runtime IIFE that exports `file.json`, `variables.json`, and `source.meta.json` from inside Figma. Per ADR-0009. Supports non-Enterprise plans (no `file_variables:read` REST scope required for the Variables export path).
+
+### D2-1: Plugin package scaffold (figma-plugin)
+
+- New top-level package `@designspec/figma-plugin` (private to v1; loaded from disk by Figma, not published to npm).
+- `manifest.json` at package root, esbuild-based `scripts/build.mjs`, single-file IIFE `dist/code.js` plus inlined `dist/ui.html` committed.
+- `dependencies` empty at runtime (Figma sandbox cannot resolve Node modules); `devDependencies` carries `@figma/plugin-typings`, `esbuild`, `preact`.
+
+**Acceptance:** `pnpm -F @designspec/figma-plugin build` produces three dist artifacts (`code.js`, `ui.html`, `manifest.json`); the bundle is self-contained (no Node module imports).
+
+### D2-2: Sandbox extractor (figma-plugin)
+
+- `code.ts` runs the Figma sandbox sequence (`loadAllPagesAsync`, per-page `findAllWithCriteria`).
+- Pure extractor modules over fixture data (`extract/file.ts`, `extract/variables.ts`, `extract/components.ts`) — fixture-driven unit tests in CI; no live Figma in CI.
+
+**Acceptance:** Fixture-driven tests pass for the file, variables, and components extractors. The pure extractors produce JSON whose top-level shape matches the REST artifact schemas byte-for-byte where the schemas overlap.
+
+### D2-3: Preact UI (figma-plugin)
+
+- Three export buttons: **Export everything**, **Export file only**, **Export variables only**.
+- Counts summary (component count, token-collection count) so the user verifies before downloading.
+- Selection memory via `figma.clientStorage`.
+
+**Acceptance:** The plugin build produces a single self-contained `ui.html` (no external script tags). The three export paths each drop a download via the browser.
+
+### D2-4: REST-equivalent artifact shape (figma-plugin)
+
+- Plugin output validates against the same Zod schemas the REST writer uses (`fileArtifactSchema`, `variablesArtifactSchema`, `sourceMetaSchema`).
+- Field mapping per [ADR-0009 § "The artifacts"](./adr/0009-figma-plugin-and-source-artifacts.md#the-artifacts).
+- Plugin stamps `source.meta.json` with `source: 'plugin'` + `pluginVersion: '<x.y.z>'` so the loader's strict-major check can run.
+
+**Acceptance:** A live smoke test produces artifacts that the REST-equivalent IR consumer (`defaultNormalizer`) accepts without errors; the produced `source.meta.json` parses under `sourceMetaSchema`.
+
 ---
 
 ## Epic E: MDX emitter (mdx)

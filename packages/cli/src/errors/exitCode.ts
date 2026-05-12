@@ -8,9 +8,12 @@
  * (lowest non-generic number) wins:
  *
  *   priority 2 — auth         (FigmaApiError 401/403)
- *   priority 3 — figma-api    (FigmaApiError other status)
+ *   priority 3 — figma-api    (FigmaApiError other status, RestEntitlementGapError 402/403)
  *   priority 4 — rate-limit   (FigmaApiError 429 retryable=false / "rate limit exhausted")
- *   priority 5 — config       (ConfigNotFoundError | ConfigLoadError | ConfigValidationError)
+ *   priority 5 — config       (ConfigNotFoundError | ConfigLoadError | ConfigValidationError;
+ *                              Plan 08.1-08: ArtifactFileIdMismatchError | SchemaVersionError |
+ *                              ArtifactNotFoundError | ArtifactInvalidError — all four indicate
+ *                              an artifact ↔ config mismatch surfaced at the disk-IO boundary)
  *   priority 6 — IR/transform (entry.kind === 'pipeline' marker; Plan 04 stamps it)
  *   priority 7 — emitter      (SdConfigMissingError | error-severity Issue from `allIssues`)
  *   priority 1 — generic      (everything else — fallback only)
@@ -39,11 +42,27 @@
  *   ing them is a breaking change that requires a major version bump.
  */
 import type { Issue } from '@designspec/core'
-import { FigmaApiError } from '@designspec/figma'
+import {
+  ArtifactFileIdMismatchError,
+  ArtifactInvalidError,
+  ArtifactNotFoundError,
+  FigmaApiError,
+  RestEntitlementGapError,
+  SchemaVersionError,
+} from '@designspec/figma'
 import { SdConfigMissingError } from '@designspec/style-dictionary'
 
 import { ConfigLoadError, ConfigNotFoundError, ConfigValidationError } from './index.js'
-import { isConfigErrorShape, isFigmaApiErrorShape, isSdConfigMissingErrorShape } from './match.js'
+import {
+  isArtifactFileIdMismatchErrorShape,
+  isArtifactInvalidErrorShape,
+  isArtifactNotFoundErrorShape,
+  isConfigErrorShape,
+  isFigmaApiErrorShape,
+  isRestEntitlementGapErrorShape,
+  isSchemaVersionErrorShape,
+  isSdConfigMissingErrorShape,
+} from './match.js'
 
 /**
  * Cross-realm structural matchers (`isFigmaApiErrorShape`,
@@ -72,7 +91,17 @@ export function mapErrorToExitCode(errors: readonly ErrorEntry[], allIssues: rea
   for (const entry of errors) {
     const e = entry.error
 
-    if (e instanceof FigmaApiError || isFigmaApiErrorShape(e)) {
+    // Plan 08.1-08 D-22 — RestEntitlementGapError (REST 402/403 on Variables
+    // endpoint) is a figma-api-family error. Mapped to priority 3 (figma-api)
+    // alongside generic FigmaApiError 5xx. Discriminate BEFORE FigmaApiError
+    // because RestEntitlementGapError is its own class (not a subclass of
+    // FigmaApiError) — falling into the FigmaApiError branch would miss the
+    // mapping. Cross-realm structural fallback via
+    // `isRestEntitlementGapErrorShape`.
+    if (e instanceof RestEntitlementGapError || isRestEntitlementGapErrorShape(e)) {
+      candidates.push(3)
+    }
+    else if (e instanceof FigmaApiError || isFigmaApiErrorShape(e)) {
       const status = (e as { status: number }).status
       const retryable = (e as { retryable: boolean }).retryable
       const figmaMessage = (e as { figmaMessage?: string }).figmaMessage
@@ -99,6 +128,20 @@ export function mapErrorToExitCode(errors: readonly ErrorEntry[], allIssues: rea
       || e instanceof ConfigLoadError
       || e instanceof ConfigValidationError
       || isConfigErrorShape(e)
+      // Plan 08.1-08 D-22 — the four artifact errors below indicate a
+      // misconfiguration (fileId points to the wrong file, schema version
+      // mismatch, plugin-export missing, or corrupted artifact) — all map
+      // to priority-5 config per RESEARCH §6.5. Cross-realm structural
+      // fallbacks catch jiti-loaded config + separately-cached module-graph
+      // scenarios (mirrors `isFigmaApiErrorShape` rationale).
+      || e instanceof ArtifactFileIdMismatchError
+      || e instanceof SchemaVersionError
+      || e instanceof ArtifactNotFoundError
+      || e instanceof ArtifactInvalidError
+      || isArtifactFileIdMismatchErrorShape(e)
+      || isSchemaVersionErrorShape(e)
+      || isArtifactNotFoundErrorShape(e)
+      || isArtifactInvalidErrorShape(e)
     ) {
       candidates.push(5)
     }

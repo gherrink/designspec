@@ -45,6 +45,7 @@ import {
   writeManifest,
 } from '../manifest/buildManifest.js'
 import { runEmitters } from '../runEmitters.js'
+import { ago, readSourceMetaIfPresent, resolveArtifactsDir } from '../util/sourceMeta.js'
 
 export type PullScope = 'all' | 'tokens' | 'components'
 
@@ -213,6 +214,26 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
   // Step 5 — strip pulledAt for downstream determinism (REQ-non-functional).
   const irForEmit = stripPulledAt(piped.ir)
 
+  // Step 5b (Plan 08.1-08 D-15 / RESEARCH §11.1) — per-artifact provenance
+  // summary. After `source.pull()` writes `<artifactsDir>/source.meta.json`,
+  // read it back and emit a 1-2 line summary of where each artifact came
+  // from + how recently it was fetched. Best-effort: missing / malformed
+  // meta is silent (the canonical strict read already happened inside
+  // figmaSource.pull). Emitted via `log.info` so it flows through
+  // LoggerWithCapture and surfaces under `--json` too.
+  //
+  // Surfaces even on `--dry-run`: D-20 (`source.meta.json` is written by
+  // `figmaSource.pull()` regardless of dryRun, because the artifacts
+  // directory IS the source of truth for the next normalization).
+  const artifactsDir = resolveArtifactsDir(configDir, resolveArtifactsDirOverride(config))
+  const meta = readSourceMetaIfPresent(artifactsDir)
+  if (meta) {
+    if (meta.file)
+      log.info(`  file:      ${meta.file.source} (fetched ${ago(meta.file.fetchedAt)})`)
+    if (meta.variables)
+      log.info(`  variables: ${meta.variables.source} (fetched ${ago(meta.variables.fetchedAt)})`)
+  }
+
   // Step 6 — filter emitters by scope and run with partial-failure semantics.
   const selected = filterEmitters(config.emitters, scope)
   if (selected.length === 0) {
@@ -325,6 +346,29 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
     }
   }
   return finalCode
+}
+
+/**
+ * Resolve the user-supplied `artifactsDir` override from the source adapter
+ * options, if any. Mirrors the field that `figmaSource()` reads from its
+ * `opts.artifactsDir` (`packages/figma/src/source.ts:74`). Returns
+ * `undefined` when the source isn't figma OR the user didn't set the
+ * override — the caller then falls back to the `'designspec/figma'` default
+ * in `resolveArtifactsDir`.
+ *
+ * Structural read (no instanceof) — keeps this helper independent of the
+ * `@designspec/figma` class identity for cross-realm safety (same rationale
+ * as `resolveFileId`).
+ */
+function resolveArtifactsDirOverride(
+  config: ResolvedConfig & { outDir: string },
+): string | undefined {
+  if (config.source.name !== 'figma')
+    return undefined
+  const override = (config.source as { artifactsDir?: unknown }).artifactsDir
+  if (typeof override === 'string' && override.length > 0)
+    return override
+  return undefined
 }
 
 /**

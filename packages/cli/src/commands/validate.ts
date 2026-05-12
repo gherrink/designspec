@@ -54,6 +54,7 @@ import { formatIssuesText } from '../format/textFormatter.js'
 import { filterLogger } from '../log/filterLogger.js'
 import { LoggerWithCapture } from '../log/loggerCapture.js'
 import { silentLogger } from '../log/silentLogger.js'
+import { readSourceMetaIfPresent, resolveArtifactsDir } from '../util/sourceMeta.js'
 import { runChecks } from '../validate/checks/index.js'
 import { buildFigmaUrl } from '../validate/figmaUrl.js'
 import { ExitError } from './pull.js'
@@ -134,6 +135,23 @@ function decorateWithFigmaUrl(
  * doesn't expose `fileId` — `decorateWithFigmaUrl` early-returns and the
  * issue's `figmaUrl` simply stays unset.
  */
+/**
+ * Resolve the user-supplied `artifactsDir` override from the figma source
+ * adapter options (mirrors `pull.ts:resolveArtifactsDirOverride`). Returns
+ * `undefined` when the source isn't figma OR the user didn't set the
+ * override — `resolveArtifactsDir` then falls back to `'designspec/figma'`.
+ */
+function resolveValidateArtifactsDirOverride(
+  config: ResolvedConfig & { outDir?: string },
+): string | undefined {
+  if (config.source.name !== 'figma')
+    return undefined
+  const override = (config.source as { artifactsDir?: unknown }).artifactsDir
+  if (typeof override === 'string' && override.length > 0)
+    return override
+  return undefined
+}
+
 function resolveFileId(
   config: ResolvedConfig & { outDir?: string },
   testFileId: string | undefined,
@@ -235,6 +253,51 @@ export async function runValidate(opts: ValidateOptions = {}): Promise<number> {
   // Step 5 — run validate-side hygiene checks (each Issue stamped `source: 'validate'`).
   innerLog.info('Running validate checks…')
   const validateIssues = runChecks(piped.ir)
+
+  // Step 5b (Plan 08.1-08 D-36 / RESEARCH §11.1) — freshness threshold warn.
+  //
+  // Read `<artifactsDir>/source.meta.json` and warn for any artifact older
+  // than `config.validate?.freshnessDays` (default 30 days per ADR-0009).
+  //
+  // Defensive Config read: `validate.freshnessDays` is OPTIONAL — Plan 08.1-08
+  // decision (per `<interfaces>` in PLAN.md) is to NOT extend the
+  // `@designspec/core` Config type at the end of the phase. The runtime
+  // tolerates `undefined`. A future plan may add the field to the Config
+  // type proper; the call site already accepts it.
+  //
+  // Warns flow through `innerLog.warn(...)` so they reach the user-visible
+  // stderr surface but DO NOT pollute the structured `Issue[]` stream
+  // (validate's canonical 3-stream contract is source → transform →
+  // validate; freshness is a CLI-side advisory, not a hygiene Issue).
+  const freshnessDays
+    = (config as { validate?: { freshnessDays?: unknown } }).validate?.freshnessDays
+  const threshold = typeof freshnessDays === 'number' && freshnessDays > 0
+    ? freshnessDays
+    : 30
+  const artifactsDir = resolveArtifactsDir(
+    configDir,
+    resolveValidateArtifactsDirOverride(config),
+  )
+  const meta = readSourceMetaIfPresent(artifactsDir)
+  if (meta) {
+    const now = Date.now()
+    for (const artifact of ['file', 'variables'] as const) {
+      const fetchedAt = meta[artifact]?.fetchedAt
+      if (!fetchedAt)
+        continue
+      const fetchedAtMs = new Date(fetchedAt).getTime()
+      if (!Number.isFinite(fetchedAtMs))
+        continue
+      const ageDays = (now - fetchedAtMs) / 86_400_000
+      if (ageDays > threshold) {
+        innerLog.warn(
+          `Figma artifact '${artifact}' was last fetched ${Math.floor(ageDays)} days ago `
+          + `(threshold: ${threshold}). Re-run the plugin (or set source.${artifact}: 'rest' `
+          + `and re-pull) to refresh.`,
+        )
+      }
+    }
+  }
 
   // Step 6 — aggregate 3 streams in canonical order: source → transform → validate.
   // Stamp `source: 'source'` on the captured records here (mirrors the

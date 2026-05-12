@@ -44,8 +44,8 @@ function makeMeta(fileId: string): unknown {
     designspecArtifactSchemaVersion: 1,
     fileId,
     artifacts: {
-      file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
-      variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
+      file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
+      variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
     },
   }
 }

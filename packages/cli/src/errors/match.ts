@@ -23,7 +23,14 @@
  * loads a user config inside an e2e test and produces an error from a
  * separately-cached module instance.
  */
-import type { FigmaApiError } from '@designspec/figma'
+import type {
+  ArtifactFileIdMismatchError,
+  ArtifactInvalidError,
+  ArtifactNotFoundError,
+  FigmaApiError,
+  RestEntitlementGapError,
+  SchemaVersionError,
+} from '@designspec/figma'
 import type { SdConfigMissingError } from '@designspec/style-dictionary'
 
 export function isFigmaApiErrorShape(e: unknown): e is FigmaApiError {
@@ -44,4 +51,45 @@ export function isConfigErrorShape(e: unknown): boolean {
     return false
   const code = (e as { code?: unknown }).code
   return code === 'CONFIG_NOT_FOUND' || code === 'CONFIG_LOAD_FAILED' || code === 'CONFIG_INVALID'
+}
+
+/**
+ * Plan 08.1-08 D-22 cross-realm matchers for the 5 new artifact-related
+ * error classes (`packages/figma/src/artifactErrors.ts`). Each matcher
+ * discriminates by the stable `readonly code` literal + `name` field
+ * committed under semver — the same field-stability contract as
+ * `isFigmaApiErrorShape` above.
+ *
+ * Used by `mapErrorToExitCode` to assign exit codes when a user config (loaded
+ * via jiti) produces an error from a separately-cached module graph and the
+ * `instanceof` check against the CLI-side import would otherwise miss.
+ */
+export function isArtifactFileIdMismatchErrorShape(e: unknown): e is ArtifactFileIdMismatchError {
+  return e instanceof Error
+    && e.name === 'ArtifactFileIdMismatchError'
+    && (e as { code?: unknown }).code === 'ARTIFACT_FILE_ID_MISMATCH'
+}
+
+export function isSchemaVersionErrorShape(e: unknown): e is SchemaVersionError {
+  return e instanceof Error
+    && e.name === 'SchemaVersionError'
+    && (e as { code?: unknown }).code === 'SCHEMA_VERSION_MISMATCH'
+}
+
+export function isRestEntitlementGapErrorShape(e: unknown): e is RestEntitlementGapError {
+  return e instanceof Error
+    && e.name === 'RestEntitlementGapError'
+    && (e as { code?: unknown }).code === 'REST_ENTITLEMENT_GAP'
+}
+
+export function isArtifactNotFoundErrorShape(e: unknown): e is ArtifactNotFoundError {
+  return e instanceof Error
+    && e.name === 'ArtifactNotFoundError'
+    && (e as { code?: unknown }).code === 'ARTIFACT_NOT_FOUND'
+}
+
+export function isArtifactInvalidErrorShape(e: unknown): e is ArtifactInvalidError {
+  return e instanceof Error
+    && e.name === 'ArtifactInvalidError'
+    && (e as { code?: unknown }).code === 'ARTIFACT_INVALID'
 }

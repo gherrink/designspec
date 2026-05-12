@@ -260,8 +260,10 @@ describe('figmaSource() factory (D4-21)', () => {
 /**
  * Build a minimal but schema-valid `source.meta.json` body. Defaults can be
  * overridden via `partials.{...}`. The two artifact blocks default to
- * `source: 'plugin'` + `pluginVersion: '0.6.0'` to satisfy
- * `sourceMetaSchema`'s cross-field constraint.
+ * `source: 'plugin'` + `pluginVersion: '1.0.0'` to satisfy
+ * `sourceMetaSchema`'s cross-field constraint AND match the bundled major
+ * bump in Plan 08.1-08's changeset (D-17 — SUPPORTED_PLUGIN_MAJOR === 1
+ * after the bundled major release lands).
  */
 function makeSourceMetaBody(overrides: {
   fileId?: string
@@ -275,8 +277,8 @@ function makeSourceMetaBody(overrides: {
     designspecArtifactSchemaVersion: overrides.designspecArtifactSchemaVersion ?? 1,
     fileId: overrides.fileId ?? 'test',
     artifacts: overrides.artifacts ?? {
-      file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
-      variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
+      file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
+      variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
     },
   }
 }
@@ -377,7 +379,7 @@ describe('figmaSource D-15 algorithm', () => {
       path.join(artifactsDir, 'source.meta.json'),
       JSON.stringify(makeSourceMetaBody({
         artifacts: {
-          variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
+          variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
         },
       })),
       'utf8',
@@ -577,7 +579,7 @@ describe('figmaSource cross-checks', () => {
         fileId: 'test',
         artifacts: {
           file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z' /* pluginVersion missing */ },
-          variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '0.6.0' },
+          variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
         },
       }),
       'utf8',
@@ -608,11 +610,14 @@ describe('figmaSource cross-checks', () => {
     }
   })
 
-  it('pluginVersion major mismatch (stored 1.0.0, supported 0): throws SchemaVersionError(kind=plugin)', async () => {
+  it('pluginVersion major mismatch (stored 2.0.0, supported 1): throws SchemaVersionError(kind=plugin)', async () => {
+    // Plan 08.1-08 D-17 bumped SUPPORTED_PLUGIN_MAJOR from 0 → 1 to align
+    // with the bundled major changeset; the next major boundary is therefore
+    // 2 vs 1.
     seedArtifacts(artifactsDir, {
       artifacts: {
-        file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
-        variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '1.0.0' },
+        file: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '2.0.0' },
+        variables: { source: 'plugin', fetchedAt: '2024-01-01T00:00:00.000Z', pluginVersion: '2.0.0' },
       },
     })
     fetchMock = buildFetchMock()
@@ -633,8 +638,8 @@ describe('figmaSource cross-checks', () => {
     expect(caught).toBeInstanceOf(SchemaVersionError)
     const err = caught as SchemaVersionError
     expect(err.kind).toBe('plugin')
-    expect(err.actualMajor).toBe(1)
-    expect(err.expectedMajor).toBe(0)
+    expect(err.actualMajor).toBe(2)
+    expect(err.expectedMajor).toBe(1)
   })
 })
 
