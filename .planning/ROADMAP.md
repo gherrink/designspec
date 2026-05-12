@@ -19,7 +19,9 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [ ] **Phase 5: MDX emitter** — frontmatter serializer, body serializer with delimited generated section, file writer, removed-component cleanup, `mdxEmitter()` factory (Epic E).
 - [ ] **Phase 6: Style Dictionary emitter** — Token IR → SD source, `defaultSdConfig`, SD invocation wrapper, `styleDictionaryEmitter()` factory (Epic F).
 - [x] **Phase 7: CLI integration** — package wiring & subpath re-exports, config loader, commander entry, `init`, `pull` with partial-failure semantics, `validate` with `--json`, output formatting, exit codes, change manifest with id-based identity matching (Epic G). (completed 2026-05-10)
-- [ ] **Phase 8: Documentation & worked example** — README quickstart, MDX format reference, configuration reference, designer guidelines, end-to-end example at `examples/basic` (Epic H).
+- [x] **Phase 8: Rewrite MDX emitter for new spec format** — XML-shaped schematic, new frontmatter, ordered body sections, scope contract (ADR-0008). (completed 2026-05-11)
+- [ ] **Phase 8.1: Figma plugin & on-disk source artifacts** *(INSERTED)* — ship `@designspec/figma-plugin` (sixth package), add `file.json`/`variables.json`/`source.meta.json` artifact model to `@designspec/figma` with explicit per-artifact source resolution, extend `init` flow; amends v1-scope (ADR-0009).
+- [ ] **Phase 9: Documentation & worked example** — README quickstart, MDX format reference, configuration reference, designer guidelines, end-to-end example at `examples/basic` (Epic H).
 
 ## Phase Details
 
@@ -167,9 +169,31 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] 08-06-PLAN.md — Wave 4: Replace tables.ts + compose.ts + render.ts + update tests + replace 3 MDX goldens + new header-mobile.mdx golden (D8-08, D8-12, D8-13, D8-15, D8-31, D8-33, D8-35)
 - [x] 08-07-PLAN.md — Wave 5: docs/examples/component-spec.mdx canonical example (D8-37) + CLI e2e verify (D8-36 / Pitfall 7) + bundled minor changeset (D8-42)
 
+### Phase 08.1: Figma plugin & on-disk source artifacts (INSERTED)
+**Goal:** Make `designspec` usable for non-Enterprise Figma users by shipping `@designspec/figma-plugin` (sixth top-level package, browser-runtime, esbuild → IIFE) and converting `@designspec/figma` to a disk-mediated artifact model. The plugin runs inside Figma — no REST rate limits, no `file_variables:read` scope requirement — and exports the same JSON shapes the REST client writes (`file.json`, `variables.json`, plus a `source.meta.json` provenance manifest under a configurable directory, default `./designspec/figma/`). `figmaSource()` gains an explicit per-artifact `source: { file: 'rest' | 'plugin', variables: 'rest' | 'plugin' }` option (no `auto`, no filesystem heuristics); the loader always reads from disk; missing artifacts produce actionable errors. `designspec init` adds two questions (source preference + commit-artifacts-to-git). Retires the previous "fail-soft empty variables on 402/403" compromise per ADR-0009's "garbage in, garbage out — and we say so" principle. v1-scope amendments: "Figma plugin" moves from Out-of-Scope to In-Scope; v2 "caching layer" is removed (subsumed by the on-disk artifact model). v1 distribution is built-artifact-in-repo only; Figma Community submission is v1.x backlog.
+**Depends on:** Phase 8 (Phase 8.1 layers source-acquisition on top of the new MDX format; the IR shape and component normalizer extended in Phase 8 are unchanged here). Adjusts: Phase 9 documentation depends on this phase too — the configuration reference must document the new `source` option, the artifact model, and the `init` flow questions.
+**Requirements**: REQ-figma-fetch (extended — REST writer now persists to disk; plugin export is a peer producer), REQ-token-extract (extended — `meta.variables`/`meta.variableCollections` may now originate from the plugin), REQ-component-extract (unchanged — normalizer reads the same shapes), REQ-non-functional (Zod-validated artifacts at the boundary; provenance traceable via `source.meta.json`), REQ-cli-commands (extended — `init` adds two questions; `pull`/`validate` surface per-artifact source + freshness).
+**Success Criteria** (what must be TRUE):
+  1. **New package shipped**: `@designspec/figma-plugin` builds to `packages/figma-plugin/dist/{manifest.json, code.js, ui.html}` (single-file esbuild IIFE; manifest declares `networkAccess: { allowedDomains: [] }`); imports artifact-shape Zod schemas from `@designspec/figma` at build time only; releases in lockstep with the other five packages under ADR-0007 fixed-versioning.
+  2. **Plugin produces REST-equivalent artifacts**: the three export modes (Everything / File only / Variables only) write valid `file.json` / `variables.json` and update `source.meta.json` in place; the field-mapping table in ADR-0009 is honored byte-equivalently against a captured REST snapshot for the smoketest file; the plugin's "X components, Y styles, Z variables" counts summary renders correctly; selection state persists across sessions via `figma.clientStorage`.
+  3. **`figmaSource()` reads from disk only**: REST writer mode (`source: 'rest'`) fetches via the REST client then writes the response body to disk before normalization; plugin mode (`source: 'plugin'`) reads the user-dropped file. Per-artifact override works (`{ file: 'rest', variables: 'plugin' }` etc.); cross-source artifact mismatch (different `fileId` in `source.meta.json` vs config) is a hard error; missing artifacts produce the prescribed actionable error message (no silent fail-soft for missing variables — the 402/403 compromise is retired).
+  4. **Artifact schema versioning enforced**: `designspecArtifactSchemaVersion: 1` written on every artifact; strict-major / permissive-minor compatibility checked at load (different major → error with regenerate hint); for plugin-sourced artifacts, `pluginVersion` is required and validated against the consumer's accepted range.
+  5. **`init` flow updated**: `designspec init` asks (a) `rest` vs `plugin` per source preference (default `plugin` for non-Enterprise) and writes the value into the scaffolded `designspec.config.ts`; (b) commit-artifacts-to-git → on `yes`, writes `.gitkeep` under `./designspec/figma/`; on `no`, appends `designspec/figma/` to `.gitignore`. Trade-offs documented in the configuration reference (not a recommendation).
+  6. **CLI surfaces provenance**: `pull` summary shows per-artifact source + age; `validate` warns when an artifact is older than a configurable freshness threshold (default 30 days).
+  7. **v1-scope.md amended**: "Figma plugin" moved out of Out-of-Scope; "Caching layer" removed from v2 candidates; PROJECT.md and `docs/backlog.md` updated to reference this phase and ADR-0009; `docs/technical-spec.md` extended with a "Source acquisition" section detailing the three Zod schemas and the loader resolution algorithm.
+**Plans:** 8 plans
+- [ ] 08.1-01-PLAN.md — Wave 1 (execute): deps + tsup multi-entry + plugin package scaffold + .gitignore/.changeset wiring
+- [ ] 08.1-02-PLAN.md — Wave 2 (TDD): zod/mini artifact schemas (fileArtifactSchema, variablesArtifactSchema, sourceMetaSchema) + sub-export build
+- [ ] 08.1-03-PLAN.md — Wave 3 (TDD): atomic disk I/O (read/write/updateSourceMeta) + 5 typed error classes + version-check helpers
+- [ ] 08.1-04-PLAN.md — Wave 4 (TDD): rewrite figmaSource.pull per D-15; delete variablesFile.ts; replace source.test.ts L235-418; add 2 security tests
+- [ ] 08.1-05-PLAN.md — Wave 3 (TDD): plugin pure-fn extract layer (file, variables, components) + 4 fixture pairs + 8 fixture-driven tests
+- [ ] 08.1-06-PLAN.md — Wave 4 (execute): plugin runtime (code.ts thin entry + Preact UI + esbuild + inliner) + dist artifacts + security tests
+- [ ] 08.1-07-PLAN.md — Wave 5 (TDD): init flow extensions (@inquirer/prompts + 3 commander flags + idempotent gitignore + buildDesignspecConfigTemplate)
+- [ ] 08.1-08-PLAN.md — Wave 6 (execute): pull/validate provenance surfacing + exitCode mapper + docs + bundled major changeset (D-17)
+
 ### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
-**Depends on**: Phase 8 (the MDX format reference must document the new spec format from Phase 8's rewrite, not the legacy shape).
+**Depends on**: Phase 8 (the MDX format reference must document the new spec format from Phase 8's rewrite, not the legacy shape) and Phase 8.1 (the configuration reference must document the `source` option, the on-disk artifact model, and the updated `init` flow questions per ADR-0009).
 **Requirements**: None — Phase 9 carries no new functional requirements; it satisfies v1 acceptance criteria #5 and #8, which gate v1 release but don't introduce new code surface.
 **Success Criteria** (what must be TRUE):
   1. **Documentation coverage** (v1 acceptance criterion #8): repository docs cover install, configure, pull, validate, write transforms, and designer guidelines (the last documenting the design conventions that make output useful, per the "garbage in, garbage out" principle).
@@ -192,5 +216,6 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 5. MDX emitter | 6/6 | Complete   | 2026-05-08 |
 | 6. Style Dictionary emitter | 1/7 | In Progress|  |
 | 7. CLI integration | 8/8 | Complete   | 2026-05-10 |
-| 8. Rewrite MDX emitter for new spec format | 0/7 | Planned | - |
+| 8. Rewrite MDX emitter for new spec format | 7/7 | Complete   | 2026-05-11 |
+| 8.1. Figma plugin & on-disk source artifacts *(INSERTED)* | 0/8 | Planned         | - |
 | 9. Documentation & worked example | 0/TBD | Not started | - |
