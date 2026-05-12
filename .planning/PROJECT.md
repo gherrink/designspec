@@ -35,7 +35,7 @@
 - Plugin system / third-party transform packages — ADR-0004 keeps v1 to a functional pipeline, no plugin loader
 - Page or screen layout extraction — out of scope by vision and PRD
 - JSON / YAML config formats — ADR-0005 commits TypeScript-only config in v1
-- Hosted UI, web dashboard, Figma plugin, webhooks, watch mode — `designspec` is a CLI invoked by a developer or CI
+- Hosted UI, web dashboard, webhooks, watch mode — `designspec` is a CLI invoked by a developer or CI
 - Multi-file Figma projects — single file in v1
 - Drift detection on locally-edited generated content — deferred to v2
 

@@ -87,6 +87,54 @@ export const styleDictionaryEmitter = (opts: SdEmitterOptions): Emitter => ({ ..
 4. CLI iterates configured emitters, calling each emitter's `emit(ir, ctx)`. In v1: `mdxEmitter` writes component MDX files; `styleDictionaryEmitter` writes SD source then runs SD.
 5. CLI aggregates the per-emitter `EmitResult`s into a summary (counts, paths, `Issue[]`) and exits with a code reflecting success or partial failure.
 
+## Source acquisition
+
+The Figma source adapter is *disk-mediated*: every pull serializes the upstream Figma data into a small set of on-disk artifacts, then re-reads those artifacts as the canonical input to the normalizer. This holds whether the bytes arrived from the Figma REST API or from the `@designspec/figma-plugin` browser plugin. ADR-0009 captures the rationale; this section summarizes the contract.
+
+### On-disk artifact model
+
+Three JSON files live under `<artifactsDir>` (default `./designspec/figma/`, resolved against `ctx.configDir`):
+
+| File | Contents |
+|------|----------|
+| `file.json` | Body of `GET /v1/files/:id` (or the plugin-side equivalent). |
+| `variables.json` | Body of `GET /v1/files/:id/variables/local` (or the plugin-side equivalent). |
+| `source.meta.json` | Provenance manifest: `designspecArtifactSchemaVersion`, `fileId`, per-artifact `{ source: 'rest' \| 'plugin', fetchedAt, pluginVersion? }`. Never holds auth tokens or REST request bodies. |
+
+The artifacts are *human-readable diff anchors*: they are pretty-printed with 2-space indent and a trailing newline so they review well in pull requests, and they are committed to git when the user opts in via `designspec init` (`commitArtifacts: 'yes'`).
+
+### Zod schemas
+
+Three schemas, all `z.looseObject`-based for forward compatibility with new Figma fields, are exported from the `@designspec/figma/artifact-schemas` sub-export:
+
+- `fileArtifactSchema` — guards `file.json` at the REST-write boundary and the disk-read boundary.
+- `variablesArtifactSchema` — same, for `variables.json`.
+- `sourceMetaSchema` — strict on the `designspecArtifactSchemaVersion` + per-artifact provenance shape; tolerates additional artifacts via the loose-object base. A `superRefine` enforces that plugin-sourced artifacts carry a `pluginVersion`.
+
+### Loader resolution algorithm
+
+`figmaSource.pull(ctx)` follows the same algorithm for `'rest'` and `'plugin'` modes; the only difference is whether the REST writer runs first (per RESEARCH §10.4):
+
+1. **Token gate.** Resolve `FIGMA_TOKEN` from env (or `opts.token`). Required iff any artifact uses `'rest'`.
+2. **Resolve `artifactsDir`.** Default `'designspec/figma'` joined to `ctx.configDir`.
+3. **Construct `FigmaClient`** (lazily; pure-plugin mode skips network entirely).
+4. **REST writes** (parallel per artifact, each guarded by `opts.source.<artifact>`): fetch → Zod-validate → atomic write to `<artifact>.json` → update `source.meta.json` provenance block. `402/403` on the Variables endpoint throws `RestEntitlementGapError` (replaces the legacy warn-soft empty-fallback).
+5. **Disk read** (single path for both modes): re-read and Zod-validate `file.json`, `variables.json`, `source.meta.json`. Missing files produce `ArtifactNotFoundError` with an actionable migration hint; corrupted files produce `ArtifactInvalidError`.
+6. **Cross-checks** (BEFORE normalization): `meta.fileId === opts.fileId` (else `ArtifactFileIdMismatchError`), `meta.designspecArtifactSchemaVersion` strict-major match, per-plugin-sourced-artifact `pluginVersion` strict-major match (else `SchemaVersionError`).
+7. **Normalize** via the unchanged `defaultNormalizer` interface.
+
+### Freshness threshold
+
+`designspec validate` reads `source.meta.json` after running its hygiene checks and emits a warning for every artifact whose `fetchedAt` is older than the configured threshold.
+
+- **Config key:** `validate.freshnessDays`.
+- **Default:** 30 days (per ADR-0009).
+- **Surface:** non-blocking warning on stderr; the artifact stays usable. Action prompt: re-run the plugin (or set `source.<artifact>: 'rest'` and re-pull).
+
+### Plugin field mappings
+
+The browser plugin emits artifacts whose top-level shape matches the REST responses field-for-field, so the normalizer cannot tell `'rest'` from `'plugin'` input downstream of the disk read. The canonical mapping table — which Figma plugin API calls feed which JSON fields — lives in [ADR-0009 § "The artifacts"](./adr/0009-figma-plugin-and-source-artifacts.md#the-artifacts).
+
 ## Intermediate Representation (IR)
 
 The IR is the single most important contract in the system. It lives in `@designspec/core` and is the only payload exchanged between sources, the pipeline, and emitters. It is defined in TypeScript and validated at runtime with Zod (or equivalent). The schema is exported from the `@designspec/core` public API.

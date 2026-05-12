@@ -47,7 +47,6 @@ Deferred to future release. Tracked but not in current roadmap. From `docs/v1-sc
 - **V2-page-layout-extraction**: Page or screen layout extraction.
 - **V2-plugin-system**: Plugin system for third-party transforms.
 - **V2-watch-mode**: Watch mode with file or polling triggers.
-- **V2-cache-layer**: Caching layer to reduce API usage during iteration.
 - **V2-figma-companion-plugin**: Figma plugin companion for in-Figma annotation (semantic role, ARIA hints).
 - **V2-multi-file-projects**: Multi-file Figma project support (Figma teams, libraries spanning multiple files).
 - **V2-agent-apply-command**: Direct agent integration (e.g. an `apply` command that drives a coding agent).
@@ -71,7 +70,7 @@ Explicitly excluded from v1 *and* v2. Documented to prevent scope creep.
 | Two-way synchronization (code → Figma) | ADR-0003 LOCKED. Design is the source of truth; sync is one-way. Two-way sync was rejected as an explicit non-goal. |
 | Reproducing page or screen layouts | Vision-level non-goal. v1 specs are component-level; layout extraction is a v2 candidate at most. |
 | Replacing design system documentation tools (Storybook / Zeroheight / Supernova) | Vision-level non-goal. `designspec` produces specs for agents, not human-browsable documentation. |
-| Real-time webhooks, hosted services, web dashboard, Figma plugin | Vision-level non-goal. `designspec` is a CLI invoked by a developer or CI job. |
+| Real-time webhooks, hosted services, web dashboard | Vision-level non-goal. `designspec` is a CLI invoked by a developer or CI job. |
 | Animation, prototyping data, interactions | v1-scope.md "Won't have". Out of scope for the spec format. |
 | Instance overrides as first-class data | v1-scope.md "Won't have". Existence is recorded; values are not flattened. |
 | JSON / YAML config formats | ADR-0005 LOCKED — TypeScript only in v1; `designspec.config.js` / `.mjs` may be added trivially later if requested. |
