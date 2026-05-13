@@ -30,6 +30,49 @@ pnpm install
 | `pnpm test:live` | Runs the Figma live tests (Phase 4+; requires `FIGMA_TOKEN`). |
 | `pnpm changeset` | Records a changeset for the next release. |
 
+### Local CLI smoketest
+
+To exercise the `designspec` CLI as a real consumer would (workspace-resolved package, `init` scaffolding, `pull`/`validate` runs), use the `sandbox/smoketest/` workspace member. The `sandbox/` directory is gitignored — local-only.
+
+```bash
+# One-time setup (after fresh clone)
+mkdir -p sandbox/smoketest
+cat > sandbox/smoketest/package.json <<'JSON'
+{
+  "name": "smoketest",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ds": "designspec",
+    "scaffold": "designspec init",
+    "pull": "designspec pull",
+    "validate": "designspec validate",
+    "rebuild-cli": "pnpm --filter designspec build",
+    "clean": "node -e \"import('node:fs').then(fs => ['designspec.config.ts','style-dictionary.config.cjs','AGENT.md','.designspec'].forEach(p => fs.rmSync(p, {recursive:true, force:true})))\""
+  },
+  "dependencies": { "designspec": "workspace:*" }
+}
+JSON
+pnpm install   # links sandbox/smoketest/node_modules/designspec → packages/cli
+```
+
+`sandbox/*` is declared in `pnpm-workspace.yaml`, so `workspace:*` resolves the local CLI.
+
+```bash
+cd sandbox/smoketest
+
+pnpm rebuild-cli       # rebuild packages/cli/dist after CLI source changes
+pnpm scaffold          # designspec init (writes designspec.config.ts, style-dictionary.config.cjs, AGENT.md)
+pnpm pull              # designspec pull (needs FIGMA_TOKEN + FIGMA_FILE_ID)
+pnpm validate --json   # designspec validate; flags pass through
+pnpm ds --help         # any other subcommand / flag combo
+pnpm clean             # remove scaffolded files + .designspec output to re-test init
+```
+
+The CLI is symlinked, so source edits require `pnpm rebuild-cli` to take effect.
+
+**Troubleshooting** — if `pnpm install` fails with `lefthook ... core.hooksPath is set locally`, run `git config --unset-all --local core.hooksPath` once. The local override is redundant with the git default; removing it lets `lefthook install` complete cleanly without affecting existing hooks.
+
 ## Workspace conventions
 
 - Inter-package dependencies use the `workspace:*` protocol. Changesets rewrites these to exact versions on publish.

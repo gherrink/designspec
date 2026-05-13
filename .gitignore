@@ -37,3 +37,6 @@ Thumbs.db
 # TODOs local tracking
 TODO.md
 .planning/PROPOSAL-*
+
+# Local CLI smoketest sandbox (workspace member, not shipped)
+sandbox/
