@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: completed
 stopped_at: Phase 8.1 context gathered (assumptions mode)
-last_updated: "2026-05-12T19:48:05.737Z"
-last_activity: 2026-05-12 -- Phase 08.1 marked complete
+last_updated: "2026-05-13T12:32:00.000Z"
+last_activity: 2026-05-13 -- Completed quick task 260513-jh0: init plugin-source stdout guidance
 progress:
   total_phases: 10
   completed_phases: 9
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 Phase: 08.1 — COMPLETE
 Plan: 1 of 8
 Status: Phase 08.1 complete
-Last activity: 2026-05-12 -- Phase 08.1 marked complete
+Last activity: 2026-05-13 -- Completed quick task 260513-jh0: init plugin-source stdout guidance
 
 Progress: [██████████] 100%
 
@@ -106,6 +106,7 @@ None yet.
 | 2026-05-11 | [implement-figma-api-efficiency-drop-meta](quick/260511-l12-implement-figma-api-efficiency-drop-meta/260511-l12-SUMMARY.md) | Drop /meta call (-33% Tier 3 burn), surface rate-limit/plan-tier headers on FigmaApiError, warn proactively on rate-limit-type: low (proposal §1/§2/§3) |
 | 2026-05-11 | [restructure-default-dir-layout-under-des](quick/260511-lr3-restructure-default-dir-layout-under-des/260511-lr3-SUMMARY.md) | Unified `.designspec/` root layout (specs/, tokens/source/, tokens/dist/, last-pull.json) + structural fix for SD outDir-clobber bug (new sourceDir default + runtime collision guard) |
 | 2026-05-11 | [designspec-validate-clear-error-messages](quick/260511-mlv-designspec-validate-clear-error-messages/260511-mlv-SUMMARY.md) | Replace silent GET-attempt-then-exit-N with 1-line stderr `error: <what>. <hint>` for every `mapErrorToExitCode` category + curated status lines + global `-v/--verbose` flag (applied to both validate and pull) |
+| 2026-05-13 | [cli-init-with-figma-plugin-option-should](quick/260513-jh0-cli-init-with-figma-plugin-option-should/260513-jh0-SUMMARY.md) | `designspec init` now prints a stdout guidance block (artifact path, three filenames, FIGMA_FILE_ID reminder, README pointer) whenever at least one Figma source resolves to `'plugin'`; block emitted on both success and exit-1 skip-path runs |
 
 ## Deferred Items
 
