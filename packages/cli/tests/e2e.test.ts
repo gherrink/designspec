@@ -69,8 +69,11 @@ describe('e2e: init && pull happy path (criterion #1)', () => {
 
     // 1. designspec init — scaffolds the canonical 3 user-facing files.
     // Phase 8.1 D-27: vitest pipes stdin so init runs in non-TTY mode; the
-    // new flow REQUIRES the three flags. Pass `plugin/plugin/no` to match
-    // the historical pre-8.1 default behaviour (single-source, no commit).
+    // new flow REQUIRES the three flags. quick-260513-l2q raised the
+    // required set to a QUAD with `--file-id <id|url>` — pass a placeholder
+    // id; the e2e config gets overwritten with the fixture template below
+    // anyway, so the literal in the scaffolded config does not affect this
+    // test's assertions.
     const initRes = await runCli([
       'init',
       '--source-for-file',
@@ -79,6 +82,8 @@ describe('e2e: init && pull happy path (criterion #1)', () => {
       'plugin',
       '--commit-artifacts',
       'no',
+      '--file-id',
+      'TEST_FILE_ID_PLACEHOLDER',
     ])
     expect(initRes.exitCode).toBe(0)
     expect(fs.existsSync(path.join(project.dir, 'designspec.config.ts'))).toBe(true)

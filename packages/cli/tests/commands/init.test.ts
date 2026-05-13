@@ -52,7 +52,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
     it('test 1: __testAnswers={plugin,plugin,no} - scaffolded config contains source.file=plugin AND source.variables=plugin', async () => {
       const result = await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
       })
 
       expect(result.written).toContain('designspec.config.ts')
@@ -68,7 +68,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
     it('test 2: __testAnswers={rest,plugin,yes} → mixed-mode block (file=rest, variables=plugin)', async () => {
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'rest', sourceForVariables: 'plugin', commitArtifacts: 'yes' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'rest', sourceForVariables: 'plugin', commitArtifacts: 'yes' },
       })
 
       const content = readConfig()
@@ -93,18 +93,23 @@ describe('runInit (Phase 8.1 extensions)', () => {
       Object.defineProperty(process.stdout, 'isTTY', { value: originalStdoutIsTTY, configurable: true, writable: true })
     })
 
-    it('test 3: all 3 flags present (stdin.isTTY=undefined) → writes config + appends .designspec/figma/ to .gitignore', async () => {
+    it('test 3: all 4 flags present (stdin.isTTY=undefined) → writes config + appends .designspec/figma/ to .gitignore', async () => {
+      // quick-260513-l2q: the non-TTY contract is now a QUAD — `--file-id`
+      // joins the triple as a required fourth flag (CONTEXT.md §Non-TTY path).
       const result = await runInit({
         cwd: tmpDir,
         sourceForFile: 'rest',
         sourceForVariables: 'rest',
         commitArtifacts: 'no',
+        fileId: 'TEST_FILE_ID_PLACEHOLDER',
       })
 
       expect(result.written).toContain('designspec.config.ts')
       const cfg = readConfig()
       expect(cfg).toContain('file: \'rest\',')
       expect(cfg).toContain('variables: \'rest\',')
+      // quick-260513-l2q: the resolved id is baked into the literal.
+      expect(cfg).toContain(`fileId: 'TEST_FILE_ID_PLACEHOLDER',`)
 
       // No .gitkeep on the no path.
       expect(fs.existsSync(path.join(tmpDir, '.designspec', 'figma', '.gitkeep'))).toBe(false)
@@ -113,7 +118,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
       expect(gi).toContain('.designspec/figma/')
     })
 
-    it('test 4: missing --source-for-file (with the other two present) in non-TTY → throws an error mentioning all 3 flags', async () => {
+    it('test 4: missing --source-for-file (with the other two present) in non-TTY → throws an error mentioning all 4 flags', async () => {
       await expect(
         runInit({
           cwd: tmpDir,
@@ -121,13 +126,15 @@ describe('runInit (Phase 8.1 extensions)', () => {
           sourceForVariables: 'plugin',
           commitArtifacts: 'no',
         }),
-      ).rejects.toThrow(/--source-for-file/)
+      ).rejects.toThrow(/all four must be provided/)
     })
 
-    it('test 5: all 3 flags missing in non-TTY → throws an error', async () => {
+    it('test 5: all 4 flags missing in non-TTY → throws an error', async () => {
+      // quick-260513-l2q: the non-TTY error message now enumerates all four
+      // required flags (including `--file-id <id|url>`).
       await expect(
         runInit({ cwd: tmpDir }),
-      ).rejects.toThrow(/--source-for-file|TTY|interactive/i)
+      ).rejects.toThrow(/--source-for-file|--file-id|TTY|interactive/i)
     })
   })
 
@@ -135,7 +142,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
     it('test 6: commitArtifacts=yes → <cwd>/.designspec/figma/.gitkeep exists and is empty', async () => {
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'yes' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'yes' },
       })
 
       const gitkeep = path.join(tmpDir, '.designspec', 'figma', '.gitkeep')
@@ -146,7 +153,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
     it('test 7: commitArtifacts=yes → .gitignore is NOT modified (file absent stays absent)', async () => {
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'yes' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'yes' },
       })
 
       expect(fs.existsSync(path.join(tmpDir, '.gitignore'))).toBe(false)
@@ -157,7 +164,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
     it('test 8: no pre-existing .gitignore → creates one containing exactly .designspec/figma/\n', async () => {
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
       })
 
       const gi = readGitignore()
@@ -172,7 +179,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
 
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
       })
 
       const gi = readGitignore()
@@ -186,13 +193,13 @@ describe('runInit (Phase 8.1 extensions)', () => {
       // First run.
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
         force: true,
       })
       // Second run with --force to bypass overwrite refusal for the 3 scaffold files.
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
         force: true,
       })
 
@@ -207,7 +214,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
 
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
       })
 
       const after = readGitignore()
@@ -219,7 +226,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
 
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
       })
 
       const gi = readGitignore()
@@ -239,7 +246,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
 
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
       })
 
       const after = readGitignore()
@@ -252,7 +259,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
 
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
       })
 
       const after = readGitignore()
@@ -264,7 +271,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
 
       await runInit({
         cwd: tmpDir,
-        __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
+        __testAnswers: { fileId: 'TEST_FILE_ID_PLACEHOLDER', sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
       })
 
       const gi = readGitignore()

@@ -34,12 +34,21 @@ import { registerInitCommand, runInit } from './init.js'
  * scaffolding behaviour without dragging the new prompt UX into every
  * test.
  */
+/**
+ * quick-260513-l2q: the test seam now carries `fileId` alongside the existing
+ * triple — `init`'s prompt ladder asks for the Figma file id FIRST. The
+ * placeholder below mirrors what a user would paste (a 22-char hash); the
+ * scaffolded config interpolates it as a single-quoted literal so the
+ * `process.env.FIGMA_FILE_ID!` line is gone for newly-scaffolded configs.
+ */
 const DEFAULT_TEST_ANSWERS = {
+  fileId: 'TEST_FILE_ID_PLACEHOLDER' as const,
   sourceForFile: 'plugin' as const,
   sourceForVariables: 'plugin' as const,
   commitArtifacts: 'no' as const,
 }
 const SCAFFOLDED_CONFIG_DEFAULT = buildDesignspecConfigTemplate({
+  fileId: 'TEST_FILE_ID_PLACEHOLDER',
   sourceForFile: 'plugin',
   sourceForVariables: 'plugin',
 })
@@ -99,6 +108,44 @@ describe('runInit (happy path)', () => {
 
     expect(content).toBe(AGENT_MD_TEMPLATE)
     expect(content).toContain('designspec')
+  })
+
+  /**
+   * quick-260513-l2q: lock the new template-literal contract — the scaffolded
+   * config bakes the resolved Figma file id as a single-quoted literal and
+   * the `process.env.FIGMA_FILE_ID!` placeholder is fully gone. This is the
+   * single source of truth for the template-builder's new behaviour (the
+   * existing `expect(content).toBe(SCAFFOLDED_CONFIG_DEFAULT)` assertion
+   * keeps the byte-for-byte comparison; this test adds the targeted
+   * substring assertions so a future refactor of the template surface still
+   * surfaces the contract-level intent in test output).
+   */
+  it('writes designspec.config.ts with the literal fileId baked in (no FIGMA_FILE_ID placeholder)', async () => {
+    await runInit({ cwd: tmpDir, __testAnswers: DEFAULT_TEST_ANSWERS })
+    const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+
+    expect(content).toContain(`fileId: 'TEST_FILE_ID_PLACEHOLDER',`)
+    expect(content).not.toContain('process.env.FIGMA_FILE_ID')
+  })
+
+  /**
+   * quick-260513-l2q: cover the URL-through-template round-trip via the
+   * `__testAnswers` seam. The test passes a bare id (the seam bypasses the
+   * `parseFigmaUrl` extractor — that's task-3 territory); this case is the
+   * minimal proof that `runInit` threads `answers.fileId` into
+   * `buildDesignspecConfigTemplate` correctly. The full URL-input round-trip
+   * is covered by the `--file-id` flag tests at the bottom of the file.
+   */
+  it('passes fileId through to the scaffolded config when a different id is in __testAnswers', async () => {
+    await runInit({
+      cwd: tmpDir,
+      __testAnswers: { ...DEFAULT_TEST_ANSWERS, fileId: 'aBcD1234EfGh' },
+    })
+    const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+
+    expect(content).toContain(`fileId: 'aBcD1234EfGh',`)
+    expect(content).not.toContain('TEST_FILE_ID_PLACEHOLDER')
+    expect(content).not.toContain('process.env.FIGMA_FILE_ID')
   })
 })
 
@@ -230,6 +277,8 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
         'plugin',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       const stderr = stderrChunks.join('')
       expect(stderr).toContain('--config has no effect on `init`')
@@ -271,6 +320,8 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
         'plugin',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       const stderr = stderrChunks.join('')
       expect(stderr).not.toContain('--config has no effect')
@@ -309,6 +360,8 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
           'plugin',
           '--commit-artifacts',
           'no',
+          '--file-id',
+          'TEST_FILE_ID_PLACEHOLDER',
         ]),
       ).rejects.toThrow(/init refused to overwrite/)
     }
@@ -335,6 +388,7 @@ describe('runInit (sourcedFromPlugin flag — quick-260513-jh0)', () => {
     const result = await runInit({
       cwd: tmpDir,
       __testAnswers: {
+        fileId: 'TEST_FILE_ID_PLACEHOLDER',
         sourceForFile: 'plugin',
         sourceForVariables: 'plugin',
         commitArtifacts: 'no',
@@ -347,6 +401,7 @@ describe('runInit (sourcedFromPlugin flag — quick-260513-jh0)', () => {
     const result = await runInit({
       cwd: tmpDir,
       __testAnswers: {
+        fileId: 'TEST_FILE_ID_PLACEHOLDER',
         sourceForFile: 'rest',
         sourceForVariables: 'rest',
         commitArtifacts: 'no',
@@ -359,6 +414,7 @@ describe('runInit (sourcedFromPlugin flag — quick-260513-jh0)', () => {
     const result = await runInit({
       cwd: tmpDir,
       __testAnswers: {
+        fileId: 'TEST_FILE_ID_PLACEHOLDER',
         sourceForFile: 'plugin',
         sourceForVariables: 'rest',
         commitArtifacts: 'no',
@@ -414,6 +470,8 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
         'plugin',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       const stdout = stdoutChunks.join('')
       // Existing summary line is still present.
@@ -423,7 +481,10 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
       expect(stdout).toContain('file.json')
       expect(stdout).toContain('variables.json')
       expect(stdout).toContain('source.meta.json')
-      expect(stdout).toContain('FIGMA_FILE_ID')
+      // quick-260513-l2q: the guidance block's env-var reminder switches
+      // from `FIGMA_FILE_ID` (now in the config) to `FIGMA_TOKEN` (the
+      // only remaining env-var concern at pull time).
+      expect(stdout).toContain('FIGMA_TOKEN')
       expect(stdout).toContain('packages/figma-plugin/README.md')
     }
     finally {
@@ -452,12 +513,17 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
         'rest',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       const stdout = stdoutChunks.join('')
       // Existing summary line still prints.
       expect(stdout).toContain('init complete')
       // Plugin-block content elements MUST NOT appear when both are rest.
-      expect(stdout).not.toContain('FIGMA_FILE_ID')
+      // quick-260513-l2q: the negative assertion follows the FIGMA_FILE_ID →
+      // FIGMA_TOKEN flip — the rest-only path emits NO plugin block, so
+      // neither env-var name should appear in stdout.
+      expect(stdout).not.toContain('FIGMA_TOKEN')
       expect(stdout).not.toContain('packages/figma-plugin/README.md')
     }
     finally {
@@ -491,6 +557,8 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
           'plugin',
           '--commit-artifacts',
           'no',
+          '--file-id',
+          'TEST_FILE_ID_PLACEHOLDER',
         ]),
       ).rejects.toThrow(/init refused to overwrite/)
       const stdout = stdoutChunks.join('')
@@ -498,12 +566,121 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
       expect(stdout).toContain('init complete')
       expect(stdout).toContain('skipped — use --force to overwrite')
       // The plugin block was written before the throw — user keeps the pointer.
-      expect(stdout).toContain('FIGMA_FILE_ID')
+      // quick-260513-l2q: assert FIGMA_TOKEN (config now owns FIGMA_FILE_ID).
+      expect(stdout).toContain('FIGMA_TOKEN')
       expect(stdout).toContain('packages/figma-plugin/README.md')
     }
     finally {
       process.chdir(origCwd)
       restore()
+    }
+  })
+})
+
+/**
+ * quick-260513-l2q: `--file-id <id|url>` non-TTY flag — joins the existing
+ * required triple (`--source-for-file`, `--source-for-variables`,
+ * `--commit-artifacts`) to make a required QUAD. CONTEXT.md §Non-TTY path
+ * locks this behaviour.
+ *
+ * Tests:
+ *   - bare id round-trips into the scaffolded config literal.
+ *   - URL input round-trips: the extractor pulls the id out of the URL and
+ *     bakes the canonical bare form into the config.
+ *   - partial-quad supply (missing --file-id) raises ConfigValidationError
+ *     with a message naming all four flags.
+ */
+describe('registerInitCommand (--file-id flag — quick-260513-l2q)', () => {
+  it('accepts a bare id via --file-id and bakes it into the scaffolded config', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await program.parseAsync([
+        'node',
+        'designspec',
+        'init',
+        '--source-for-file',
+        'plugin',
+        '--source-for-variables',
+        'plugin',
+        '--commit-artifacts',
+        'no',
+        '--file-id',
+        'aBcD1234EfGh',
+      ])
+      const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+      expect(content).toContain(`fileId: 'aBcD1234EfGh',`)
+      expect(content).not.toContain('process.env.FIGMA_FILE_ID')
+    }
+    finally {
+      process.chdir(origCwd)
+    }
+  })
+
+  it('accepts a Figma URL via --file-id and bakes the extracted id into the scaffolded config', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await program.parseAsync([
+        'node',
+        'designspec',
+        'init',
+        '--source-for-file',
+        'plugin',
+        '--source-for-variables',
+        'plugin',
+        '--commit-artifacts',
+        'no',
+        '--file-id',
+        'https://www.figma.com/file/aBcD1234EfGh/My-File',
+      ])
+      const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+      // The URL got parsed; the bare id (NOT the URL) is what landed in the
+      // literal — locks the parseFigmaUrl integration into runInit's path.
+      expect(content).toContain(`fileId: 'aBcD1234EfGh',`)
+      expect(content).not.toContain('https://www.figma.com')
+      expect(content).not.toContain('process.env.FIGMA_FILE_ID')
+    }
+    finally {
+      process.chdir(origCwd)
+    }
+  })
+
+  it('throws ConfigValidationError when --file-id is omitted but other non-TTY flags are present (partial-quad)', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await expect(
+        program.parseAsync([
+          'node',
+          'designspec',
+          'init',
+          '--source-for-file',
+          'plugin',
+          '--source-for-variables',
+          'plugin',
+          '--commit-artifacts',
+          'no',
+        ]),
+      ).rejects.toThrow(/all four must be provided/)
+    }
+    finally {
+      process.chdir(origCwd)
     }
   })
 })
