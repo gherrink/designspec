@@ -38,6 +38,13 @@ export interface ExportReadyMessage {
     file?: unknown
     variables?: unknown
     sourceMeta: unknown
+    /**
+     * Sanitized Figma file name (`figma.root.name` with filesystem-unsafe
+     * characters stripped). The UI uses it to name the generated zip
+     * (`<fileName>-designspec.zip`) so a designer can hand the zip to a
+     * developer with a meaningful name.
+     */
+    fileName: string
   }
 }
 

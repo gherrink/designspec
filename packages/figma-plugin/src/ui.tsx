@@ -15,14 +15,21 @@
  *   envelope check before dispatch. Figma injects internal messages onto the
  *   same `window` and the UI must ignore them.
  *
- * Download flow (RESEARCH.md §5.5): Blob → URL.createObjectURL → synthetic
- * `<a download>` click → revokeObjectURL. JSON is stringified with 2-space
- * indent + trailing newline so plugin-emitted bytes byte-match the REST
- * writer's atomic-write output (Plan 04). The byte-identity is required by
- * ROADMAP success criterion #2 ("REST + plugin produce identical bytes").
+ * Download flow: one ZIP per export click. We previously fired N separate
+ * downloads (file.json + variables.json + source.meta.json) with a 150 ms
+ * stager (WR-06), but modern Chromium / CEF (Figma desktop's embedded
+ * browser) silently drops all but the first download in an automated
+ * chain regardless of timing. Bundling everything into a single
+ * `<fileName>-designspec.zip` makes the export atomic and survives the
+ * browser's multi-download guard. JSON files inside the zip are still
+ * stringified with 2-space indent + trailing newline, so once the
+ * designer unzips for the developer the bytes byte-match the REST
+ * writer's atomic-write output (Plan 04) — required by ROADMAP success
+ * criterion #2 ("REST + plugin produce identical bytes").
  */
 
 import type { PluginMessage } from './messages.js'
+import { zipSync } from 'fflate'
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 
@@ -53,30 +60,20 @@ function App(): preact.JSX.Element {
         setRememberSelection(msg.rememberSelection)
       }
       else if (msg.type === 'EXPORT_READY') {
-        // WR-06: Stage the downloads with a small interval so the
-        // browser does not throttle / suppress subsequent
-        // URL.createObjectURL → a.click() chains. Chrome, Firefox, and
-        // Safari prompt "Allow this site to download multiple files?"
-        // on the first chained click and silently throttle later ones,
-        // which previously left users with only file.json (the first
-        // download) and no variables.json or source.meta.json — with
-        // no UI signal that artifacts were missing. The 150 ms gap is
-        // below user-perception threshold but past every major
-        // browser's chained-click guard. setBusy(false) only fires
-        // after the last download is queued.
-        void (async () => {
-          if (msg.payload.file) {
-            downloadJson('file.json', msg.payload.file)
-            await sleep(150)
-          }
-          if (msg.payload.variables) {
-            downloadJson('variables.json', msg.payload.variables)
-            await sleep(150)
-          }
-          if (msg.payload.sourceMeta)
-            downloadJson('source.meta.json', msg.payload.sourceMeta)
-          setBusy(false)
-        })()
+        // One zip per export so the browser never sees more than one
+        // automated download — see file-level JSDoc for why WR-06's
+        // chained stager was retired. The zip contains only the
+        // artifacts the user asked for (file / variables / always
+        // source.meta).
+        const entries: Record<string, Uint8Array> = {}
+        if (msg.payload.file)
+          entries['file.json'] = jsonBytes(msg.payload.file)
+        if (msg.payload.variables)
+          entries['variables.json'] = jsonBytes(msg.payload.variables)
+        if (msg.payload.sourceMeta)
+          entries['source.meta.json'] = jsonBytes(msg.payload.sourceMeta)
+        downloadZip(`${msg.payload.fileName}-designspec.zip`, entries)
+        setBusy(false)
       }
       else if (msg.type === 'EXPORT_ERROR') {
         // CR-03: clear busy on sandbox-side failure so the three Export
@@ -133,22 +130,23 @@ function sendToSandbox(message: PluginMessage): void {
 }
 
 /**
- * Small delay used by the download stager (WR-06). Returns a Promise
- * that resolves after `ms` milliseconds. Browser-only — the plugin's
- * UI iframe runs in a DOM-realm so setTimeout is available.
+ * Encode a JSON-serializable value to a Uint8Array using the same byte
+ * format the REST writer uses on disk (2-space indent + trailing newline).
+ * The bytes inside the zip are therefore byte-identical to what `pull`
+ * would write — a developer can unzip the export straight into the
+ * project's artifacts dir.
  */
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
+function jsonBytes(body: unknown): Uint8Array {
+  const text = `${JSON.stringify(body, null, 2)}\n`
+  return new TextEncoder().encode(text)
 }
 
-function downloadJson(filename: string, body: unknown): void {
-  // Stringify with 2-space indent + trailing newline to byte-match the REST
-  // writer's atomic-write output (Plan 04). Plugin + REST must produce
-  // identical bytes per ROADMAP success criterion #2.
-  const text = `${JSON.stringify(body, null, 2)}\n`
-  const blob = new Blob([text], { type: 'application/json' })
+function downloadZip(filename: string, entries: Record<string, Uint8Array>): void {
+  const zipped = zipSync(entries)
+  // fflate returns a Uint8Array view; copy into the Blob to detach from
+  // its (potentially shared) underlying buffer per the structured-clone
+  // contract used by Blob/URL.createObjectURL.
+  const blob = new Blob([zipped], { type: 'application/zip' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

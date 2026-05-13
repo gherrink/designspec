@@ -1251,15 +1251,19 @@
       figma.variables.getLocalVariableCollectionsAsync(),
       figma.variables.getLocalVariablesAsync()
     ]);
+    const pageNodes = new Map(figma.root.children.map((p) => [p.id, p]));
     const pages = figma.root.children.map((p) => ({ id: p.id, name: p.name }));
     const findOnPage = (pageId, criteria) => {
-      const page = figma.getNodeById(pageId);
+      const page = pageNodes.get(pageId);
       if (!page || page.type !== "PAGE")
         return [];
       return page.findAllWithCriteria({ types: [...criteria.types] }).map((n) => ({ id: n.id, name: n.name, type: n.type, key: "key" in n ? n.key : "", description: "description" in n ? n.description : "" }));
     };
     const { components, componentSets } = extractComponents({ pages, findOnPage });
-    const payload = { sourceMeta: composeSourceMeta(wantFile, wantVariables) };
+    const payload = {
+      sourceMeta: composeSourceMeta(wantFile, wantVariables),
+      fileName: sanitizeFileName(figma.root.name)
+    };
     if (wantFile) {
       const styles = aggregateStyles({ paintStyles, textStyles, effectStyles, gridStyles });
       const document = walkDocumentTree(figma.root);
@@ -1272,6 +1276,10 @@
     }
     payload.sourceMeta = sourceMetaSchema.parse(payload.sourceMeta);
     figma.ui.postMessage({ type: "EXPORT_READY", payload });
+  }
+  function sanitizeFileName(raw) {
+    const cleaned = raw.replace(/[<>:"/\\|?*]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "");
+    return cleaned.length > 0 ? cleaned : "figma-export";
   }
   function composeSourceMeta(wantFile, wantVariables) {
     if (!figma.fileKey) {

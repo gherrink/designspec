@@ -90,16 +90,26 @@ async function exportAll(mode: 'all' | 'file' | 'variables'): Promise<void> {
 
   // 3. Components/sets — subtree-scoped per PageNode (D-39(a)). NEVER call
   // findAllWithCriteria on figma.root directly.
+  //
+  // Under documentAccess: 'dynamic-page' the sync `figma.getNodeById()` is
+  // forbidden. We already iterate `figma.root.children` (PageNodes) here,
+  // so close over a `Map<id, PageNode>` and reuse the refs inside the
+  // findOnPage closure — avoids an async getNodeByIdAsync round-trip and
+  // keeps the FindCriteriaFn contract synchronous.
+  const pageNodes = new Map<string, PageNode>(figma.root.children.map(p => [p.id, p]))
   const pages = figma.root.children.map(p => ({ id: p.id, name: p.name }))
   const findOnPage: FindCriteriaFn = (pageId, criteria) => {
-    const page = figma.getNodeById(pageId)
+    const page = pageNodes.get(pageId)
     if (!page || page.type !== 'PAGE')
       return []
     return page.findAllWithCriteria({ types: [...criteria.types] }).map(n => ({ id: n.id, name: n.name, type: n.type as 'COMPONENT' | 'COMPONENT_SET', key: 'key' in n ? n.key : '', description: 'description' in n ? n.description : '' }))
   }
   const { components, componentSets } = extractComponents({ pages, findOnPage })
 
-  const payload: { file?: unknown, variables?: unknown, sourceMeta: unknown } = { sourceMeta: composeSourceMeta(wantFile, wantVariables) }
+  const payload: { file?: unknown, variables?: unknown, sourceMeta: unknown, fileName: string } = {
+    sourceMeta: composeSourceMeta(wantFile, wantVariables),
+    fileName: sanitizeFileName(figma.root.name),
+  }
 
   if (wantFile) {
     const styles = aggregateStyles({ paintStyles, textStyles, effectStyles, gridStyles })
@@ -114,6 +124,22 @@ async function exportAll(mode: 'all' | 'file' | 'variables'): Promise<void> {
 
   payload.sourceMeta = sourceMetaSchema.parse(payload.sourceMeta)
   figma.ui.postMessage({ type: 'EXPORT_READY', payload } satisfies PluginMessage)
+}
+
+/**
+ * Sanitize a Figma file name for use in the exported zip filename.
+ * Strips characters that are illegal on common filesystems (Windows is the
+ * strictest) and collapses runs of whitespace / underscores. Falls back to
+ * "figma-export" when the result is empty (e.g. a file named only with
+ * stripped characters).
+ */
+function sanitizeFileName(raw: string): string {
+  const cleaned = raw
+    .replace(/[<>:"/\\|?*]/g, '') // strip Windows-illegal chars
+    .replace(/\s+/g, '-') // whitespace runs -> single dash
+    .replace(/-+/g, '-') // collapse repeats
+    .replace(/^-+|-+$/g, '') // trim leading/trailing dashes
+  return cleaned.length > 0 ? cleaned : 'figma-export'
 }
 
 function composeSourceMeta(wantFile: boolean, wantVariables: boolean): unknown {

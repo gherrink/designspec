@@ -60,6 +60,13 @@ const MANIFEST = /** @type {const} */ ({
   ui: 'ui.html',
   editorType: ['figma', 'dev'],
   documentAccess: 'dynamic-page',
+  // Required for `figma.fileKey` access (gated behind the private-plugin API
+  // per @figma/plugin-typings). Matches ADR-0009's v1 distribution model
+  // (sideloaded from manifest, NOT published to the Figma Community).
+  // Without this flag the CR-01 fileKey guard always trips. Setting the
+  // flag also means this plugin CANNOT be published to the public Community
+  // — which is intentional for v1.
+  enablePrivatePluginApi: true,
   networkAccess: {
     allowedDomains: ['none'],
     reasoning:

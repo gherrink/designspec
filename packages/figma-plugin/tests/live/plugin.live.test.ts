@@ -28,10 +28,13 @@
  *   3. Run the plugin (Plugins → Development → "designspec — Export").
  *      The Preact iframe should render the 3 buttons + remember-selection
  *      toggle.
- *   4. Click "Export everything" → expect three browser downloads:
- *      file.json, variables.json, source.meta.json. Verify
+ *   4. Click "Export everything" → expect ONE browser download:
+ *      `<fileName>-designspec.zip` containing file.json,
+ *      variables.json, source.meta.json. Unzip and verify
  *      source.meta.json carries `source: "plugin"` and a non-empty
- *      `pluginVersion` (D-21).
+ *      `pluginVersion` (D-21). The zip transport (vs chained downloads)
+ *      is the WR-06 successor — modern Chromium/CEF drops all but the
+ *      first automated download regardless of timing, so we bundle.
  *   5. Toggle "Remember selection", change selection, close + reopen
  *      plugin → state restored from clientStorage (D-31).
  *   6. Open Figma's plugin console (View → Show/Hide UI → Console) and

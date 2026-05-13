@@ -20,20 +20,24 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const BUNDLE = readFileSync(join(HERE, '..', 'dist', 'code.js'), 'utf8')
+const SANDBOX = readFileSync(join(HERE, '..', 'dist', 'code.js'), 'utf8')
+const UI = readFileSync(join(HERE, '..', 'dist', 'ui.html'), 'utf8')
 
 const FAIL_HINT = 'manifest declares networkAccess.allowedDomains=["none"] — bundle must agree'
 
-describe('plugin-no-network — dist/code.js has zero network APIs (T-08.1-plugin-exfil)', () => {
+describe.each([
+  ['dist/code.js (sandbox)', SANDBOX],
+  ['dist/ui.html (iframe)', UI],
+])('plugin-no-network — %s has zero network APIs (T-08.1-plugin-exfil)', (_name, bundle) => {
   it('contains no `fetch(` call', () => {
-    expect(BUNDLE, FAIL_HINT).not.toMatch(/\bfetch\s*\(/)
+    expect(bundle, FAIL_HINT).not.toMatch(/\bfetch\s*\(/)
   })
 
   it('contains no `XMLHttpRequest` reference', () => {
-    expect(BUNDLE, FAIL_HINT).not.toMatch(/\bXMLHttpRequest\b/)
+    expect(bundle, FAIL_HINT).not.toMatch(/\bXMLHttpRequest\b/)
   })
 
   it('contains no `new WebSocket` construction', () => {
-    expect(BUNDLE, FAIL_HINT).not.toMatch(/\bnew\s+WebSocket\b/)
+    expect(bundle, FAIL_HINT).not.toMatch(/\bnew\s+WebSocket\b/)
   })
 })
