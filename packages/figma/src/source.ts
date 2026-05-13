@@ -106,21 +106,23 @@ export interface FigmaSourceAdapter extends SourceAdapter {
 /**
  * Plugin major version this CLI accepts on plugin-sourced artifacts.
  *
- * Aligned with the major version produced by `.changeset/phase-08.1-*.md`
- * at release: once `pnpm changeset version` consumes Phase 8.1's bundled
- * major changeset (D-17), all 6 packages — including `@designspec/figma-plugin`
- * — bump to major v1. The plugin embeds `pluginVersion: '1.0.0'` via the
- * `__PLUGIN_VERSION__` build-time replacement (see Plan 06's esbuild
- * inliner); the consumer side must accept major=1 or the strict-major
- * cross-check will reject same-release-cycle artifacts.
+ * Tracks the CURRENT live major of `@designspec/figma-plugin` in the
+ * workspace — both packages travel in lockstep (per ADR-0007 fixed-
+ * versioning + the `.changeset/config.json:fixed[]` group). The plugin
+ * embeds its `package.json:version` via the `__PLUGIN_VERSION__` build-
+ * time replacement; the value here MUST match that package.json's
+ * semver-major or the strict-major cross-check will reject same-
+ * release-cycle artifacts.
  *
- * Bumping this constant is therefore part of the release commit: a fresh
- * major bump in the changeset MUST be paired with an updated constant here.
+ * When the Phase 8.1 bundled major changeset (`.changeset/phase-08.1-*.md`,
+ * D-17) is consumed via `pnpm changeset version`, ALL 6 packages — plugin
+ * included — bump to major v1; in that release commit this constant MUST
+ * also be bumped to 1.
  *
  * The strict-major / permissive-minor enforcement is delegated to
  * `checkPluginVersion` (D-21).
  */
-const SUPPORTED_PLUGIN_MAJOR = 1
+const SUPPORTED_PLUGIN_MAJOR = 0
 
 /**
  * Build the SourceAdapter that pulls a complete IR from Figma — Phase 8.1
