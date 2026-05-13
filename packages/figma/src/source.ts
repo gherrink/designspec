@@ -68,7 +68,7 @@ export interface FigmaSourceOptions {
   }
   /**
    * Optional — override the on-disk artifact directory. Default:
-   * `'designspec/figma'` relative to `ctx.configDir` (or `process.cwd()` if
+   * `'.designspec/figma'` relative to `ctx.configDir` (or `process.cwd()` if
    * no configDir is provided). Joined via `path.resolve` (D-14).
    */
   artifactsDir?: string
@@ -91,7 +91,7 @@ export interface FigmaSourceAdapter extends SourceAdapter {
   /**
    * The user-supplied `artifactsDir` override from `figmaSource({
    * artifactsDir })`. `undefined` when the user did not customize the
-   * location (the default `'designspec/figma'` is then resolved by the
+   * location (the default `'.designspec/figma'` is then resolved by the
    * CLI's `resolveArtifactsDir`).
    *
    * Phase 8.1 CR-02 fix: pull.ts and validate.ts previously read this

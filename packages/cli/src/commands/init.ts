@@ -55,7 +55,7 @@ import { buildDesignspecConfigTemplate } from '../templates/designspec.config.te
 /**
  * Quick-260513-jh0: canonical display form of the default artifact directory.
  *
- * `DEFAULT_ARTIFACTS_DIR` is bare (`'designspec/figma'`) — appropriate for
+ * `DEFAULT_ARTIFACTS_DIR` is bare (`'.designspec/figma'`) — appropriate for
  * `path.join` / `path.resolve` callers in the figma package. The CLI's
  * guidance block surfaces a user-facing relative path with a leading `./`
  * and a trailing `/` so the user sees an unambiguous directory shape they
@@ -93,7 +93,7 @@ export interface InitOptions {
    */
   sourceForVariables?: 'plugin' | 'rest'
   /**
-   * Non-TTY flag (D-26): `'yes'` writes `./designspec/figma/.gitkeep` to
+   * Non-TTY flag (D-26): `'yes'` writes `./.designspec/figma/.gitkeep` to
    * track the artifact directory in git; `'no'` idempotently appends the
    * artifact dir to `.gitignore`.
    */
@@ -342,10 +342,10 @@ async function idempotentGitignoreAppend(
 
   // Idempotency check (WR-04): normalise line endings + leading/trailing
   // slashes so all four valid spellings collapse to one:
-  //   designspec/figma     designspec/figma/
-  //   /designspec/figma    /designspec/figma/
+  //   .designspec/figma     .designspec/figma/
+  //   /.designspec/figma    /.designspec/figma/
   // git's .gitignore tolerates duplicates, but the function's contract
-  // says "idempotent". Comments (`# designspec/figma/`) are skipped so
+  // says "idempotent". Comments (`# .designspec/figma/`) are skipped so
   // they don't accidentally suppress a real append.
   const lines = existing.replace(/\r\n/g, '\n').split('\n').map(l => l.trim())
   const wanted = pattern.replace(/^\//, '').replace(/\/$/, '')
@@ -421,7 +421,10 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   if (answers.commitArtifacts === 'yes') {
     // .gitkeep sentinel — track the directory in git so a freshly-cloned
     // repo has the expected layout even before the first plugin export.
-    const figmaDir = path.join(opts.cwd, 'designspec', 'figma')
+    // Quick-260513-kfm: derive the directory from the canonical
+    // `DEFAULT_ARTIFACTS_DIR` constant rather than re-typing a literal,
+    // so future moves of the path require no CLI edit (T-quick-kfm-02).
+    const figmaDir = path.join(opts.cwd, DEFAULT_ARTIFACTS_DIR)
     await fs.mkdir(figmaDir, { recursive: true })
     await fs.writeFile(path.join(figmaDir, '.gitkeep'), '', 'utf8')
   }
@@ -429,8 +432,9 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     // commitArtifacts === 'no' — append the artifact directory to
     // .gitignore so the user's plugin exports are ignored by git. The
     // append is idempotent so re-running `designspec init` does not
-    // duplicate the line (D-26).
-    await idempotentGitignoreAppend(opts.cwd, 'designspec/figma/')
+    // duplicate the line (D-26). Trailing slash is the canonical
+    // .gitignore display form (CONTEXT.md D-14); the constant is bare.
+    await idempotentGitignoreAppend(opts.cwd, `${DEFAULT_ARTIFACTS_DIR}/`)
   }
 
   return { written, skipped, sourcedFromPlugin }

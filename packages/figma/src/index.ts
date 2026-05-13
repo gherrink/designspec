@@ -36,7 +36,7 @@ export {
 } from './artifactErrors.js'
 // Artifact-path constant — runtime (quick-260513-jh0): re-exported so the CLI's
 // init command can construct its guidance block from the canonical path
-// constant rather than re-typing the literal `'designspec/figma'`. Keep
+// constant rather than re-typing the literal `'.designspec/figma'`. Keep
 // adjacent to the artifact-errors re-exports (same trust-boundary neighbour)
 // per D4-07 flat no-namespacing convention.
 export { DEFAULT_ARTIFACTS_DIR } from './artifactIO.js'

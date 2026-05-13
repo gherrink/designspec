@@ -139,7 +139,7 @@ function decorateWithFigmaUrl(
  * Resolve the user-supplied `artifactsDir` override from the figma source
  * adapter options (mirrors `pull.ts:resolveArtifactsDirOverride`). Returns
  * `undefined` when the source isn't figma OR the user didn't set the
- * override — `resolveArtifactsDir` then falls back to `'designspec/figma'`.
+ * override — `resolveArtifactsDir` then falls back to `'.designspec/figma'`.
  */
 function resolveValidateArtifactsDirOverride(
   config: ResolvedConfig & { outDir?: string },
