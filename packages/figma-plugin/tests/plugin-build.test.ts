@@ -44,10 +44,16 @@ describe('plugin-build — dist/ artifacts (D-02, D-04, D-29-A7)', () => {
     const manifest = JSON.parse(raw) as {
       networkAccess: { allowedDomains: string[], reasoning?: string }
       documentAccess: string
+      main: string
+      ui: string
     }
     expect(manifest.networkAccess.allowedDomains).toEqual(['none'])
     expect(manifest.networkAccess.reasoning).toBeTruthy()
     expect(manifest.documentAccess).toBe('dynamic-page')
+    // Paths MUST be dist-relative (no `dist/` prefix) so the manifest is
+    // importable from `dist/` directly and the folder is self-contained.
+    expect(manifest.main).toBe('code.js')
+    expect(manifest.ui).toBe('ui.html')
   })
 
   it('emits dist/code.js as an IIFE (no top-level import/export)', () => {

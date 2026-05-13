@@ -4,7 +4,7 @@
   "version": "0.6.0",
   "private": true,
   "sideEffects": false,
-  "files": ["LICENSE", "README.md", "dist", "manifest.json"],
+  "files": ["LICENSE", "README.md", "dist"],
   "engines": {
     "node": ">=22"
   },

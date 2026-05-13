@@ -2,12 +2,17 @@
   "name": "designspec — Export",
   "id": "PLACEHOLDER_FROM_FIGMA",
   "api": "1.0.0",
-  "main": "dist/code.js",
-  "ui": "dist/ui.html",
-  "editorType": ["figma", "dev"],
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": [
+    "figma",
+    "dev"
+  ],
   "documentAccess": "dynamic-page",
   "networkAccess": {
-    "allowedDomains": ["none"],
+    "allowedDomains": [
+      "none"
+    ],
     "reasoning": "Plugin operates fully offline — exports JSON artifacts as browser downloads. No telemetry, no remote logging, no API calls outside the Figma sandbox."
   }
 }
