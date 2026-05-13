@@ -246,3 +246,9 @@ If two REST shapes prove to drift too quickly to keep mirrored byte-for-byte, fa
 - Amends [v1-scope.md](../v1-scope.md): "Figma plugin" moves from Out-of-Scope to In-Scope; "Caching layer" removed from v2 candidates (subsumed by the on-disk artifact model).
 - [vision.md](../vision.md) — "Garbage in, garbage out — and we say so"; "Source- and emitter-agnostic core."
 - [technical-spec.md](../technical-spec.md) — to be extended with a "Source acquisition" section detailing the Zod schemas for `file.json`, `variables.json`, and `source.meta.json`, the loader's resolution algorithm, and the per-artifact freshness threshold for `validate`.
+
+## Update (2026-05-13) — Default artifact directory moved
+
+Under quick task `quick-260513-kfm` the default artifacts directory moved from `./designspec/figma/` to `./.designspec/figma/`. Rationale: unify INPUT (plugin artifacts) with OUTPUT (specs, tokens, manifest under `outDir: './.designspec'`) so a freshly-initialized project has one top-level designspec root, not two siblings (one dot-prefixed, one not). The earlier output-side move was recorded by `.changeset/quick-260511-lr3-designspec-root-layout.md`; this quick task closes the loop for inputs.
+
+The historical narrative above (lines 64, 76, 88, 155, 190) preserves the *original* ADR-0009 path examples as a record of the ADR's first-accepted shape. The canonical default after 2026-05-13 is `./.designspec/figma/` — readers should treat this update as authoritative for the directory layout, and the historical examples as un-rewritten history. The behavioural semantics of the ADR (per-artifact source resolution, three-file shape, REST + plugin parity) are unchanged.

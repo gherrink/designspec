@@ -52,7 +52,7 @@ describe('security: FIGMA_TOKEN never persisted (T-1)', () => {
     originalEnv = process.env.FIGMA_TOKEN
     process.env.FIGMA_TOKEN = SENTINEL_TOKEN
     tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-no-token-'))
-    artifactsDir = path.join(tmpDir, 'designspec', 'figma')
+    artifactsDir = path.join(tmpDir, '.designspec', 'figma')
 
     fetchMock = vi.fn().mockImplementation(() => Promise.resolve(makeOkResponse()))
     vi.stubGlobal('fetch', fetchMock)

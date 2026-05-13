@@ -18,6 +18,10 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import * as path from 'node:path'
+// Quick-260513-kfm: import the canonical artifacts-directory constant so the
+// fallback literal here cannot drift from `DEFAULT_ARTIFACTS_DIR` in
+// @designspec/figma (T-quick-kfm-01 mitigation).
+import { DEFAULT_ARTIFACTS_DIR } from '@designspec/figma'
 
 /**
  * One per-artifact block within `source.meta.json`. Mirrors the Zod schema
@@ -71,14 +75,14 @@ export function ago(iso: string | undefined): string {
  * Resolve the on-disk artifacts directory.
  *
  * Mirrors the resolution rule used inside `figmaSource.pull()`
- * (`packages/figma/src/source.ts:143-146`): default `designspec/figma`
+ * (`packages/figma/src/source.ts:143-146`): default `.designspec/figma`
  * relative to the user's config directory, with optional override.
  *
  * Returns an ABSOLUTE path so callers can pass it directly to
  * `readSourceMetaIfPresent` or `path.join(..., 'file.json')`.
  */
 export function resolveArtifactsDir(configDir: string, override?: string): string {
-  return path.resolve(configDir, override ?? 'designspec/figma')
+  return path.resolve(configDir, override ?? DEFAULT_ARTIFACTS_DIR)
 }
 
 /**

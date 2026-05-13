@@ -93,7 +93,7 @@ The Figma source adapter is *disk-mediated*: every pull serializes the upstream 
 
 ### On-disk artifact model
 
-Three JSON files live under `<artifactsDir>` (default `./designspec/figma/`, resolved against `ctx.configDir`):
+Three JSON files live under `<artifactsDir>` (default `./.designspec/figma/`, resolved against `ctx.configDir`):
 
 | File | Contents |
 |------|----------|
@@ -116,7 +116,7 @@ Three schemas, all `z.looseObject`-based for forward compatibility with new Figm
 `figmaSource.pull(ctx)` follows the same algorithm for `'rest'` and `'plugin'` modes; the only difference is whether the REST writer runs first (per RESEARCH §10.4):
 
 1. **Token gate.** Resolve `FIGMA_TOKEN` from env (or `opts.token`). Required iff any artifact uses `'rest'`.
-2. **Resolve `artifactsDir`.** Default `'designspec/figma'` joined to `ctx.configDir`.
+2. **Resolve `artifactsDir`.** Default `'.designspec/figma'` joined to `ctx.configDir`.
 3. **Construct `FigmaClient`** (lazily; pure-plugin mode skips network entirely).
 4. **REST writes** (parallel per artifact, each guarded by `opts.source.<artifact>`): fetch → Zod-validate → atomic write to `<artifact>.json` → update `source.meta.json` provenance block. `402/403` on the Variables endpoint throws `RestEntitlementGapError` (replaces the legacy warn-soft empty-fallback).
 5. **Disk read** (single path for both modes): re-read and Zod-validate `file.json`, `variables.json`, `source.meta.json`. Missing files produce `ArtifactNotFoundError` with an actionable migration hint; corrupted files produce `ArtifactInvalidError`.

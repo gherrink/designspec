@@ -10,7 +10,7 @@ The architecture is source- and emitter-agnostic from day one (see ADR-0007). v1
 
 ### Figma source acquisition
 
-- Two raw artifacts on disk under a configurable directory (default `./designspec/figma/`): `file.json` (mirror of the Figma file response), `variables.json` (mirror of the Variables response), plus `source.meta.json` carrying per-artifact provenance (source, fetch time, plugin version where applicable).
+- Two raw artifacts on disk under a configurable directory (default `./.designspec/figma/`): `file.json` (mirror of the Figma file response), `variables.json` (mirror of the Variables response), plus `source.meta.json` carrying per-artifact provenance (source, fetch time, plugin version where applicable).
 - Each artifact's source is configured explicitly per artifact in `designspec.config.ts`: `rest` (the source adapter fetches and writes) or `plugin` (the user runs the Figma plugin and drops the export into the artifacts directory).
 - A Figma plugin (`@designspec/figma-plugin`, sixth top-level package) that exports `file.json`, `variables.json`, or both — required for any user whose plan tier blocks the corresponding REST endpoint (Variables = Enterprise scope; file = 6/month Tier 1 budget for View/Collab seats and out-of-team files).
 - v1 distribution of the plugin: built artifact in the repo, imported into Figma via "Plugins → Development → Import plugin from manifest." Figma Community submission is a v1.x candidate.

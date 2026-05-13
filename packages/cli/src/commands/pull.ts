@@ -353,7 +353,7 @@ export async function runPull(opts: PullOptions = {}): Promise<number> {
  * options, if any. Mirrors the field that `figmaSource()` reads from its
  * `opts.artifactsDir` (`packages/figma/src/source.ts:74`). Returns
  * `undefined` when the source isn't figma OR the user didn't set the
- * override — the caller then falls back to the `'designspec/figma'` default
+ * override — the caller then falls back to the `'.designspec/figma'` default
  * in `resolveArtifactsDir`.
  *
  * Structural read (no instanceof) — keeps this helper independent of the

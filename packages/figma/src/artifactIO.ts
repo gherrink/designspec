@@ -28,9 +28,12 @@
  *     `meta.artifacts.<n>.pluginVersion`.
  *
  * `DEFAULT_ARTIFACTS_DIR` exports the conventional sub-directory under
- * `ctx.configDir` (`designspec/figma`, no trailing slash so `path.join`
+ * `ctx.configDir` (`.designspec/figma`, no trailing slash so `path.join`
  * does the right thing; CONTEXT.md D-14's display form has a trailing
- * slash for UX which Plan 07 `.gitignore` append matches).
+ * slash for UX which Plan 07 `.gitignore` append matches). The leading
+ * dot was added by quick-260513-kfm to unify INPUT (plugin artifacts)
+ * and OUTPUT (specs, tokens, manifest) under one top-level
+ * `.designspec/` root.
  *
  * [caveat: Windows atomic-write] On Windows, `fs.rename` is implemented
  * via `MoveFileEx` and is "atomic-ish" — a small window exists where the
@@ -75,10 +78,12 @@ import {
  * The conventional sub-directory under `ctx.configDir` (or `cwd` when no
  * config root is known) where the three artifacts live. `path.join` /
  * `path.resolve` don't need the trailing slash — the user-facing
- * `.gitignore` append in Plan 07 uses `designspec/figma/` for the canonical
- * display form (CONTEXT.md D-14).
+ * `.gitignore` append in Plan 07 uses `.designspec/figma/` for the canonical
+ * display form (CONTEXT.md D-14). The leading dot unifies INPUT (plugin
+ * artifacts) with OUTPUT (`outDir: './.designspec'`) under one root —
+ * see quick-260513-kfm changeset for the breaking-layout rationale.
  */
-export const DEFAULT_ARTIFACTS_DIR: string = 'designspec/figma'
+export const DEFAULT_ARTIFACTS_DIR: string = '.designspec/figma'
 
 /**
  * Phase 8.1 commits the artifact schema at major version 1
