@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: completed
 stopped_at: Phase 8.1 context gathered (assumptions mode)
-last_updated: "2026-05-13T13:10:00.000Z"
-last_activity: 2026-05-13 -- Completed quick task 260513-kfm: unify designspec INPUT/OUTPUT under one .designspec/ root
+last_updated: "2026-05-13T17:02:00.000Z"
+last_activity: 2026-05-13 -- Completed quick task 260513-l2q: cli init prompts for Figma file id (or URL → extract), bakes literal into designspec.config.ts
 progress:
   total_phases: 10
   completed_phases: 9
@@ -108,6 +108,7 @@ None yet.
 | 2026-05-11 | [designspec-validate-clear-error-messages](quick/260511-mlv-designspec-validate-clear-error-messages/260511-mlv-SUMMARY.md) | Replace silent GET-attempt-then-exit-N with 1-line stderr `error: <what>. <hint>` for every `mapErrorToExitCode` category + curated status lines + global `-v/--verbose` flag (applied to both validate and pull) |
 | 2026-05-13 | [cli-init-with-figma-plugin-option-should](quick/260513-jh0-cli-init-with-figma-plugin-option-should/260513-jh0-SUMMARY.md) | `designspec init` now prints a stdout guidance block (artifact path, three filenames, FIGMA_FILE_ID reminder, README pointer) whenever at least one Figma source resolves to `'plugin'`; block emitted on both success and exit-1 skip-path runs |
 | 2026-05-13 | [cli-init-folder-mismatch-unify-designspe](quick/260513-kfm-cli-init-folder-mismatch-unify-designspe/260513-kfm-SUMMARY.md) | Unify designspec INPUT (Figma plugin artifacts) + OUTPUT (specs/tokens/manifest) under a single `.designspec/` root — `DEFAULT_ARTIFACTS_DIR` flipped from `designspec/figma` to `.designspec/figma`; `init` now creates `.designspec/figma/.gitkeep` or appends `.designspec/figma/` to `.gitignore`; codebase-wide path-string sweep (tests, docs, README, ADR-0009, sandbox) + breaking-change changeset |
+| 2026-05-13 | [cli-init-should-ask-for-the-figma-file-i](quick/260513-l2q-cli-init-should-ask-for-the-figma-file-i/260513-l2q-SUMMARY.md) | `designspec init` now prompts for the Figma file id (accepts bare id OR Figma URL via `parseFigmaUrl`); resolved id is baked as a literal into the scaffolded `designspec.config.ts` (removing `process.env.FIGMA_FILE_ID!`); non-TTY callers must pass `--file-id <id\|url>` alongside the existing required triple; guidance block updated to reference `FIGMA_TOKEN` instead of `FIGMA_FILE_ID` |
 
 ## Deferred Items
 
