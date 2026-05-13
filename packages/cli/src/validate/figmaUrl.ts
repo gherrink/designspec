@@ -31,15 +31,89 @@ export function buildFigmaUrl(fileId: string, nodeId: string): string {
 }
 
 /**
- * quick-260513-l2q RED stub. The real implementation lands in the GREEN
- * commit; this stub exists so the workspace typecheck (run as part of the
- * pre-commit hook) succeeds even with the new tests staged. Calling it
- * throws — every parseFigmaUrl test in `figmaUrl.test.ts` fails at runtime,
- * which is the RED signal the GREEN commit then resolves.
+ * `parseFigmaUrl(input)` — pure helper that resolves a user-supplied string
+ * (bare id OR Figma URL) to a canonical Figma file id (quick-260513-l2q,
+ * CONTEXT.md §Input format, §Validation).
+ *
+ * Resolution contract:
+ *   1. `input` is trimmed; empty → `ConfigValidationError('--file-id', ...)`.
+ *   2. Inputs that look like URLs (`'://' present` OR `'figma.com'`/`'www.figma.com'`
+ *      prefix OR `'http'` prefix) are parsed via `new URL(...)`. Schemeless
+ *      `www.figma.com/...` strings have `https://` prepended first so
+ *      `URL` accepts them.
+ *   3. Walk the parsed pathname's segments; the id is the segment IMMEDIATELY
+ *      after a `'file'` or `'design'` segment (case-sensitive — Figma uses
+ *      lowercase canonically). Other forms (`/proto/`, `/community/`)
+ *      surface as `ConfigValidationError('--file-id', ...)`.
+ *   4. Otherwise (no URL shape) → the trimmed input IS the id; return verbatim.
+ *      Per CONTEXT.md §Validation we do NOT enforce a regex shape on the bare
+ *      id — wrong ids will surface as a Figma API 404 at pull time, matching
+ *      the existing posture for `FIGMA_TOKEN` (quick win, no over-validation).
+ *
+ * Threat note (T-l2q-01..T-l2q-04, see plan §threat_model): the returned id
+ * is single-quoted into the scaffolded `designspec.config.ts` by
+ * `buildDesignspecConfigTemplate`. Canonical Figma ids are alphanumeric
+ * (no `'` / `\` / newline hazard); the resulting file is TypeScript (not a
+ * shell command). Worst-case adversarial input produces a TS syntax error
+ * the user sees on next `pnpm build` — accepted disposition. `URL`'s own
+ * O(path-segments) bound and try/catch wrapping keep DoS surface flat.
  */
-export function parseFigmaUrl(_input: string): string {
+export function parseFigmaUrl(input: string): string {
+  const trimmed = input.trim()
+  if (trimmed.length === 0) {
+    throw new ConfigValidationError(
+      '--file-id',
+      new Error('Figma file id is required (got empty input).'),
+    )
+  }
+
+  // Heuristic: does this look like a URL? We accept the same forms a user
+  // might paste from the Figma address bar — including scheme-less
+  // `www.figma.com/...` and the rare `figma.com/...` (without `www`).
+  const looksLikeUrl
+    = trimmed.includes('://')
+      || trimmed.startsWith('figma.com')
+      || trimmed.startsWith('www.figma.com')
+      || trimmed.startsWith('http')
+
+  if (!looksLikeUrl) {
+    // Bare id — per CONTEXT.md §Validation we do NOT shape-check it.
+    return trimmed
+  }
+
+  // Prepend https:// if needed so `new URL(...)` accepts the input. The
+  // scheme is irrelevant for extraction — we only walk the pathname.
+  const withScheme = trimmed.includes('://') ? trimmed : `https://${trimmed}`
+
+  let parsed: URL
+  try {
+    parsed = new URL(withScheme)
+  }
+  catch (err) {
+    throw new ConfigValidationError(
+      '--file-id',
+      new Error(
+        `Could not extract a Figma file id from URL: ${trimmed}`
+        + ` (URL parse failed: ${err instanceof Error ? err.message : String(err)})`,
+      ),
+    )
+  }
+
+  // `pathname` always starts with '/' so `split('/')` yields a leading empty
+  // string we filter out below. The bounds check `i < segments.length - 1`
+  // guarantees `segments[i + 1]` is in range, but `noUncheckedIndexedAccess`
+  // still types it as `string | undefined` — handle the narrowing explicitly.
+  const segments = parsed.pathname.split('/').filter(s => s.length > 0)
+  for (let i = 0; i < segments.length - 1; i++) {
+    if (segments[i] === 'file' || segments[i] === 'design') {
+      const idSegment = segments[i + 1]
+      if (idSegment !== undefined && idSegment.length > 0)
+        return idSegment
+    }
+  }
+
   throw new ConfigValidationError(
     '--file-id',
-    new Error('parseFigmaUrl is not yet implemented (RED stub — quick-260513-l2q).'),
+    new Error(`Could not extract a Figma file id from URL: ${trimmed}`),
   )
 }
