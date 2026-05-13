@@ -11,6 +11,10 @@ dist
 !packages/figma-plugin/dist
 !packages/figma-plugin/dist/**
 
+# Local packaging artifact — produced when zipping dist/ for ad-hoc
+# distribution. Not part of the v1 release flow.
+packages/figma-plugin/figma-plugin.zip
+
 # Test outputs
 coverage
 
