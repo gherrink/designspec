@@ -317,3 +317,193 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
     }
   })
 })
+
+/**
+ * Quick task 260513-jh0: surface end-of-run guidance from `designspec init`
+ * when at least one Figma source is resolved to `'plugin'`. The new
+ * `sourcedFromPlugin` field on `InitResult` is the authoritative gate; the
+ * action handler emits a 4-element block (artifact dir, three filenames,
+ * `FIGMA_FILE_ID`, README pointer) on stdout AFTER `init complete (...)` and
+ * BEFORE the skip-path `throw`.
+ *
+ * Assertions use `toContain(...)` per discrete content element (not
+ * `toMatchSnapshot`/`toMatchInlineSnapshot`) so block wording can evolve
+ * without test churn — CONTEXT.md is explicit about this.
+ */
+describe('runInit (sourcedFromPlugin flag — quick-260513-jh0)', () => {
+  it('returns sourcedFromPlugin === true when both sources are plugin', async () => {
+    const result = await runInit({
+      cwd: tmpDir,
+      __testAnswers: {
+        sourceForFile: 'plugin',
+        sourceForVariables: 'plugin',
+        commitArtifacts: 'no',
+      },
+    })
+    expect(result.sourcedFromPlugin).toBe(true)
+  })
+
+  it('returns sourcedFromPlugin === false when BOTH sources are rest', async () => {
+    const result = await runInit({
+      cwd: tmpDir,
+      __testAnswers: {
+        sourceForFile: 'rest',
+        sourceForVariables: 'rest',
+        commitArtifacts: 'no',
+      },
+    })
+    expect(result.sourcedFromPlugin).toBe(false)
+  })
+
+  it('returns sourcedFromPlugin === true for the mixed plugin/rest triple', async () => {
+    const result = await runInit({
+      cwd: tmpDir,
+      __testAnswers: {
+        sourceForFile: 'plugin',
+        sourceForVariables: 'rest',
+        commitArtifacts: 'no',
+      },
+    })
+    expect(result.sourcedFromPlugin).toBe(true)
+  })
+})
+
+describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () => {
+  // Shared stdout-capture helper. Mirrors the WR-07 stderr-capture pattern
+  // above but on process.stdout.write. ALWAYS restores the original write
+  // in a finally so a failing assertion does not leak the patched write
+  // into other tests (existing Pitfall 7 reminder generalised to stdout).
+  function captureStdout(): {
+    chunks: string[]
+    restore: () => void
+  } {
+    const origStdoutWrite = process.stdout.write.bind(process.stdout)
+    const chunks: string[] = []
+    process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+      chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
+      const cb = rest.find(r => typeof r === 'function')
+      if (typeof cb === 'function')
+        (cb as (e?: Error) => void)()
+      return true
+    }) as typeof process.stdout.write
+    return {
+      chunks,
+      restore: () => {
+        process.stdout.write = origStdoutWrite
+      },
+    }
+  }
+
+  it('emits the plugin block on stdout when at least one source is plugin', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const { chunks: stdoutChunks, restore } = captureStdout()
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await program.parseAsync([
+        'node',
+        'designspec',
+        'init',
+        '--source-for-file',
+        'plugin',
+        '--source-for-variables',
+        'plugin',
+        '--commit-artifacts',
+        'no',
+      ])
+      const stdout = stdoutChunks.join('')
+      // Existing summary line is still present.
+      expect(stdout).toContain('init complete')
+      // Four content elements per CONTEXT.md §Content depth.
+      expect(stdout).toContain('./designspec/figma/')
+      expect(stdout).toContain('file.json')
+      expect(stdout).toContain('variables.json')
+      expect(stdout).toContain('source.meta.json')
+      expect(stdout).toContain('FIGMA_FILE_ID')
+      expect(stdout).toContain('packages/figma-plugin/README.md')
+    }
+    finally {
+      process.chdir(origCwd)
+      restore()
+    }
+  })
+
+  it('does NOT emit the plugin block when both sources are rest', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const { chunks: stdoutChunks, restore } = captureStdout()
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await program.parseAsync([
+        'node',
+        'designspec',
+        'init',
+        '--source-for-file',
+        'rest',
+        '--source-for-variables',
+        'rest',
+        '--commit-artifacts',
+        'no',
+      ])
+      const stdout = stdoutChunks.join('')
+      // Existing summary line still prints.
+      expect(stdout).toContain('init complete')
+      // Plugin-block content elements MUST NOT appear when both are rest.
+      expect(stdout).not.toContain('FIGMA_FILE_ID')
+      expect(stdout).not.toContain('packages/figma-plugin/README.md')
+    }
+    finally {
+      process.chdir(origCwd)
+      restore()
+    }
+  })
+
+  it('still emits the plugin block on the skip-path (before the throw) so re-runs do not lose guidance', async () => {
+    // Pre-create one file so the any-skipped branch fires and the action
+    // handler throws after writing the summary + plugin block.
+    fs.writeFileSync(path.join(tmpDir, 'designspec.config.ts'), 'pre-existing', 'utf8')
+
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const { chunks: stdoutChunks, restore } = captureStdout()
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await expect(
+        program.parseAsync([
+          'node',
+          'designspec',
+          'init',
+          '--source-for-file',
+          'plugin',
+          '--source-for-variables',
+          'plugin',
+          '--commit-artifacts',
+          'no',
+        ]),
+      ).rejects.toThrow(/init refused to overwrite/)
+      const stdout = stdoutChunks.join('')
+      // Existing skip-path summary line still prints.
+      expect(stdout).toContain('init complete')
+      expect(stdout).toContain('skipped — use --force to overwrite')
+      // The plugin block was written before the throw — user keeps the pointer.
+      expect(stdout).toContain('FIGMA_FILE_ID')
+      expect(stdout).toContain('packages/figma-plugin/README.md')
+    }
+    finally {
+      process.chdir(origCwd)
+      restore()
+    }
+  })
+})
