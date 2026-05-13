@@ -320,21 +320,54 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
 
 /**
  * Quick task 260513-jh0: surface end-of-run guidance from `designspec init`
- * when at least one Figma source is resolved to `'plugin'`. The action
- * handler emits a 4-element block (artifact dir, three filenames,
+ * when at least one Figma source is resolved to `'plugin'`. The new
+ * `sourcedFromPlugin` field on `InitResult` is the authoritative gate; the
+ * action handler emits a 4-element block (artifact dir, three filenames,
  * `FIGMA_FILE_ID`, README pointer) on stdout AFTER `init complete (...)` and
  * BEFORE the skip-path `throw`.
  *
  * Assertions use `toContain(...)` per discrete content element (not
  * `toMatchSnapshot`/`toMatchInlineSnapshot`) so block wording can evolve
  * without test churn — CONTEXT.md is explicit about this.
- *
- * NOTE: the runInit (sourcedFromPlugin flag) describe block lives in the
- * GREEN commit because it references the not-yet-added InitResult field.
- * The three stdout-block cases below exercise the gate through the action
- * handler's observable stdout, which compiles against the existing
- * InitResult shape.
  */
+describe('runInit (sourcedFromPlugin flag — quick-260513-jh0)', () => {
+  it('returns sourcedFromPlugin === true when both sources are plugin', async () => {
+    const result = await runInit({
+      cwd: tmpDir,
+      __testAnswers: {
+        sourceForFile: 'plugin',
+        sourceForVariables: 'plugin',
+        commitArtifacts: 'no',
+      },
+    })
+    expect(result.sourcedFromPlugin).toBe(true)
+  })
+
+  it('returns sourcedFromPlugin === false when BOTH sources are rest', async () => {
+    const result = await runInit({
+      cwd: tmpDir,
+      __testAnswers: {
+        sourceForFile: 'rest',
+        sourceForVariables: 'rest',
+        commitArtifacts: 'no',
+      },
+    })
+    expect(result.sourcedFromPlugin).toBe(false)
+  })
+
+  it('returns sourcedFromPlugin === true for the mixed plugin/rest triple', async () => {
+    const result = await runInit({
+      cwd: tmpDir,
+      __testAnswers: {
+        sourceForFile: 'plugin',
+        sourceForVariables: 'rest',
+        commitArtifacts: 'no',
+      },
+    })
+    expect(result.sourcedFromPlugin).toBe(true)
+  })
+})
+
 describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () => {
   // Shared stdout-capture helper. Mirrors the WR-07 stderr-capture pattern
   // above but on process.stdout.write. ALWAYS restores the original write

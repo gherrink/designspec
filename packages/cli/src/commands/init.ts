@@ -39,6 +39,11 @@ import type { Command } from 'commander'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import process from 'node:process'
+// Quick-260513-jh0: canonical path constant for the plugin-source guidance
+// block. Imported from the figma barrel (NOT re-typed) so a future rename
+// of the default directory propagates without source drift — see
+// `packages/figma/src/index.ts` for the re-export rationale.
+import { DEFAULT_ARTIFACTS_DIR } from '@designspec/figma'
 import { defaultSdConfig } from '@designspec/style-dictionary'
 import { confirm, select } from '@inquirer/prompts'
 
@@ -46,6 +51,18 @@ import { ConfigValidationError } from '../errors/index.js'
 import { emitSdConfigCjs } from '../serialize/serializeCjs.js'
 import { AGENT_MD_TEMPLATE } from '../templates/AGENT.md.template.js'
 import { buildDesignspecConfigTemplate } from '../templates/designspec.config.template.js'
+
+/**
+ * Quick-260513-jh0: canonical display form of the default artifact directory.
+ *
+ * `DEFAULT_ARTIFACTS_DIR` is bare (`'designspec/figma'`) — appropriate for
+ * `path.join` / `path.resolve` callers in the figma package. The CLI's
+ * guidance block surfaces a user-facing relative path with a leading `./`
+ * and a trailing `/` so the user sees an unambiguous directory shape they
+ * can copy-paste into a terminal. CONTEXT.md §Source of the artifact path
+ * fixes this rendering.
+ */
+const DEFAULT_ARTIFACTS_DISPLAY = `./${DEFAULT_ARTIFACTS_DIR}/`
 
 export interface InitOptions {
   /**
@@ -102,6 +119,22 @@ export interface InitResult {
    * commander handler exits the process with code 1.
    */
   skipped: string[]
+  /**
+   * Quick-260513-jh0: `true` iff the resolved `gatherAnswers` triple has
+   * `sourceForFile === 'plugin'` OR `sourceForVariables === 'plugin'`.
+   *
+   * The gate is the resolved answers (NOT `options.sourceForFile` /
+   * `options.sourceForVariables`), because those flags are `undefined` on
+   * the interactive TTY path — only `gatherAnswers` knows the user's
+   * resolved choice across the test-seam / non-TTY-flag / interactive
+   * paths.
+   *
+   * Consumed by `registerInitCommand`'s action handler to gate the
+   * plugin-guidance stdout block (printed in BOTH the all-written branch
+   * AND the any-skipped branch — see the action callback below for the
+   * exact placement).
+   */
+  sourcedFromPlugin: boolean
 }
 
 interface FileSpec {
@@ -338,6 +371,15 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   // user's preference. Non-TTY callers without flags throw here → exit 5.
   const answers = await gatherAnswers(opts)
 
+  // Quick-260513-jh0: derive the gate for the plugin-guidance stdout block
+  // from the RESOLVED answers (NOT `opts.sourceForFile` / `opts.sourceForVariables`,
+  // which are `undefined` on the interactive TTY path). Surfaced on the
+  // returned `InitResult` so the action handler can branch without
+  // recomputing — keeps the runInit return value the single source of
+  // truth for "what did the user pick".
+  const sourcedFromPlugin
+    = answers.sourceForFile === 'plugin' || answers.sourceForVariables === 'plugin'
+
   // Computed at call time (NOT module-load time) so that the imported
   // `defaultSdConfig` is the live reference — if Phase 6 ever ships a
   // hot-reloadable config registry, init scaffolds the current value.
@@ -391,7 +433,55 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     await idempotentGitignoreAppend(opts.cwd, 'designspec/figma/')
   }
 
-  return { written, skipped }
+  return { written, skipped, sourcedFromPlugin }
+}
+
+/**
+ * Quick-260513-jh0: emit the four-element plugin guidance block on stdout.
+ *
+ * Called by `registerInitCommand`'s action handler when `result.sourcedFromPlugin`
+ * is true — in BOTH the all-written branch (after the `init complete (...)`
+ * line and before the early `return`) AND the any-skipped branch (after
+ * the skip-path summary line and BEFORE the `throw new Error(...)` so the
+ * thrown exit-1 path does not strip context the user might still need on
+ * a re-run).
+ *
+ * Content order per CONTEXT.md §Content depth:
+ *   1. Default artifact-directory path (with note that `artifactsDir` in
+ *      `designspec.config.ts` can override it — init can't honour the
+ *      override because `--config has no effect on init`).
+ *   2. The three expected filenames: `file.json`, `variables.json`,
+ *      `source.meta.json` (all three mentioned regardless of which
+ *      artifact is plugin-sourced — `source.meta.json` is needed for
+ *      BOTH and the cross-checks in source.ts enforce that).
+ *   3. `FIGMA_FILE_ID` reminder (the scaffolded `designspec.config.ts`
+ *      reads `process.env.FIGMA_FILE_ID!`).
+ *   4. Pointer to `packages/figma-plugin/README.md` for install
+ *      instructions.
+ *
+ * Tone: directive, no exclamation — consistent with
+ * `RestEntitlementGapError.message`:
+ *   "To fix: set source.variables: 'plugin' in designspec.config.ts,
+ *    run the Figma plugin, and place variables.json at <artifactsDir>/variables.json."
+ *
+ * The block is intentionally plain text (no chalk colourisation) so it
+ * stays grep-able in CI logs. Wording is allowed to evolve — tests assert
+ * presence of discrete content elements (`toContain` per element), NOT
+ * full-paragraph snapshots (CONTEXT.md §Test coverage is explicit).
+ */
+function writePluginGuidanceBlock(): void {
+  // Leading blank line separates the block from the `init complete (...)`
+  // summary line — keeps the existing single-line summary visually distinct
+  // from the multi-line guidance (CONTEXT.md §Order of the existing line).
+  process.stdout.write('\n')
+  process.stdout.write('Plugin source selected. Next steps:\n')
+  process.stdout.write(
+    `- Drop plugin exports under ${DEFAULT_ARTIFACTS_DISPLAY} (the default; `
+    + `override via \`artifactsDir\` in designspec.config.ts). The directory `
+    + `should contain file.json, variables.json, and source.meta.json.\n`,
+  )
+  process.stdout.write('- Set FIGMA_FILE_ID before running `designspec pull`.\n')
+  process.stdout.write('- Install the Figma plugin — see packages/figma-plugin/README.md.\n')
 }
 
 /**
@@ -468,12 +558,25 @@ export function registerInitCommand(program: Command): void {
 
       if (skippedCount === 0) {
         process.stdout.write(`init complete (${writtenCount} files written)\n`)
+        // Quick-260513-jh0: emit the plugin guidance block AFTER the
+        // summary line and BEFORE the early return. Skipped when the user
+        // chose REST for BOTH artifacts (the existing summary line stands
+        // alone — no plugin-side context to surface).
+        if (result.sourcedFromPlugin)
+          writePluginGuidanceBlock()
         return
       }
 
       process.stdout.write(
         `init complete (${writtenCount} file${writtenCount === 1 ? '' : 's'} written, ${skippedCount} skipped — use --force to overwrite)\n`,
       )
+      // Quick-260513-jh0: emit the plugin guidance block on the skip-path
+      // too, BEFORE the throw — a user re-running init without --force
+      // should NOT lose the FIGMA_FILE_ID / artifact-dir / README pointers
+      // just because their previous run left files behind. The throw still
+      // routes through mapErrorToExitCode → priority 1 → exit 1 unchanged.
+      if (result.sourcedFromPlugin)
+        writePluginGuidanceBlock()
       // main()'s catch routes plain Error → mapErrorToExitCode → priority 1 → exit 1.
       // D7-15 step 2: "exit 1 if any skipped, NOT exit 5".
       throw new Error(`init refused to overwrite ${skippedCount} file(s)`)

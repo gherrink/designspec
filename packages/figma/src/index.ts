@@ -34,6 +34,12 @@ export {
   RestEntitlementGapError,
   SchemaVersionError,
 } from './artifactErrors.js'
+// Artifact-path constant — runtime (quick-260513-jh0): re-exported so the CLI's
+// init command can construct its guidance block from the canonical path
+// constant rather than re-typing the literal `'designspec/figma'`. Keep
+// adjacent to the artifact-errors re-exports (same trust-boundary neighbour)
+// per D4-07 flat no-namespacing convention.
+export { DEFAULT_ARTIFACTS_DIR } from './artifactIO.js'
 // Errors — runtime (Phase 7 D7-08 / D7-20: required for CLI mapper instanceof checks)
 export { FigmaApiError } from './client/errors.js'
 
