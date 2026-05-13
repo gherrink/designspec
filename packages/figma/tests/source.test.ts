@@ -309,7 +309,7 @@ describe('figmaSource D-15 algorithm', () => {
     originalEnv = process.env.FIGMA_TOKEN
     process.env.FIGMA_TOKEN = SENTINEL_TOKEN
     tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-source-d15-'))
-    artifactsDir = path.join(tmpDir, 'designspec', 'figma')
+    artifactsDir = path.join(tmpDir, '.designspec', 'figma')
   })
 
   afterEach(() => {
@@ -338,7 +338,7 @@ describe('figmaSource D-15 algorithm', () => {
     expect(urls.some(u => u.endsWith(`/v1/files/${encodeURIComponent('test')}`))).toBe(true)
     expect(urls.some(u => u.includes('/variables/local'))).toBe(true)
 
-    // All 3 artifacts written to disk under <configDir>/designspec/figma/.
+    // All 3 artifacts written to disk under <configDir>/.designspec/figma/.
     expect(existsSync(path.join(artifactsDir, 'file.json'))).toBe(true)
     expect(existsSync(path.join(artifactsDir, 'variables.json'))).toBe(true)
     expect(existsSync(path.join(artifactsDir, 'source.meta.json'))).toBe(true)
@@ -498,7 +498,7 @@ describe('figmaSource cross-checks', () => {
     originalEnv = process.env.FIGMA_TOKEN
     process.env.FIGMA_TOKEN = SENTINEL_TOKEN
     tmpDir = mkdtempSync(path.join(tmpdir(), 'figma-source-cc-'))
-    artifactsDir = path.join(tmpDir, 'designspec', 'figma')
+    artifactsDir = path.join(tmpDir, '.designspec', 'figma')
   })
 
   afterEach(() => {
@@ -756,7 +756,7 @@ describe('figmaSource REST error mapping', () => {
  * `validate.ts:resolveValidateArtifactsDirOverride`) — which read this field
  * structurally off `config.source` — actually see the override the user set.
  * Pre-fix the field did NOT exist on the returned object and the helpers
- * silently fell back to the default `'designspec/figma'` directory.
+ * silently fell back to the default `'.designspec/figma'` directory.
  */
 describe('figmaSource adapter shape (CR-02)', () => {
   it('exposes opts.artifactsDir verbatim on the returned adapter', () => {

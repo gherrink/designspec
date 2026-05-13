@@ -419,7 +419,7 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
       // Existing summary line is still present.
       expect(stdout).toContain('init complete')
       // Four content elements per CONTEXT.md §Content depth.
-      expect(stdout).toContain('./designspec/figma/')
+      expect(stdout).toContain('./.designspec/figma/')
       expect(stdout).toContain('file.json')
       expect(stdout).toContain('variables.json')
       expect(stdout).toContain('source.meta.json')

@@ -93,7 +93,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
       Object.defineProperty(process.stdout, 'isTTY', { value: originalStdoutIsTTY, configurable: true, writable: true })
     })
 
-    it('test 3: all 3 flags present (stdin.isTTY=undefined) → writes config + appends designspec/figma/ to .gitignore', async () => {
+    it('test 3: all 3 flags present (stdin.isTTY=undefined) → writes config + appends .designspec/figma/ to .gitignore', async () => {
       const result = await runInit({
         cwd: tmpDir,
         sourceForFile: 'rest',
@@ -107,10 +107,10 @@ describe('runInit (Phase 8.1 extensions)', () => {
       expect(cfg).toContain('variables: \'rest\',')
 
       // No .gitkeep on the no path.
-      expect(fs.existsSync(path.join(tmpDir, 'designspec', 'figma', '.gitkeep'))).toBe(false)
+      expect(fs.existsSync(path.join(tmpDir, '.designspec', 'figma', '.gitkeep'))).toBe(false)
       // .gitignore contains the pattern.
       const gi = readGitignore()
-      expect(gi).toContain('designspec/figma/')
+      expect(gi).toContain('.designspec/figma/')
     })
 
     it('test 4: missing --source-for-file (with the other two present) in non-TTY → throws an error mentioning all 3 flags', async () => {
@@ -132,13 +132,13 @@ describe('runInit (Phase 8.1 extensions)', () => {
   })
 
   describe('commit-artifacts: yes → .gitkeep (D-26)', () => {
-    it('test 6: commitArtifacts=yes → <cwd>/designspec/figma/.gitkeep exists and is empty', async () => {
+    it('test 6: commitArtifacts=yes → <cwd>/.designspec/figma/.gitkeep exists and is empty', async () => {
       await runInit({
         cwd: tmpDir,
         __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'yes' },
       })
 
-      const gitkeep = path.join(tmpDir, 'designspec', 'figma', '.gitkeep')
+      const gitkeep = path.join(tmpDir, '.designspec', 'figma', '.gitkeep')
       expect(fs.existsSync(gitkeep)).toBe(true)
       expect(fs.readFileSync(gitkeep, 'utf8')).toBe('')
     })
@@ -154,7 +154,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
   })
 
   describe('commit-artifacts: no → .gitignore (idempotent, D-26)', () => {
-    it('test 8: no pre-existing .gitignore → creates one containing exactly designspec/figma/\n', async () => {
+    it('test 8: no pre-existing .gitignore → creates one containing exactly .designspec/figma/\n', async () => {
       await runInit({
         cwd: tmpDir,
         __testAnswers: { sourceForFile: 'plugin', sourceForVariables: 'plugin', commitArtifacts: 'no' },
@@ -162,12 +162,12 @@ describe('runInit (Phase 8.1 extensions)', () => {
 
       const gi = readGitignore()
       // Single line + trailing newline.
-      const lines = gi.split('\n').filter(l => l.trim() === 'designspec/figma/')
+      const lines = gi.split('\n').filter(l => l.trim() === '.designspec/figma/')
       expect(lines.length).toBe(1)
       expect(gi.endsWith('\n')).toBe(true)
     })
 
-    it('test 9: pre-existing .gitignore (node_modules\n) → appends designspec/figma/ (final file has both lines)', async () => {
+    it('test 9: pre-existing .gitignore (node_modules\n) → appends .designspec/figma/ (final file has both lines)', async () => {
       fs.writeFileSync(path.join(tmpDir, '.gitignore'), 'node_modules\n', 'utf8')
 
       await runInit({
@@ -177,12 +177,12 @@ describe('runInit (Phase 8.1 extensions)', () => {
 
       const gi = readGitignore()
       expect(gi).toContain('node_modules')
-      expect(gi).toContain('designspec/figma/')
-      const designspecLines = gi.split('\n').filter(l => l.trim() === 'designspec/figma/')
+      expect(gi).toContain('.designspec/figma/')
+      const designspecLines = gi.split('\n').filter(l => l.trim() === '.designspec/figma/')
       expect(designspecLines.length).toBe(1)
     })
 
-    it('test 10 (idempotent): running runInit twice with commitArtifacts=no → .gitignore contains EXACTLY ONE designspec/figma/ line', async () => {
+    it('test 10 (idempotent): running runInit twice with commitArtifacts=no → .gitignore contains EXACTLY ONE .designspec/figma/ line', async () => {
       // First run.
       await runInit({
         cwd: tmpDir,
@@ -197,12 +197,12 @@ describe('runInit (Phase 8.1 extensions)', () => {
       })
 
       const gi = readGitignore()
-      const lines = gi.split('\n').filter(l => l.trim() === 'designspec/figma/')
+      const lines = gi.split('\n').filter(l => l.trim() === '.designspec/figma/')
       expect(lines.length).toBe(1)
     })
 
-    it('test 11: existing .gitignore already contains designspec/figma/ → no append; line count unchanged', async () => {
-      fs.writeFileSync(path.join(tmpDir, '.gitignore'), 'node_modules\ndesignspec/figma/\n', 'utf8')
+    it('test 11: existing .gitignore already contains .designspec/figma/ → no append; line count unchanged', async () => {
+      fs.writeFileSync(path.join(tmpDir, '.gitignore'), 'node_modules\n.designspec/figma/\n', 'utf8')
       const before = readGitignore()
 
       await runInit({
@@ -225,7 +225,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
       const gi = readGitignore()
       expect(gi).toContain('\r\n')
       expect(gi.endsWith('\r\n')).toBe(true)
-      const designspecLines = gi.split('\r\n').filter(l => l.trim() === 'designspec/figma/')
+      const designspecLines = gi.split('\r\n').filter(l => l.trim() === '.designspec/figma/')
       expect(designspecLines.length).toBe(1)
     })
 
@@ -233,8 +233,8 @@ describe('runInit (Phase 8.1 extensions)', () => {
     // exact pattern and the no-trailing-slash variant. A user who
     // manually anchored the pattern to the repo root (leading slash —
     // valid .gitignore syntax) got a duplicate append.
-    it('wR-04: existing /designspec/figma/ entry (leading slash) → no append', async () => {
-      fs.writeFileSync(path.join(tmpDir, '.gitignore'), 'node_modules\n/designspec/figma/\n', 'utf8')
+    it('wR-04: existing /.designspec/figma/ entry (leading slash) → no append', async () => {
+      fs.writeFileSync(path.join(tmpDir, '.gitignore'), 'node_modules\n/.designspec/figma/\n', 'utf8')
       const before = readGitignore()
 
       await runInit({
@@ -246,8 +246,8 @@ describe('runInit (Phase 8.1 extensions)', () => {
       expect(after).toBe(before)
     })
 
-    it('wR-04: existing /designspec/figma (leading slash, no trailing) → no append', async () => {
-      fs.writeFileSync(path.join(tmpDir, '.gitignore'), '/designspec/figma\n', 'utf8')
+    it('wR-04: existing /.designspec/figma (leading slash, no trailing) → no append', async () => {
+      fs.writeFileSync(path.join(tmpDir, '.gitignore'), '/.designspec/figma\n', 'utf8')
       const before = readGitignore()
 
       await runInit({
@@ -259,8 +259,8 @@ describe('runInit (Phase 8.1 extensions)', () => {
       expect(after).toBe(before)
     })
 
-    it('wR-04: commented out entry (`# designspec/figma/`) → does NOT suppress real append', async () => {
-      fs.writeFileSync(path.join(tmpDir, '.gitignore'), '# designspec/figma/\nnode_modules\n', 'utf8')
+    it('wR-04: commented out entry (`# .designspec/figma/`) → does NOT suppress real append', async () => {
+      fs.writeFileSync(path.join(tmpDir, '.gitignore'), '# .designspec/figma/\nnode_modules\n', 'utf8')
 
       await runInit({
         cwd: tmpDir,
@@ -268,7 +268,7 @@ describe('runInit (Phase 8.1 extensions)', () => {
       })
 
       const gi = readGitignore()
-      const designspecLines = gi.split('\n').filter(l => l.trim() === 'designspec/figma/')
+      const designspecLines = gi.split('\n').filter(l => l.trim() === '.designspec/figma/')
       expect(designspecLines.length).toBe(1)
     })
   })
