@@ -45,12 +45,16 @@ import process from 'node:process'
 // `packages/figma/src/index.ts` for the re-export rationale.
 import { DEFAULT_ARTIFACTS_DIR } from '@designspec/figma'
 import { defaultSdConfig } from '@designspec/style-dictionary'
-import { confirm, select } from '@inquirer/prompts'
+import { confirm, input, select } from '@inquirer/prompts'
 
 import { ConfigValidationError } from '../errors/index.js'
 import { emitSdConfigCjs } from '../serialize/serializeCjs.js'
 import { AGENT_MD_TEMPLATE } from '../templates/AGENT.md.template.js'
 import { buildDesignspecConfigTemplate } from '../templates/designspec.config.template.js'
+// quick-260513-l2q: extractor for the new `--file-id <id|url>` flag and the
+// pre-source `input` prompt. Sibling of `buildFigmaUrl` per CONTEXT.md
+// §Claude's Discretion — both URL builder and extractor stay colocated.
+import { parseFigmaUrl } from '../validate/figmaUrl.js'
 
 /**
  * Quick-260513-jh0: canonical display form of the default artifact directory.
@@ -99,17 +103,28 @@ export interface InitOptions {
    */
   commitArtifacts?: 'yes' | 'no'
   /**
+   * quick-260513-l2q: non-TTY flag — Figma file id OR a full Figma URL the
+   * extractor pulls the id out of. Joins the existing triple
+   * (`sourceForFile`, `sourceForVariables`, `commitArtifacts`) to form a
+   * required QUAD per CONTEXT.md §Non-TTY path: partial supply raises a
+   * `ConfigValidationError` enumerating all four flag names.
+   *
+   * Production paths: the commander option accepts `<id|url>`; `gatherAnswers`
+   * resolves URL → bare id via `parseFigmaUrl` before returning.
+   */
+  fileId?: string
+  /**
    * Test seam (D-28) — mirrors the `__testConfig` pattern at
    * `packages/cli/src/commands/pull.ts:86-89`. When set, fully bypasses
    * prompts AND flag checks; production callers never provide this.
    *
-   * quick-260513-l2q: the seam gains a `fileId` field. RED commit keeps it
-   * optional so the template `BuildDesignspecConfigTemplateArgs.fileId`
-   * (also optional during RED) round-trips cleanly. Task 3's GREEN commit
-   * tightens both to required and wires the resolution ladder.
+   * quick-260513-l2q: seam carries a REQUIRED `fileId: string` field
+   * (matches the production resolution paths). The Task 2 GREEN commit
+   * staged this as optional with a transitional placeholder; this Task 3
+   * GREEN commit tightens it.
    */
   __testAnswers?: {
-    fileId?: string
+    fileId: string
     sourceForFile: 'plugin' | 'rest'
     sourceForVariables: 'plugin' | 'rest'
     commitArtifacts: 'yes' | 'no'
@@ -196,59 +211,62 @@ interface ResolvedAnswers {
 }
 
 /**
- * Phase 8.1 D-23..D-28: gather the three answers that drive scaffolding.
+ * Phase 8.1 D-23..D-28 + quick-260513-l2q D1..D4: gather the four answers
+ * that drive scaffolding (Figma file id + source pair + commit-artifacts).
  *
- * Resolution order (RESEARCH.md §7.6):
- *   1. `__testAnswers` set → return verbatim (test seam, D-28).
- *   2. All three CLI flags set (`sourceForFile`, `sourceForVariables`,
- *      `commitArtifacts`) → validate enum values and return them (D-27
- *      non-TTY path).
- *   3. ANY flag set but not all three → `ConfigValidationError` (mixed-mode
- *      is ambiguous; non-TTY callers must supply the full triple).
+ * Resolution order:
+ *   1. `__testAnswers` set → return verbatim (test seam, D-28). Carries
+ *      `fileId` directly; production-path callers go through the prompt /
+ *      flag ladder.
+ *   2. All FOUR CLI flags set (`fileId`, `sourceForFile`,
+ *      `sourceForVariables`, `commitArtifacts`) → validate enum values,
+ *      extract id from `--file-id` via `parseFigmaUrl`, return them
+ *      (D-27 non-TTY path, quick-260513-l2q §Non-TTY path).
+ *   3. ANY flag set but not all four → `ConfigValidationError` (mixed-mode
+ *      is ambiguous; non-TTY callers must supply the full quad).
  *   4. Not interactive (no TTY) → `ConfigValidationError` enumerating the
- *      three required flags (maps to exit 5 via `mapErrorToExitCode`).
- *   5. Interactive → `@inquirer/prompts.select` for source preference
- *      (single answer applied to BOTH `sourceForFile` and
- *      `sourceForVariables` per D-24) and `@inquirer/prompts.confirm` for
- *      commit-artifacts (default `false` per D-24).
+ *      four required flags (maps to exit 5 via `mapErrorToExitCode`).
+ *   5. Interactive → `input` prompt for the Figma file id FIRST (D-l2q
+ *      §Order of prompts — identify the file before deciding how to fetch
+ *      it), then `select` for source preference, then `confirm` for
+ *      commit-artifacts.
  */
 async function gatherAnswers(opts: InitOptions): Promise<ResolvedAnswers> {
-  // quick-260513-l2q Task 2 GREEN minimum-viable wiring: a transitional
-  // placeholder id is used whenever the caller does NOT supply a `fileId`
-  // through the test seam. Task 3 GREEN replaces the placeholder with the
-  // resolved prompt / `--file-id` flag value and tightens the seam to
-  // require `fileId`. The placeholder is intentionally NOT a valid Figma id
-  // — it surfaces immediately as a 404 at pull time, which is the right UX
-  // for the brief window between Task 2 and Task 3.
-  const TRANSITIONAL_FILE_ID_PLACEHOLDER = 'PLACEHOLDER_FILE_ID_TASK3_PENDING'
-
   // 1. Test seam — wins outright (D-28).
   if (opts.__testAnswers !== undefined) {
-    return {
-      fileId: opts.__testAnswers.fileId ?? TRANSITIONAL_FILE_ID_PLACEHOLDER,
-      sourceForFile: opts.__testAnswers.sourceForFile,
-      sourceForVariables: opts.__testAnswers.sourceForVariables,
-      commitArtifacts: opts.__testAnswers.commitArtifacts,
-    }
+    return { ...opts.__testAnswers }
   }
 
-  // 2/3. Non-TTY flag path validation (D-27). Validate enum values FIRST
-  // so an invalid value surfaces with a precise error before the
-  // "all-three-required" check kicks in.
+  // 2/3. Non-TTY flag path validation (D-27 + quick-260513-l2q D3).
+  // Validate enum values FIRST so an invalid value surfaces with a precise
+  // error before the "all-four-required" check kicks in. The validator
+  // also runs `parseFigmaUrl` on `opts.fileId` (when defined) so an
+  // unextractable URL surfaces here as a `ConfigValidationError` with the
+  // same `--file-id` label.
+  //
+  // Implementation choice: `validateFlagEnumValues` mutates `opts.fileId`
+  // in-place to the parsed bare id. This produces the smallest diff (no
+  // new return type, no extra plumbing through gatherAnswers). The function
+  // already had no return value and `gatherAnswers` is its sole caller,
+  // so the side effect is contained.
   validateFlagEnumValues(opts)
 
   const flagsAllSet
     = opts.sourceForFile !== undefined
       && opts.sourceForVariables !== undefined
       && opts.commitArtifacts !== undefined
+      && opts.fileId !== undefined
   const flagsAnySet
     = opts.sourceForFile !== undefined
       || opts.sourceForVariables !== undefined
       || opts.commitArtifacts !== undefined
+      || opts.fileId !== undefined
 
   if (flagsAllSet) {
     return {
-      fileId: TRANSITIONAL_FILE_ID_PLACEHOLDER,
+      // `opts.fileId` was already parsed-and-replaced in
+      // `validateFlagEnumValues` above — return it verbatim.
+      fileId: opts.fileId!,
       sourceForFile: opts.sourceForFile!,
       sourceForVariables: opts.sourceForVariables!,
       commitArtifacts: opts.commitArtifacts!,
@@ -257,20 +275,21 @@ async function gatherAnswers(opts: InitOptions): Promise<ResolvedAnswers> {
 
   if (flagsAnySet) {
     // Partial-flag set is an error regardless of TTY — non-TTY callers
-    // need the full triple; an interactive user shouldn't half-supply
+    // need the full quad; an interactive user shouldn't half-supply
     // flags either (we'd otherwise prompt for some and not others,
     // which is confusing).
     throw new ConfigValidationError(
       'init flags',
       new Error(
         'Partial init flags supplied. When passing any of '
-        + '--source-for-file, --source-for-variables, or --commit-artifacts, '
-        + 'all three must be provided.',
+        + '--source-for-file, --source-for-variables, --commit-artifacts, '
+        + 'or --file-id, all four must be provided.',
       ),
     )
   }
 
-  // 4. No flags + non-TTY → exit-5 error enumerating the required flags (D-27).
+  // 4. No flags + non-TTY → exit-5 error enumerating the required flags
+  // (D-27 + quick-260513-l2q D3).
   if (!isInteractive()) {
     throw new ConfigValidationError(
       'init flags',
@@ -278,12 +297,37 @@ async function gatherAnswers(opts: InitOptions): Promise<ResolvedAnswers> {
         'designspec init is interactive but no TTY is attached. '
         + 'Pass --source-for-file <plugin|rest>, '
         + '--source-for-variables <plugin|rest>, '
-        + 'and --commit-artifacts <yes|no> to run init non-interactively.',
+        + '--commit-artifacts <yes|no>, '
+        + 'and --file-id <id|url> to run init non-interactively.',
       ),
     )
   }
 
-  // 5. Interactive path (D-24, D-23).
+  // 5. Interactive path (D-24, D-23, quick-260513-l2q §Order of prompts).
+  // The id prompt runs FIRST — the natural mental model is "identify the
+  // file, then decide how to fetch it". The `validate` callback loops the
+  // prompt on bad input (returns the error message string inline)
+  // instead of throwing on first submit.
+  const idInput = await input({
+    message: 'Figma file id or URL',
+    // Surface the same parse contract pre-submit so the prompt loops on
+    // empty / unparseable input. Final guard still lives below (the same
+    // call site that the non-TTY path uses).
+    validate: (raw: string) => {
+      try {
+        parseFigmaUrl(raw)
+        return true
+      }
+      catch (err) {
+        return err instanceof Error ? err.message : String(err)
+      }
+    },
+  })
+  // Defense in depth: re-run the extractor to get the canonical bare id.
+  // The `validate` callback already proved this won't throw; the call is
+  // cheap and keeps a single source of truth for the canonical-form rule.
+  const fileId = parseFigmaUrl(idInput)
+
   const sourcePref = await select<'plugin' | 'rest'>({
     message: 'How will you fetch Figma file content?',
     choices: [
@@ -305,7 +349,7 @@ async function gatherAnswers(opts: InitOptions): Promise<ResolvedAnswers> {
   })
 
   return {
-    fileId: TRANSITIONAL_FILE_ID_PLACEHOLDER,
+    fileId,
     sourceForFile: sourcePref,
     sourceForVariables: sourcePref,
     commitArtifacts: commit ? 'yes' : 'no',
@@ -316,6 +360,13 @@ async function gatherAnswers(opts: InitOptions): Promise<ResolvedAnswers> {
  * D-27 enum validation. Commander does NOT validate enum values by default;
  * we re-check here so direct `runInit` callers (the action handler AND
  * unit tests) surface the same error path.
+ *
+ * quick-260513-l2q: when `opts.fileId` is defined, run `parseFigmaUrl` to
+ * (a) reject empty / unextractable inputs as `ConfigValidationError` and
+ * (b) replace the raw flag value with the canonical bare id so downstream
+ * callers in `gatherAnswers` can return it without re-parsing. The mutation
+ * is contained — `gatherAnswers` is the only call site and consumes
+ * `opts.fileId` immediately after.
  */
 function validateFlagEnumValues(opts: InitOptions): void {
   const sourceEnums: Array<['source-for-file' | 'source-for-variables', 'plugin' | 'rest' | undefined]> = [
@@ -339,6 +390,12 @@ function validateFlagEnumValues(opts: InitOptions): void {
       'init flags',
       new Error(`--commit-artifacts must be 'yes' or 'no', got '${String(opts.commitArtifacts)}'`),
     )
+  }
+  if (opts.fileId !== undefined) {
+    // parseFigmaUrl already throws `ConfigValidationError('--file-id', ...)`
+    // for empty input and unextractable URLs — let it propagate verbatim.
+    // The successful return value is the canonical bare id.
+    opts.fileId = parseFigmaUrl(opts.fileId)
   }
 }
 
@@ -472,7 +529,8 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
 }
 
 /**
- * Quick-260513-jh0: emit the four-element plugin guidance block on stdout.
+ * Quick-260513-jh0 (revised by quick-260513-l2q): emit the plugin guidance
+ * block on stdout.
  *
  * Called by `registerInitCommand`'s action handler when `result.sourcedFromPlugin`
  * is true — in BOTH the all-written branch (after the `init complete (...)`
@@ -481,28 +539,28 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
  * thrown exit-1 path does not strip context the user might still need on
  * a re-run).
  *
- * Content order per CONTEXT.md §Content depth:
+ * Content order:
  *   1. Default artifact-directory path (with note that `artifactsDir` in
  *      `designspec.config.ts` can override it — init can't honour the
  *      override because `--config has no effect on init`).
  *   2. The three expected filenames: `file.json`, `variables.json`,
- *      `source.meta.json` (all three mentioned regardless of which
- *      artifact is plugin-sourced — `source.meta.json` is needed for
- *      BOTH and the cross-checks in source.ts enforce that).
- *   3. `FIGMA_FILE_ID` reminder (the scaffolded `designspec.config.ts`
- *      reads `process.env.FIGMA_FILE_ID!`).
- *   4. Pointer to `packages/figma-plugin/README.md` for install
+ *      `source.meta.json`.
+ *   3. quick-260513-l2q: confirmation that the Figma file id is recorded
+ *      in `designspec.config.ts` (no env var needed). Replaces the
+ *      pre-l2q `Set FIGMA_FILE_ID` reminder because the id is now baked
+ *      into the scaffolded literal.
+ *   4. `FIGMA_TOKEN` reminder — the ONLY remaining env-var concern at
+ *      pull time. D-21 keeps the token env-only because it IS a secret.
+ *   5. Pointer to `packages/figma-plugin/README.md` for install
  *      instructions.
  *
  * Tone: directive, no exclamation — consistent with
- * `RestEntitlementGapError.message`:
- *   "To fix: set source.variables: 'plugin' in designspec.config.ts,
- *    run the Figma plugin, and place variables.json at <artifactsDir>/variables.json."
+ * `RestEntitlementGapError.message`.
  *
  * The block is intentionally plain text (no chalk colourisation) so it
  * stays grep-able in CI logs. Wording is allowed to evolve — tests assert
  * presence of discrete content elements (`toContain` per element), NOT
- * full-paragraph snapshots (CONTEXT.md §Test coverage is explicit).
+ * full-paragraph snapshots.
  */
 function writePluginGuidanceBlock(): void {
   // Leading blank line separates the block from the `init complete (...)`
@@ -515,7 +573,15 @@ function writePluginGuidanceBlock(): void {
     + `override via \`artifactsDir\` in designspec.config.ts). The directory `
     + `should contain file.json, variables.json, and source.meta.json.\n`,
   )
-  process.stdout.write('- Set FIGMA_FILE_ID before running `designspec pull`.\n')
+  // quick-260513-l2q: the id now lives in designspec.config.ts (baked at
+  // init time); only FIGMA_TOKEN stays env-only because it's a secret
+  // (D-21 / Phase 4 D4-21 — secrets never on disk).
+  process.stdout.write(
+    '- Your Figma file id is recorded in designspec.config.ts (no env var needed).\n',
+  )
+  process.stdout.write(
+    '- Set FIGMA_TOKEN before running `designspec pull` (token stays in your environment — never in the config).\n',
+  )
   process.stdout.write('- Install the Figma plugin — see packages/figma-plugin/README.md.\n')
 }
 
@@ -543,18 +609,22 @@ export function registerInitCommand(program: Command): void {
     .command('init')
     .description('Scaffold designspec.config.ts, style-dictionary.config.cjs, and AGENT.md in the current directory (NOTE: --config has no effect)')
     .option('--force', 'Overwrite existing files')
-    // Phase 8.1 D-27 non-TTY flags: when stdin is piped (CI, scripted
-    // invocations), these three flags are REQUIRED to drive the new init
-    // flow without interactive prompts. All three must be provided together;
-    // partial sets surface a ConfigValidationError → exit 5.
+    // Phase 8.1 D-27 + quick-260513-l2q D3 non-TTY flags: when stdin is
+    // piped (CI, scripted invocations), these FOUR flags are REQUIRED to
+    // drive the new init flow without interactive prompts. All four must
+    // be provided together; partial sets surface a ConfigValidationError →
+    // exit 5. `--file-id` accepts either a bare id or a Figma URL the
+    // extractor pulls the id out of (parseFigmaUrl in validate/figmaUrl.ts).
     .option('--source-for-file <plugin|rest>', 'Non-TTY: source preference for file.json')
     .option('--source-for-variables <plugin|rest>', 'Non-TTY: source preference for variables.json')
     .option('--commit-artifacts <yes|no>', 'Non-TTY: yes = .gitkeep, no = .gitignore append')
+    .option('--file-id <id|url>', 'Non-TTY: Figma file id or URL (id is extracted from URLs)')
     .action(async (options: {
       force?: boolean
       sourceForFile?: string
       sourceForVariables?: string
       commitArtifacts?: string
+      fileId?: string
     }, cmd: Command) => {
       // WR-07: surface that --config is inert for init. The flag exists at
       // the root program level for pull/validate; init has no config to
@@ -581,12 +651,16 @@ export function registerInitCommand(program: Command): void {
 
       // Commander returns strings; cast to the narrow union after passing
       // through `validateFlagEnumValues` (called inside `gatherAnswers`).
+      // quick-260513-l2q: forward `--file-id` raw; `validateFlagEnumValues`
+      // routes it through `parseFigmaUrl` for URL-extraction + empty-input
+      // rejection, mutating `opts.fileId` to the canonical bare id.
       const result = await runInit({
         cwd: process.cwd(),
         force: options.force,
         sourceForFile: options.sourceForFile as 'plugin' | 'rest' | undefined,
         sourceForVariables: options.sourceForVariables as 'plugin' | 'rest' | undefined,
         commitArtifacts: options.commitArtifacts as 'yes' | 'no' | undefined,
+        fileId: options.fileId,
       })
       const writtenCount = result.written.length
       const skippedCount = result.skipped.length

@@ -257,10 +257,10 @@ describe('main(argv) — exit-code matrix (per D7-20 priority hierarchy)', () =>
     const origCwd = process.cwd()
     process.chdir(tmpDir)
     try {
-      // Phase 8.1 D-27: in non-TTY contexts (vitest pipes stdin), the new
-      // init flow REQUIRES the three flags. Pass them explicitly so the
-      // refusal path (exit 1) is what we exercise here — not the missing-
-      // flags path (which would surface as exit 5).
+      // Phase 8.1 D-27 + quick-260513-l2q: in non-TTY contexts (vitest pipes
+      // stdin), the init flow REQUIRES four flags. Pass all four explicitly
+      // so the refusal path (exit 1) is what we exercise here — not the
+      // missing-flags path (which would surface as exit 5).
       const result = await runCli([
         'init',
         '--source-for-file',
@@ -269,6 +269,8 @@ describe('main(argv) — exit-code matrix (per D7-20 priority hierarchy)', () =>
         'plugin',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       expect(result.exitCode).toBe(1)
     }
