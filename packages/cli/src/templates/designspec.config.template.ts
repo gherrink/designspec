@@ -9,12 +9,8 @@
  *   - `mdxEmitter`               from 'designspec/mdx'               (subpath re-export → @designspec/mdx)
  *   - `styleDictionaryEmitter`   from 'designspec/style-dictionary'  (subpath re-export → @designspec/style-dictionary)
  *
- * `fileId` is read from FIGMA_FILE_ID env var. The `token` opt is omitted —
- * `figmaSource` defaults it to `process.env.FIGMA_TOKEN` per Phase 4 D4-21
- * (REQ-constraints: secrets are NEVER written to disk).
- *
- * Phase 8.1 (D-25): the template is now a FUNCTION that interpolates the
- * user's per-artifact source preference (`'plugin'` vs `'rest'`) into the
+ * Phase 8.1 (D-25): the template is a FUNCTION that interpolates the user's
+ * per-artifact source preference (`'plugin'` vs `'rest'`) into the
  * `source: { file, variables }` block of `figmaSource(...)`. The two answers
  * come from `gatherAnswers()` in `init.ts` (either via the @inquirer/prompts
  * select on TTY, the `--source-for-file` / `--source-for-variables` flags on
@@ -25,9 +21,23 @@
  * the unified root every emitter writes under. `mdxEmitter` writes to
  * `<outDir>/specs/`; `styleDictionaryEmitter` defaults `sourceDir` to
  * `<outDir>/tokens/source/`; the manifest writer writes
- * `<outDir>/last-pull.json` + `<outDir>/last-pull.ir.json`. No per-emitter
- * `outDir`/`sourceDir` overrides are needed — each emitter owns its own
- * subtree by default.
+ * `<outDir>/last-pull.json` + `<outDir>/last-pull.ir.json`.
+ *
+ * quick-260513-l2q (CONTEXT.md D-21 / §Where the value lands): `fileId` is
+ * now interpolated as a single-quoted literal. The `process.env.FIGMA_FILE_ID!`
+ * placeholder is GONE for newly-scaffolded configs because the id is NOT a
+ * secret — only `FIGMA_TOKEN` stays env-only (D4-21 / Phase 4 secrets-never-
+ * on-disk posture). The `init` prompt (or `--file-id` flag) resolves the id
+ * up front, so users no longer hit a Figma-API failure at pull time just
+ * because `FIGMA_FILE_ID` was not exported in their shell.
+ *
+ * Threat note (T-l2q-01): `args.fileId` is user input that flows into the
+ * single-quoted TS literal. Canonical Figma ids are alphanumeric (no `'` /
+ * `\\` / newline hazard); the scaffolded file is TypeScript (not a shell
+ * command), so worst-case adversarial input produces a TS syntax error the
+ * user immediately sees on `pnpm build`. Matches the existing posture for
+ * `sourceForFile` / `sourceForVariables` which interpolate user-controlled
+ * strings without escaping. Disposition: accept (see plan §threat_model).
  *
  * The string is designed to be human-readable and editable post-init —
  * users get sensible commented-out built-in transforms they can uncomment.
@@ -35,18 +45,16 @@
 export interface BuildDesignspecConfigTemplateArgs {
   /**
    * Resolved Figma file id (canonical bare form, extracted from URL or
-   * passed through verbatim by `parseFigmaUrl`). quick-260513-l2q baked
-   * the id into the scaffolded literal — see CONTEXT.md §Where the value
-   * lands (D-21 keeps FIGMA_TOKEN env-only; the id is NOT a secret, so it
-   * can live in the config file).
+   * passed through verbatim by `parseFigmaUrl`). quick-260513-l2q
+   * (CONTEXT.md §Where the value lands): interpolated as a single-quoted
+   * literal so the scaffolded config works without `FIGMA_FILE_ID` ever
+   * being exported in the user's shell. D-21 keeps `FIGMA_TOKEN` env-only;
+   * the id is NOT a secret.
    *
-   * GREEN-phase note: this field is REQUIRED once the template body
-   * interpolates `fileId: '${args.fileId}',`. The RED-phase signature
-   * accepts it as optional so existing `__testAnswers` callsites in
-   * `init.test.ts` can be extended in a single commit without breaking
-   * the workspace typecheck pre-commit hook.
+   * Listed first so the user mental model maps cleanly: identify the file,
+   * then decide how to fetch it.
    */
-  fileId?: string
+  fileId: string
   /** Per-artifact source for `file.json` (D-15, D-24). */
   sourceForFile: 'plugin' | 'rest'
   /** Per-artifact source for `variables.json` (D-15, D-24). */
@@ -61,7 +69,7 @@ import { styleDictionaryEmitter } from 'designspec/style-dictionary'
 
 export default defineConfig({
   source: figmaSource({
-    fileId: process.env.FIGMA_FILE_ID!,
+    fileId: '${args.fileId}',
     source: {
       file: '${args.sourceForFile}',
       variables: '${args.sourceForVariables}',

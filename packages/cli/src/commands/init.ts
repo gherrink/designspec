@@ -182,6 +182,14 @@ function isInteractive(): boolean {
 }
 
 interface ResolvedAnswers {
+  /**
+   * quick-260513-l2q: resolved Figma file id (canonical bare form). The
+   * template builder interpolates this as a single-quoted literal into the
+   * scaffolded `designspec.config.ts`. Task 2 GREEN threads it through the
+   * test seam; Task 3 GREEN adds the production-path resolution (prompt
+   * + `--file-id` flag + `parseFigmaUrl` extraction).
+   */
+  fileId: string
   sourceForFile: 'plugin' | 'rest'
   sourceForVariables: 'plugin' | 'rest'
   commitArtifacts: 'yes' | 'no'
@@ -205,9 +213,23 @@ interface ResolvedAnswers {
  *      commit-artifacts (default `false` per D-24).
  */
 async function gatherAnswers(opts: InitOptions): Promise<ResolvedAnswers> {
+  // quick-260513-l2q Task 2 GREEN minimum-viable wiring: a transitional
+  // placeholder id is used whenever the caller does NOT supply a `fileId`
+  // through the test seam. Task 3 GREEN replaces the placeholder with the
+  // resolved prompt / `--file-id` flag value and tightens the seam to
+  // require `fileId`. The placeholder is intentionally NOT a valid Figma id
+  // — it surfaces immediately as a 404 at pull time, which is the right UX
+  // for the brief window between Task 2 and Task 3.
+  const TRANSITIONAL_FILE_ID_PLACEHOLDER = 'PLACEHOLDER_FILE_ID_TASK3_PENDING'
+
   // 1. Test seam — wins outright (D-28).
   if (opts.__testAnswers !== undefined) {
-    return { ...opts.__testAnswers }
+    return {
+      fileId: opts.__testAnswers.fileId ?? TRANSITIONAL_FILE_ID_PLACEHOLDER,
+      sourceForFile: opts.__testAnswers.sourceForFile,
+      sourceForVariables: opts.__testAnswers.sourceForVariables,
+      commitArtifacts: opts.__testAnswers.commitArtifacts,
+    }
   }
 
   // 2/3. Non-TTY flag path validation (D-27). Validate enum values FIRST
@@ -226,6 +248,7 @@ async function gatherAnswers(opts: InitOptions): Promise<ResolvedAnswers> {
 
   if (flagsAllSet) {
     return {
+      fileId: TRANSITIONAL_FILE_ID_PLACEHOLDER,
       sourceForFile: opts.sourceForFile!,
       sourceForVariables: opts.sourceForVariables!,
       commitArtifacts: opts.commitArtifacts!,
@@ -282,6 +305,7 @@ async function gatherAnswers(opts: InitOptions): Promise<ResolvedAnswers> {
   })
 
   return {
+    fileId: TRANSITIONAL_FILE_ID_PLACEHOLDER,
     sourceForFile: sourcePref,
     sourceForVariables: sourcePref,
     commitArtifacts: commit ? 'yes' : 'no',
@@ -393,6 +417,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     {
       name: 'designspec.config.ts',
       content: buildDesignspecConfigTemplate({
+        fileId: answers.fileId,
         sourceForFile: answers.sourceForFile,
         sourceForVariables: answers.sourceForVariables,
       }),
