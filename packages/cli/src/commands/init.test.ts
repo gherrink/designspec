@@ -277,6 +277,8 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
         'plugin',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       const stderr = stderrChunks.join('')
       expect(stderr).toContain('--config has no effect on `init`')
@@ -318,6 +320,8 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
         'plugin',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       const stderr = stderrChunks.join('')
       expect(stderr).not.toContain('--config has no effect')
@@ -356,6 +360,8 @@ describe('registerInitCommand (commander wiring — Pitfall 2)', () => {
           'plugin',
           '--commit-artifacts',
           'no',
+          '--file-id',
+          'TEST_FILE_ID_PLACEHOLDER',
         ]),
       ).rejects.toThrow(/init refused to overwrite/)
     }
@@ -464,6 +470,8 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
         'plugin',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       const stdout = stdoutChunks.join('')
       // Existing summary line is still present.
@@ -473,7 +481,10 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
       expect(stdout).toContain('file.json')
       expect(stdout).toContain('variables.json')
       expect(stdout).toContain('source.meta.json')
-      expect(stdout).toContain('FIGMA_FILE_ID')
+      // quick-260513-l2q: the guidance block's env-var reminder switches
+      // from `FIGMA_FILE_ID` (now in the config) to `FIGMA_TOKEN` (the
+      // only remaining env-var concern at pull time).
+      expect(stdout).toContain('FIGMA_TOKEN')
       expect(stdout).toContain('packages/figma-plugin/README.md')
     }
     finally {
@@ -502,12 +513,17 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
         'rest',
         '--commit-artifacts',
         'no',
+        '--file-id',
+        'TEST_FILE_ID_PLACEHOLDER',
       ])
       const stdout = stdoutChunks.join('')
       // Existing summary line still prints.
       expect(stdout).toContain('init complete')
       // Plugin-block content elements MUST NOT appear when both are rest.
-      expect(stdout).not.toContain('FIGMA_FILE_ID')
+      // quick-260513-l2q: the negative assertion follows the FIGMA_FILE_ID →
+      // FIGMA_TOKEN flip — the rest-only path emits NO plugin block, so
+      // neither env-var name should appear in stdout.
+      expect(stdout).not.toContain('FIGMA_TOKEN')
       expect(stdout).not.toContain('packages/figma-plugin/README.md')
     }
     finally {
@@ -541,6 +557,8 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
           'plugin',
           '--commit-artifacts',
           'no',
+          '--file-id',
+          'TEST_FILE_ID_PLACEHOLDER',
         ]),
       ).rejects.toThrow(/init refused to overwrite/)
       const stdout = stdoutChunks.join('')
@@ -548,12 +566,121 @@ describe('registerInitCommand (plugin guidance block — quick-260513-jh0)', () 
       expect(stdout).toContain('init complete')
       expect(stdout).toContain('skipped — use --force to overwrite')
       // The plugin block was written before the throw — user keeps the pointer.
-      expect(stdout).toContain('FIGMA_FILE_ID')
+      // quick-260513-l2q: assert FIGMA_TOKEN (config now owns FIGMA_FILE_ID).
+      expect(stdout).toContain('FIGMA_TOKEN')
       expect(stdout).toContain('packages/figma-plugin/README.md')
     }
     finally {
       process.chdir(origCwd)
       restore()
+    }
+  })
+})
+
+/**
+ * quick-260513-l2q: `--file-id <id|url>` non-TTY flag — joins the existing
+ * required triple (`--source-for-file`, `--source-for-variables`,
+ * `--commit-artifacts`) to make a required QUAD. CONTEXT.md §Non-TTY path
+ * locks this behaviour.
+ *
+ * Tests:
+ *   - bare id round-trips into the scaffolded config literal.
+ *   - URL input round-trips: the extractor pulls the id out of the URL and
+ *     bakes the canonical bare form into the config.
+ *   - partial-quad supply (missing --file-id) raises ConfigValidationError
+ *     with a message naming all four flags.
+ */
+describe('registerInitCommand (--file-id flag — quick-260513-l2q)', () => {
+  it('accepts a bare id via --file-id and bakes it into the scaffolded config', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await program.parseAsync([
+        'node',
+        'designspec',
+        'init',
+        '--source-for-file',
+        'plugin',
+        '--source-for-variables',
+        'plugin',
+        '--commit-artifacts',
+        'no',
+        '--file-id',
+        'aBcD1234EfGh',
+      ])
+      const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+      expect(content).toContain(`fileId: 'aBcD1234EfGh',`)
+      expect(content).not.toContain('process.env.FIGMA_FILE_ID')
+    }
+    finally {
+      process.chdir(origCwd)
+    }
+  })
+
+  it('accepts a Figma URL via --file-id and bakes the extracted id into the scaffolded config', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await program.parseAsync([
+        'node',
+        'designspec',
+        'init',
+        '--source-for-file',
+        'plugin',
+        '--source-for-variables',
+        'plugin',
+        '--commit-artifacts',
+        'no',
+        '--file-id',
+        'https://www.figma.com/file/aBcD1234EfGh/My-File',
+      ])
+      const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+      // The URL got parsed; the bare id (NOT the URL) is what landed in the
+      // literal — locks the parseFigmaUrl integration into runInit's path.
+      expect(content).toContain(`fileId: 'aBcD1234EfGh',`)
+      expect(content).not.toContain('https://www.figma.com')
+      expect(content).not.toContain('process.env.FIGMA_FILE_ID')
+    }
+    finally {
+      process.chdir(origCwd)
+    }
+  })
+
+  it('throws ConfigValidationError when --file-id is omitted but other non-TTY flags are present (partial-quad)', async () => {
+    const program = new Command()
+    program.exitOverride()
+    program.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    registerInitCommand(program)
+
+    const origCwd = process.cwd()
+    process.chdir(tmpDir)
+    try {
+      await expect(
+        program.parseAsync([
+          'node',
+          'designspec',
+          'init',
+          '--source-for-file',
+          'plugin',
+          '--source-for-variables',
+          'plugin',
+          '--commit-artifacts',
+          'no',
+        ]),
+      ).rejects.toThrow(/all four must be provided/)
+    }
+    finally {
+      process.chdir(origCwd)
     }
   })
 })
