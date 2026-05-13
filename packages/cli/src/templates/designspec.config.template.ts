@@ -33,6 +33,20 @@
  * users get sensible commented-out built-in transforms they can uncomment.
  */
 export interface BuildDesignspecConfigTemplateArgs {
+  /**
+   * Resolved Figma file id (canonical bare form, extracted from URL or
+   * passed through verbatim by `parseFigmaUrl`). quick-260513-l2q baked
+   * the id into the scaffolded literal — see CONTEXT.md §Where the value
+   * lands (D-21 keeps FIGMA_TOKEN env-only; the id is NOT a secret, so it
+   * can live in the config file).
+   *
+   * GREEN-phase note: this field is REQUIRED once the template body
+   * interpolates `fileId: '${args.fileId}',`. The RED-phase signature
+   * accepts it as optional so existing `__testAnswers` callsites in
+   * `init.test.ts` can be extended in a single commit without breaking
+   * the workspace typecheck pre-commit hook.
+   */
+  fileId?: string
   /** Per-artifact source for `file.json` (D-15, D-24). */
   sourceForFile: 'plugin' | 'rest'
   /** Per-artifact source for `variables.json` (D-15, D-24). */

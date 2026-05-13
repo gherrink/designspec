@@ -34,12 +34,21 @@ import { registerInitCommand, runInit } from './init.js'
  * scaffolding behaviour without dragging the new prompt UX into every
  * test.
  */
+/**
+ * quick-260513-l2q: the test seam now carries `fileId` alongside the existing
+ * triple — `init`'s prompt ladder asks for the Figma file id FIRST. The
+ * placeholder below mirrors what a user would paste (a 22-char hash); the
+ * scaffolded config interpolates it as a single-quoted literal so the
+ * `process.env.FIGMA_FILE_ID!` line is gone for newly-scaffolded configs.
+ */
 const DEFAULT_TEST_ANSWERS = {
+  fileId: 'TEST_FILE_ID_PLACEHOLDER' as const,
   sourceForFile: 'plugin' as const,
   sourceForVariables: 'plugin' as const,
   commitArtifacts: 'no' as const,
 }
 const SCAFFOLDED_CONFIG_DEFAULT = buildDesignspecConfigTemplate({
+  fileId: 'TEST_FILE_ID_PLACEHOLDER',
   sourceForFile: 'plugin',
   sourceForVariables: 'plugin',
 })
@@ -99,6 +108,44 @@ describe('runInit (happy path)', () => {
 
     expect(content).toBe(AGENT_MD_TEMPLATE)
     expect(content).toContain('designspec')
+  })
+
+  /**
+   * quick-260513-l2q: lock the new template-literal contract — the scaffolded
+   * config bakes the resolved Figma file id as a single-quoted literal and
+   * the `process.env.FIGMA_FILE_ID!` placeholder is fully gone. This is the
+   * single source of truth for the template-builder's new behaviour (the
+   * existing `expect(content).toBe(SCAFFOLDED_CONFIG_DEFAULT)` assertion
+   * keeps the byte-for-byte comparison; this test adds the targeted
+   * substring assertions so a future refactor of the template surface still
+   * surfaces the contract-level intent in test output).
+   */
+  it('writes designspec.config.ts with the literal fileId baked in (no FIGMA_FILE_ID placeholder)', async () => {
+    await runInit({ cwd: tmpDir, __testAnswers: DEFAULT_TEST_ANSWERS })
+    const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+
+    expect(content).toContain(`fileId: 'TEST_FILE_ID_PLACEHOLDER',`)
+    expect(content).not.toContain('process.env.FIGMA_FILE_ID')
+  })
+
+  /**
+   * quick-260513-l2q: cover the URL-through-template round-trip via the
+   * `__testAnswers` seam. The test passes a bare id (the seam bypasses the
+   * `parseFigmaUrl` extractor — that's task-3 territory); this case is the
+   * minimal proof that `runInit` threads `answers.fileId` into
+   * `buildDesignspecConfigTemplate` correctly. The full URL-input round-trip
+   * is covered by the `--file-id` flag tests at the bottom of the file.
+   */
+  it('passes fileId through to the scaffolded config when a different id is in __testAnswers', async () => {
+    await runInit({
+      cwd: tmpDir,
+      __testAnswers: { ...DEFAULT_TEST_ANSWERS, fileId: 'aBcD1234EfGh' },
+    })
+    const content = fs.readFileSync(path.join(tmpDir, 'designspec.config.ts'), 'utf8')
+
+    expect(content).toContain(`fileId: 'aBcD1234EfGh',`)
+    expect(content).not.toContain('TEST_FILE_ID_PLACEHOLDER')
+    expect(content).not.toContain('process.env.FIGMA_FILE_ID')
   })
 })
 
@@ -335,6 +382,7 @@ describe('runInit (sourcedFromPlugin flag — quick-260513-jh0)', () => {
     const result = await runInit({
       cwd: tmpDir,
       __testAnswers: {
+        fileId: 'TEST_FILE_ID_PLACEHOLDER',
         sourceForFile: 'plugin',
         sourceForVariables: 'plugin',
         commitArtifacts: 'no',
@@ -347,6 +395,7 @@ describe('runInit (sourcedFromPlugin flag — quick-260513-jh0)', () => {
     const result = await runInit({
       cwd: tmpDir,
       __testAnswers: {
+        fileId: 'TEST_FILE_ID_PLACEHOLDER',
         sourceForFile: 'rest',
         sourceForVariables: 'rest',
         commitArtifacts: 'no',
@@ -359,6 +408,7 @@ describe('runInit (sourcedFromPlugin flag — quick-260513-jh0)', () => {
     const result = await runInit({
       cwd: tmpDir,
       __testAnswers: {
+        fileId: 'TEST_FILE_ID_PLACEHOLDER',
         sourceForFile: 'plugin',
         sourceForVariables: 'rest',
         commitArtifacts: 'no',

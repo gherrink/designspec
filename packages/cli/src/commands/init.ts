@@ -102,8 +102,14 @@ export interface InitOptions {
    * Test seam (D-28) — mirrors the `__testConfig` pattern at
    * `packages/cli/src/commands/pull.ts:86-89`. When set, fully bypasses
    * prompts AND flag checks; production callers never provide this.
+   *
+   * quick-260513-l2q: the seam gains a `fileId` field. RED commit keeps it
+   * optional so the template `BuildDesignspecConfigTemplateArgs.fileId`
+   * (also optional during RED) round-trips cleanly. Task 3's GREEN commit
+   * tightens both to required and wires the resolution ladder.
    */
   __testAnswers?: {
+    fileId?: string
     sourceForFile: 'plugin' | 'rest'
     sourceForVariables: 'plugin' | 'rest'
     commitArtifacts: 'yes' | 'no'
