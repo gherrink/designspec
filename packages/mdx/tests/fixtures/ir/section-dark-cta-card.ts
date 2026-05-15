@@ -85,13 +85,32 @@ export const sectionDarkCtaCard = {
             tokens: [{ property: 'color', tokenName: 'text.inverse-muted' }],
           },
           {
+            // Phase 08.3 / Plan 05 — Button instance overrides expanded to
+            // mirror the real Figma source `componentProperties` shape at
+            // sandbox/smoketest/.designspec/figma/file.json id `180:769`:
+            //   - 3 VARIANT axes (variant=primary, size=s, state=default)
+            //   - 1 TEXT (label="Jetzt Strategie festlegen")
+            //   - 2 BOOLEAN (icon-leading=false, icon-trailing=true)
+            //   - 2 INSTANCE_SWAP (both → 38:4 which resolves to 'icon/chevron-right')
+            // Per RESEARCH Q1: tag stays `<Button>` because layer name matches
+            // componentName (no `component-name=""` identity attr emitted).
+            // Per D8.3-04: emitter drops the InstanceNode.tokens at render time,
+            // so the IR retains `tokens` (extractor invariant per D-10 /
+            // quick-260515-lzw) but the golden's <Button> line carries no
+            // `background=` attribute.
             kind: 'instance',
             id: '180:3',
             name: 'Button',
             componentName: 'Button',
             overrides: {
-              icon: 'chevron-left',
-              text: 'Jetzt Strategie festlegen',
+              'icon-leading': 'false',
+              'icon-leading-instance': 'icon/chevron-right',
+              'icon-trailing': 'true',
+              'icon-trailing-instance': 'icon/chevron-right',
+              'label': 'Jetzt Strategie festlegen',
+              'size': 's',
+              'state': 'default',
+              'variant': 'primary',
             },
             tokens: [{ property: 'background', tokenName: 'action.primary.background' }],
           },
