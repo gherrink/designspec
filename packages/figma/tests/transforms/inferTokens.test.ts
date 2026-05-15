@@ -65,6 +65,11 @@ describe('inferTokens (D4-10, D4-11)', () => {
         tokensUsed: [{ property: 'background', tokenName: 'color.brand.primary' }],
         variants: null,
         notes: [],
+        // Phase 08.2 Plan 01 / D-01: Component.tree REQUIRED. Atomic-component
+        // shape (D-30): single-root ElementNode with no children — matches the
+        // Avatar pattern from D10-09. Plan 03's collapse pass would leave this
+        // root as-is per D-15 ("the root node of a Component is NEVER collapsed").
+        tree: { kind: 'element', id: '1:1', name: 'Card', children: [] },
       }],
     }
     const out = inferTokens({ exact: true })(ir, makeStubCtx())

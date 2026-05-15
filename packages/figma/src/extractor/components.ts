@@ -111,50 +111,6 @@ function walk(
 }
 
 /**
- * Collect INSTANCE-typed descendants of a COMPONENT / COMPONENT_SET root
- * (D8-04). Walks `node.children` recursively, collecting every node whose
- * `type === 'INSTANCE'` into a flat list (caller resolves and dedupes).
- *
- * **Slot-boundary stop rule** (D8-04 + ADR-0008 § Scope contract): when the
- * walker encounters a child whose `type === 'SLOT'`, it does NOT descend into
- * the slot's default content. INSTANCEs that appear inside slot default
- * children are deliberately excluded — slots represent user-overridable
- * regions that may carry arbitrary content at consumer sites, and including
- * the default content's instances would re-introduce the descendant-leak
- * failure mode ADR-0008 is designed to prevent.
- *
- * INSTANCEs themselves are leaves at the v1 grammar level — once collected
- * we do NOT recurse into their internal structure (their composition is the
- * referenced component's concern, not the host's).
- *
- * Pure function: no mutation of input; no resolver lookup (caller does the
- * `componentKeyToName.get(...)` resolution). Returns instances in DOCUMENT
- * order; caller is responsible for sort + dedup.
- */
-export function collectInstanceDescendants(node: FigmaNodeBase): FigmaNodeBase[] {
-  const out: FigmaNodeBase[] = []
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) collectInstancesWalk(child, out)
-  }
-  return out
-}
-
-function collectInstancesWalk(node: FigmaNodeBase, out: FigmaNodeBase[]): void {
-  // Slot-boundary stop (D8-04): do NOT descend into slot default content.
-  if (node.type === 'SLOT')
-    return
-  if (node.type === 'INSTANCE') {
-    out.push(node)
-    // v1 grammar: INSTANCEs are leaves. Their internal structure belongs to
-    // the referenced component, not the host.
-    return
-  }
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) collectInstancesWalk(child, out)
-  }
-}
-
-/**
  * Build the Pass-1 `componentKey → Component.name` lookup (D4-09 step 4, D4-16).
  *
  * Reads from `response.components` Record (metadata only — Pitfall 4) so the

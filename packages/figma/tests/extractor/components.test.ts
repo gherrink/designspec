@@ -274,20 +274,44 @@ describe('buildComponentKeyToName (D4-09 step 4 / Pass 1 lookup, Pitfall 4 + 7)'
 })
 
 /**
- * Composition extraction (D8-04): COMPONENT/COMPONENT_SET nodes are walked
- * recursively; every INSTANCE-typed descendant is resolved against the
- * componentKeyToName lookup; the resulting names are deduplicated, sorted
- * alphabetically, and assigned to `Component.composition`. The walker STOPS
- * at SLOT boundaries — instances inside slot default content are NOT collected
- * (per ADR-0008 Scope contract + D8-04). Unresolved INSTANCE references emit
- * a warn Issue carrying source: 'source' (stamped at the figma-adapter boundary
- * via routeIssue → ctx.log.warn).
+ * Composition derivation via tree walk (Phase 08.2 D-01 / D-32).
  *
- * Tests assemble synthetic FigmaComponentNode trees inline so the walker /
- * resolver behavior is exercised end-to-end through `normalizeComponent`,
- * which is the consumer responsible for populating composition.
+ * Per Phase 08.2 D-01 the standalone `Component.composition: string[]` field
+ * is REMOVED from the IR. Composition is now derived ON DEMAND by walking
+ * `component.tree` and collecting every `InstanceNode.componentName`
+ * (D-32 — performed at emit time inside `mdx/render.ts`'s
+ * `buildFrontmatterValue`). These tests verify the SOURCE-side contract:
+ * `normalizeComponent` populates `Component.tree` with the InstanceNodes
+ * downstream consumers will need, and the SLOT-boundary stop (D-08) is
+ * honored — instances inside slot default content do NOT appear in the tree.
+ *
+ * Out-of-scope INSTANCE references (componentKey not in
+ * `componentKeyToName`) fall through to InstanceNode.componentName === the
+ * raw figma name (extractor/tree.ts default branch). The dedicated
+ * out-of-scope warn Issue (D8-04 / extractComposition) is REMOVED — the
+ * composition warn was specific to the flat string[] roll-up; per D10-04 the
+ * walker is the single source of truth and out-of-scope INSTANCEs surface as
+ * tree nodes carrying the raw name.
  */
-describe('composition extraction (D8-04)', () => {
+function deriveCompositionFromTree(tree: import('@designspec/core').TreeNode): string[] {
+  // Walk DFS pre-order, collect InstanceNode.componentName, dedup via Set,
+  // sort alphabetical — mirrors Plan 04 D-32's emit-time derivation.
+  const names = new Set<string>()
+  walk(tree)
+  function walk(node: import('@designspec/core').TreeNode): void {
+    if (node.kind === 'instance') {
+      names.add(node.componentName)
+      return
+    }
+    if (node.kind === 'element') {
+      for (const c of node.children) walk(c)
+    }
+    // text/slot: leaves
+  }
+  return [...names].sort()
+}
+
+describe('tree-derived composition (Phase 08.2 D-01 / D-32; supersedes D8-04 extractComposition)', () => {
   /** Build a minimal componentKeyToName lookup that resolves the two leaves used by the happy-path tests. */
   function lookupWithLeaves(): Map<string, string> {
     const m = new Map<string, string>()
@@ -317,7 +341,7 @@ describe('composition extraction (D8-04)', () => {
     } as FigmaComponentNode
   }
 
-  it('test 6: alphabetizes composition (two INSTANCE descendants → ["IconButton", "Logo"])', () => {
+  it('test 6 (D-32 derive at consumer): tree-walk derives ["IconButton", "Logo"] from two INSTANCE descendants', () => {
     const node = makeComponentWithTwoInstances()
     const { logger } = silentLogger()
     const { component } = normalizeComponent(
@@ -328,10 +352,10 @@ describe('composition extraction (D8-04)', () => {
       emptyMeta(),
       logger,
     )
-    expect(component.composition).toEqual(['IconButton', 'Logo'])
+    expect(deriveCompositionFromTree(component.tree)).toEqual(['IconButton', 'Logo'])
   })
 
-  it('test 7: deduplicates composition by name (two INSTANCEs of same key → ["Logo"])', () => {
+  it('test 7 (D-32 dedup): two INSTANCEs of same componentName collapse to ["Logo"] in the derived list', () => {
     const node: FigmaComponentNode = {
       id: '2:1',
       key: 'host-dupe-key',
@@ -352,14 +376,16 @@ describe('composition extraction (D8-04)', () => {
       emptyMeta(),
       logger,
     )
-    expect(component.composition).toEqual(['Logo'])
+    // Tree carries BOTH InstanceNodes (per D-10/D-32: the walker is the
+    // single source of truth; dedup happens at the derive-time consumer).
+    const root = component.tree as import('@designspec/core').ElementNode
+    const instances = root.children.filter(c => c.kind === 'instance')
+    expect(instances.length).toBe(2)
+    // Derived composition dedups by componentName.
+    expect(deriveCompositionFromTree(component.tree)).toEqual(['Logo'])
   })
 
-  it('test 8: stops at SLOT boundaries — INSTANCE inside slot default content is NOT collected', () => {
-    // The host COMPONENT has ONE direct INSTANCE descendant (Logo) and a SLOT
-    // child whose own default content contains another INSTANCE (IconButton).
-    // Per D8-04 the walker must NOT descend into the slot — composition is
-    // ["Logo"] only.
+  it('test 8 (D-08 SLOT boundary): INSTANCE inside slot default content is NOT in the tree (so derived composition is ["Logo"])', () => {
     const node: FigmaComponentNode = {
       id: '3:1',
       key: 'host-slotted-key',
@@ -387,12 +413,20 @@ describe('composition extraction (D8-04)', () => {
       emptyMeta(),
       logger,
     )
-    expect(component.composition).toEqual(['Logo'])
-    // Defensive: nested INSTANCE must NOT have leaked into composition.
-    expect(component.composition).not.toContain('IconButton')
+    expect(deriveCompositionFromTree(component.tree)).toEqual(['Logo'])
+    expect(deriveCompositionFromTree(component.tree)).not.toContain('IconButton')
+    // Defensive: SlotNode is in the tree but carries NO children (D-08 boundary stop).
+    const root = component.tree as import('@designspec/core').ElementNode
+    const slot = root.children.find(c => c.kind === 'slot')
+    expect(slot).toBeDefined()
+    expect((slot as unknown as { children?: unknown }).children).toBeUndefined()
   })
 
-  it('test 9: unresolved INSTANCE componentKey emits one warn Issue (out-of-scope reference)', () => {
+  it('test 9 (D-08 fallback for unresolved INSTANCE): unresolved componentKey → InstanceNode.componentName falls back to the raw figma name (no warn Issue at extract time)', () => {
+    // Per Phase 08.2 D-01: the standalone D8-04 extractComposition warn for
+    // out-of-scope INSTANCE references is REMOVED. The walker is the single
+    // source of truth (D10-04); unresolved INSTANCEs surface in the tree
+    // carrying the raw figma name so downstream validators can flag them.
     const node: FigmaComponentNode = {
       id: '4:1',
       key: 'host-unresolved-key',
@@ -412,22 +446,18 @@ describe('composition extraction (D8-04)', () => {
       emptyMeta(),
       logger,
     )
-    // Unresolved key is dropped from composition entirely.
-    expect(component.composition).toEqual([])
-    // A warn-severity Issue was raised mentioning the unresolved key. The
-    // normalizer returns issues as Omit<Issue, 'source'>[] — the caller
-    // (defaultNormalizer) stamps source:'source' via routeIssue per D4-29.
+    // The InstanceNode IS in the tree, with componentName === raw figma name.
+    const root = component.tree as import('@designspec/core').ElementNode
+    const phantom = root.children.find(c => c.kind === 'instance') as import('@designspec/core').InstanceNode
+    expect(phantom).toBeDefined()
+    expect(phantom.componentName).toBe('Phantom')
+    // No phantom-key composition warn — that issue category is REMOVED by D-01.
     const composeWarns = issues.filter(i => i.severity === 'warn' && i.message.includes('phantom-key'))
-    expect(composeWarns.length).toBe(1)
-    expect(composeWarns[0]!.message).toMatch(/out-of-scope/)
-    // Capture the logger surface too (defensive — confirms routing path used by callers).
-    // We intentionally don't assert anything specific via captured here because
-    // normalizeComponent does not route through `log.warn` directly for this
-    // particular issue category (it accumulates onto `issues` for the caller).
+    expect(composeWarns.length).toBe(0)
     expect(Array.isArray(captured)).toBe(true)
   })
 
-  it('test 10: zero INSTANCE descendants → composition: []', () => {
+  it('test 10 (D-32 atomic): zero INSTANCE descendants → derived composition is []', () => {
     const node: FigmaComponentNode = {
       id: '5:1',
       key: 'host-atomic-key',
@@ -450,6 +480,6 @@ describe('composition extraction (D8-04)', () => {
       emptyMeta(),
       logger,
     )
-    expect(component.composition).toEqual([])
+    expect(deriveCompositionFromTree(component.tree)).toEqual([])
   })
 })

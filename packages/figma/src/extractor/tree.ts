@@ -100,12 +100,19 @@ function walkNode(
     }
 
     case 'INSTANCE': {
-      // INSTANCE leaf — resolve componentName via the lookup. `componentId`
-      // is INSTANCE-specific and not declared on FigmaNodeBase (D4-04 minimal
-      // surface), so we cast through `unknown` (matches the pattern at
-      // `normalizer/components.ts:96`).
-      const compId = (node as unknown as { componentId?: unknown }).componentId
-      const compKey = typeof compId === 'string' ? compId : ''
+      // INSTANCE leaf — resolve componentName via the lookup. The figma REST
+      // and plugin paths disagree on field names; mirror `readInstanceKey`
+      // (formerly at `normalizer/components.ts:95-102`): prefer `componentKey`
+      // (cross-file-stable hash; Pitfall 7) and fall back to `componentId`
+      // (in-file numeric id). Cast through `unknown` since neither field is
+      // declared on FigmaNodeBase (D4-04 minimal surface).
+      const raw = node as unknown as { componentKey?: unknown, componentId?: unknown }
+      const compKey
+        = typeof raw.componentKey === 'string' && raw.componentKey.length > 0
+          ? raw.componentKey
+          : typeof raw.componentId === 'string'
+            ? raw.componentId
+            : ''
       const componentName = ctx.componentKeyToName.get(compKey) ?? node.name
       const instance: InstanceNode = {
         kind: 'instance',

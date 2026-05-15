@@ -27,6 +27,12 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
     expect(component.source.nodeId).toBe(cardEntry.node.id)
     expect(component.variants).toBe(null)
     expect(component.notes).toEqual([])
+    // Phase 08.2 Plan 02 (D-01 / D-06): Component.tree is REQUIRED. The
+    // walker always returns a single root; for COMPONENT inputs the root
+    // is always an ElementNode (TEXT/INSTANCE/SLOT roots are unusual and
+    // would still be the verbatim returned shape).
+    expect(component.tree).toBeDefined()
+    expect(component.tree.kind).toBe('element')
   })
 
   it('test 2: name normalized via normalizeComponentName (strips trailing =…)', () => {
