@@ -342,4 +342,124 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
     expect(/multi-axis variant set/i.test(r.fileContent)).toBe(false)
     expect(/v1 single-axis/i.test(r.fileContent)).toBe(false)
   })
+
+  /**
+   * quick-260515-h0l: per-cell `## Tokens` rendering — variant-set Components
+   * now emit nested headings (`### variant=...` / `#### size=...` /
+   * `##### state=...`) with per-cell ASCII-sorted bullet lists instead of
+   * the legacy flat groupTokens() buckets. Cells absent from entries OR
+   * whose entries[cellKey].tokensUsed is empty are SKIPPED — no empty
+   * leaf headings.
+   */
+  describe('per-cell ## Tokens rendering (quick-260515-h0l Task 2)', () => {
+    /** Slice the `## Tokens` section out of the rendered file (Tokens → Notes / Source). */
+    function tokensSlice(fileContent: string): string {
+      const start = fileContent.indexOf('## Tokens')
+      if (start === -1)
+        return ''
+      // Tokens is followed by either `## Notes` or `## Source` (always one of these).
+      const notesIdx = fileContent.indexOf('## Notes', start)
+      const sourceIdx = fileContent.indexOf('## Source', start)
+      const end = notesIdx !== -1 ? notesIdx : sourceIdx
+      return end !== -1 ? fileContent.slice(start, end) : fileContent.slice(start)
+    }
+
+    it('test 1 — nested ## Tokens layout: ### variant= / #### size= / ##### state= with per-cell bullet (D8-18 / quick-260515-h0l)', () => {
+      const r = renderComponent({
+        component: multiButtonComponent,
+        source: strippedMulti.source,
+        schemaVersion: 1,
+      })
+      // ## Tokens H2 wrapper preserved.
+      expect(r.fileContent).toMatch(/^## Tokens$/m)
+      // Nested headings — outermost ### variant=, inner #### size=, leaf ##### state=.
+      expect(r.fileContent).toMatch(/^### variant=primary$/m)
+      expect(r.fileContent).toMatch(/^#### size=l$/m)
+      expect(r.fileContent).toMatch(/^##### state=hover$/m)
+      expect(r.fileContent).toMatch(/^##### state=default$/m)
+      // Per-cell bullet under the primary/l/hover leaf.
+      expect(r.fileContent).toContain('- `background` → `action.primary.background-hover`')
+      // Multi-token cell (primary/l/default): both bullets present, ASCII-sorted by property.
+      const slice = tokensSlice(r.fileContent)
+      const bgIdx = slice.indexOf('- `background` → `action.primary.background`')
+      const textIdx = slice.indexOf('- `text` → `action.primary.text`')
+      expect(bgIdx).toBeGreaterThan(-1)
+      expect(textIdx).toBeGreaterThan(-1)
+      expect(bgIdx).toBeLessThan(textIdx) // background < text ASCII-sorted.
+    })
+
+    it('test 2 — no `**Color**` / `**Spacing**` / `**Other**` bucket headings inside the multi-axis ## Tokens section', () => {
+      const r = renderComponent({
+        component: multiButtonComponent,
+        source: strippedMulti.source,
+        schemaVersion: 1,
+      })
+      const slice = tokensSlice(r.fileContent)
+      // groupTokens() buckets MUST NOT appear at variant-set leaves — each
+      // cell partitions semantically; an extra heading layer is overkill.
+      expect(slice).not.toMatch(/^\*\*Color\*\*$/m)
+      expect(slice).not.toMatch(/^\*\*Spacing\*\*$/m)
+      expect(slice).not.toMatch(/^\*\*Typography\*\*$/m)
+      expect(slice).not.toMatch(/^\*\*Border\*\*$/m)
+      expect(slice).not.toMatch(/^\*\*Effect\*\*$/m)
+      expect(slice).not.toMatch(/^\*\*Other\*\*$/m)
+    })
+
+    it('test 3 — cell-iteration order: variants[axes[i].values] cartesian walk (### variant=primary precedes ### variant=secondary)', () => {
+      const r = renderComponent({
+        component: multiButtonComponent,
+        source: strippedMulti.source,
+        schemaVersion: 1,
+      })
+      // Walk axes[0].values in declared order: primary then secondary then
+      // tertiary then gradient. The fixture has 2 cells under primary and 1
+      // under secondary; both must surface in axis order, not entries-insert
+      // order or alphabetical order.
+      const primaryIdx = r.fileContent.indexOf('### variant=primary')
+      const secondaryIdx = r.fileContent.indexOf('### variant=secondary')
+      expect(primaryIdx).toBeGreaterThan(-1)
+      expect(secondaryIdx).toBeGreaterThan(-1)
+      expect(primaryIdx).toBeLessThan(secondaryIdx)
+    })
+
+    it('test 4 — absent cells skipped: state=focus has NO entry → no `##### state=focus` heading anywhere', () => {
+      const r = renderComponent({
+        component: multiButtonComponent,
+        source: strippedMulti.source,
+        schemaVersion: 1,
+      })
+      // The fixture populates only 3 cells; state=focus is never present.
+      expect(r.fileContent).not.toMatch(/^##### state=focus$/m)
+      // Whole subtrees with no populated leaves are also skipped — tertiary
+      // and gradient variants have no entries.
+      expect(r.fileContent).not.toMatch(/^### variant=tertiary$/m)
+      expect(r.fileContent).not.toMatch(/^### variant=gradient$/m)
+    })
+
+    it('test 5 — atomic single-button.mdx snapshot byte-identical: atomic Components still use groupTokens() `**Color**` buckets', () => {
+      // The pre-existing `single-button.mdx` snapshot exercises the ATOMIC
+      // path (variants populated with `tone` axis BUT entries is empty
+      // EXCEPT for a sparse override on description). After this change the
+      // atomic path MUST stay byte-identical — Component.tokensUsed renders
+      // through groupTokens() unchanged.
+      const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
+      expect(r.fileContent).toBe(readFixture('single-button.mdx'))
+      // Belt-and-braces: atomic output STILL contains `**Color**` bucket
+      // heading (the legacy groupTokens partition).
+      expect(r.fileContent).toMatch(/^\*\*Color\*\*$/m)
+    })
+
+    it('test 7 — renderNonDefaultCombinations filters tokensUsed-only entries: no `### Non-default combinations` for multi-axis Button', () => {
+      const r = renderComponent({
+        component: multiButtonComponent,
+        source: strippedMulti.source,
+        schemaVersion: 1,
+      })
+      // Fixture's entries carry ONLY `tokensUsed` as their override field.
+      // The sparse-overrides subsection must skip them (otherwise every cell
+      // surfaces twice: under ## Tokens AND under ### Non-default
+      // combinations — Pitfall 6 of RESEARCH.md).
+      expect(r.fileContent).not.toMatch(/^### Non-default combinations$/m)
+    })
+  })
 })

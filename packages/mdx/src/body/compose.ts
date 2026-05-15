@@ -87,9 +87,19 @@ export interface ComposeBodyResult {
  * For each entry in VariantMatrix.entries, emit `` - `{key}` — sparse override
  * on {fields} `` where fields = `Object.keys(entries[key]).join(', ')`.
  * Returns the empty string when entries is empty (caller omits the subsection).
+ *
+ * quick-260515-h0l: entries whose ONLY field is `tokensUsed` are FILTERED OUT
+ * — they surface via the nested `## Tokens` section, not the sparse-override
+ * placeholder. Without this filter, every variant-set cell would balloon the
+ * subsection (Pitfall 6 of RESEARCH.md).
  */
 function renderNonDefaultCombinations(entries: Record<string, Partial<SerializableComponent>>): string {
-  const keys = Object.keys(entries)
+  const keys = Object.keys(entries).filter((k) => {
+    const fields = Object.keys(entries[k] ?? {})
+    // Skip entries whose only override is tokensUsed — they surface via the
+    // nested `## Tokens` section (quick-260515-h0l).
+    return !(fields.length === 1 && fields[0] === 'tokensUsed')
+  })
   if (keys.length === 0)
     return ''
   const lines = ['### Non-default combinations']
@@ -101,20 +111,94 @@ function renderNonDefaultCombinations(entries: Record<string, Partial<Serializab
 }
 
 /**
- * D8-18 — Tokens section as a series of group-headed bullet lists.
- * Iterates `groupTokens(tokensUsed)` (Map order driven by GROUP_ORDER), emits
- * `**{label}**` followed by `- \`{property}\` → \`{tokenName}\`` bullets.
- * Groups separated by a single blank line. Returns the section body WITHOUT
- * the `## Tokens` heading — the caller wraps with the heading.
+ * quick-260515-h0l — render `## Tokens` body for a variant-set Component.
+ *
+ * Walks `variants.axes` outermost-to-innermost (cartesian product over
+ * `axes[i].values`), reconstructs cellKey as `${axis.name}=${axis.value}`
+ * joined by `,` (no spaces) in axes-index order, and looks up
+ * `entries[cellKey]?.tokensUsed`. Cells absent from entries OR with empty
+ * tokensUsed are SKIPPED — no empty leaf headings; whole subtrees with no
+ * populated leaves are pruned too.
+ *
+ * Heading depth: axes[0] → `###` (level 3 — under the caller's `## Tokens`),
+ * axes[1] → `####`, axes[2] → `#####`, etc. (`'#'.repeat(axisIdx + 3)`).
+ *
+ * Leaf bullets are ASCII-sorted by (property, tokenName) — matches stripForEmit
+ * precedent (D5-10).
+ *
+ * Pitfall 2 (RESEARCH.md): cellKey reconstruction MUST encode the SAME format
+ * as groupVariantsHelper's merge-side `.join(',')`. Drift → entries lookup
+ * returns undefined → leaves silently empty.
  */
-function renderTokensSection(tokensUsed: SerializableComponent['tokensUsed']): string {
-  const grouped = groupTokens(tokensUsed)
-  const groups: string[] = []
-  for (const [label, refs] of grouped) {
-    const bullets = refs.map(r => `- \`${r.property}\` → \`${r.tokenName}\``).join('\n')
-    groups.push(`**${label}**\n${bullets}`)
+function renderAxisLevel(
+  axes: NonNullable<SerializableComponent['variants']>['axes'],
+  entries: NonNullable<SerializableComponent['variants']>['entries'],
+  axisIdx: number,
+  prefix: Array<[string, string]>,
+): string {
+  const blocks: string[] = []
+  const axis = axes[axisIdx]!
+  for (const value of axis.values) {
+    const nextPrefix: Array<[string, string]> = [...prefix, [axis.name, value]]
+    if (axisIdx === axes.length - 1) {
+      // Leaf: build cellKey, look up entries, emit bullets if present.
+      const cellKey = nextPrefix.map(([n, v]) => `${n}=${v}`).join(',')
+      const cellTokens = entries[cellKey]?.tokensUsed ?? []
+      if (cellTokens.length === 0)
+        continue // skip absent / empty cells — no empty leaf headings
+      const heading = `${'#'.repeat(axisIdx + 3)} ${axis.name}=${value}`
+      // ASCII-strict (property, tokenName) tuple sort — matches stripForEmit.
+      const sorted = [...cellTokens].sort((a, b) => {
+        const pc = a.property < b.property ? -1 : a.property > b.property ? 1 : 0
+        return pc !== 0 ? pc : a.tokenName < b.tokenName ? -1 : a.tokenName > b.tokenName ? 1 : 0
+      })
+      const bullets = sorted.map(r => `- \`${r.property}\` → \`${r.tokenName}\``).join('\n')
+      blocks.push(`${heading}\n${bullets}`)
+    }
+    else {
+      const inner = renderAxisLevel(axes, entries, axisIdx + 1, nextPrefix)
+      if (inner.length === 0)
+        continue // skip subtree if no leaves under it
+      const heading = `${'#'.repeat(axisIdx + 3)} ${axis.name}=${value}`
+      blocks.push(`${heading}\n\n${inner}`)
+    }
   }
-  return groups.join('\n\n')
+  return blocks.join('\n\n')
+}
+
+/**
+ * D8-18 — Tokens section as a series of group-headed bullet lists (ATOMIC path),
+ * OR a nested-by-axis layout (VARIANT-SET path; quick-260515-h0l).
+ *
+ * Branching rule: variant-set Components with at least one populated
+ * `entries[*].tokensUsed` render the nested layout. Everything else
+ * (atomic Components, variant-set Components with all-empty per-cell entries)
+ * renders through the legacy groupTokens() flat layout — preserving the
+ * byte-identical single-button.mdx snapshot.
+ *
+ * Returns the section body WITHOUT the `## Tokens` heading — the caller
+ * wraps with the heading.
+ */
+function renderTokensSection(component: SerializableComponent): string {
+  const variants = component.variants
+  const hasNestedEntries = variants !== null
+    && variants.axes.length > 0
+    && Object.values(variants.entries).some(e => (e.tokensUsed ?? []).length > 0)
+
+  if (!hasNestedEntries) {
+    // Atomic path (or variant-set with no populated entries) — UNCHANGED.
+    // groupTokens() partitions by first-segment Color/Spacing/Typography/...
+    const grouped = groupTokens(component.tokensUsed)
+    const groups: string[] = []
+    for (const [label, refs] of grouped) {
+      const bullets = refs.map(r => `- \`${r.property}\` → \`${r.tokenName}\``).join('\n')
+      groups.push(`**${label}**\n${bullets}`)
+    }
+    return groups.join('\n\n')
+  }
+
+  // Variant-set path (quick-260515-h0l): nested-by-axis.
+  return renderAxisLevel(variants.axes, variants.entries, 0, [])
 }
 
 /**
@@ -162,9 +246,16 @@ function renderReferenceBlock(input: ComposeBodyInput): ReferenceBlockResult {
     sections.push(`## Slots\n\n${renderSlotsTable(component.slots).trimEnd()}`)
   }
 
-  // ## Tokens — grouped bullet list (D8-18)
-  if (component.tokensUsed.length > 0) {
-    sections.push(`## Tokens\n\n${renderTokensSection(component.tokensUsed)}`)
+  // ## Tokens — grouped bullet list (D8-18) for atomic Components, OR
+  // nested-by-axis layout for variant-set Components with populated
+  // entries[*].tokensUsed (quick-260515-h0l). Defensive omit-rule: render
+  // when EITHER the top-level union has tokens OR any entries cell carries
+  // tokens — for variant-set Components after the merge, the two cannot
+  // disagree on non-emptiness, but the guard protects future code.
+  const hasEntryTokens = component.variants !== null
+    && Object.values(component.variants.entries).some(e => (e.tokensUsed ?? []).length > 0)
+  if (component.tokensUsed.length > 0 || hasEntryTokens) {
+    sections.push(`## Tokens\n\n${renderTokensSection(component)}`)
   }
 
   // ## Notes (D8-17) — bullets per note in transform-author order.
@@ -266,8 +357,17 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
     ))
   }
 
+  // quick-260515-h0l: extend the scan to walk variants.entries[*].tokensUsed.
+  // Per-cell entries are a NEW token-bearing site introduced by per-cell
+  // token tracking — a delimiter inside an entries cell would otherwise land
+  // inside the delimited region and corrupt the splice on re-emit (Pitfall 4
+  // of RESEARCH.md).
   const tokenFieldsHit = c.tokensUsed.some(t =>
     containsDelimiter(t.property) || containsDelimiter(t.tokenName),
+  ) || (
+    c.variants !== null && Object.values(c.variants.entries).some(e =>
+      (e.tokensUsed ?? []).some(t => containsDelimiter(t.property) || containsDelimiter(t.tokenName)),
+    )
   )
   if (tokenFieldsHit) {
     issues.push(warn(

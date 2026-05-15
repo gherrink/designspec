@@ -36,7 +36,29 @@ export const multiAxisButton = {
           { name: 'size', values: ['s', 'm', 'l'], default: 'm' },
           { name: 'state', values: ['default', 'hover', 'focus'], default: 'default' },
         ],
-        entries: {},
+        // quick-260515-h0l: populate a representative subset of cells with
+        // per-cell tokensUsed. cellKey format = `${axis.name}=${axis.value}`
+        // segments joined by `,` (no spaces) in axes order. The render path
+        // walks `axes` cartesian-product and looks up entries[cellKey] —
+        // cells absent from this map (e.g. variant=tertiary,...) get skipped.
+        entries: {
+          'variant=primary,size=l,state=default': {
+            tokensUsed: [
+              { property: 'background', tokenName: 'action.primary.background' },
+              { property: 'text', tokenName: 'action.primary.text' },
+            ],
+          },
+          'variant=primary,size=l,state=hover': {
+            tokensUsed: [
+              { property: 'background', tokenName: 'action.primary.background-hover' },
+            ],
+          },
+          'variant=secondary,size=m,state=default': {
+            tokensUsed: [
+              { property: 'background', tokenName: 'action.secondary.background' },
+            ],
+          },
+        },
       },
       notes: [],
       composition: [],

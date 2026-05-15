@@ -74,7 +74,9 @@ function slugify(name: string): string {
  *   - notes: concatenated + deduplicated by exact-match string
  *   - variants: VariantMatrix with one Axis per `opts.into.axes` entry,
  *     in the same order; values per-axis deduped via Set in first-seen
- *     (post-sort) order; `entries` is `{}` (rich diffing still deferred).
+ *     (post-sort) order; `entries[cellKey].tokensUsed` populated per
+ *     sorted sibling (quick-260515-h0l) with cellKey = each AxisSpec's
+ *     `name=value` joined by `,` in opts.into.axes order.
  */
 export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, issues: Omit<Issue, 'source'>[] } {
   const issues: Omit<Issue, 'source'>[] = []
@@ -164,6 +166,37 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
     mergedAxes.push({ name: spec.name, values })
   }
 
+  // Per-cell entries population (quick-260515-h0l): for every sorted sibling,
+  // build a cellKey from `opts.into.axes` order and record that sibling's
+  // own `tokensUsed` under entries[cellKey]. Top-level `mergedTokensUsed`
+  // (above) remains the Set-deduped union — entries is purely additive
+  // provenance for MDX's per-cell `## Tokens` rendering. Inline
+  // `Partial<Component>` (no new exported VariantEntry type — zero
+  // public-surface drift; see RESEARCH §8).
+  //
+  // cellKey format is `${spec.name}=${spec.valueFromName(c)}` joined by `,`
+  // (no spaces) in opts.into.axes index order. Iterating opts.into.axes
+  // index-by-index (NOT figma-name segment order) is the ONLY way to keep
+  // segments aligned with mergedAxes — Pitfall 1 of RESEARCH.md.
+  //
+  // Defensive: a second-write to the same cellKey overwrites. After
+  // localeCompare sort the order is deterministic, so "last" wins
+  // deterministically. This state cannot occur from well-formed Figma data
+  // (key=value child names uniquely identify cells in a component set),
+  // but the shallow-copy makes the failure mode safe.
+  const entries: Record<string, Partial<Component>> = {}
+  for (const c of sorted) {
+    const segments: string[] = []
+    for (const spec of opts.into.axes) {
+      segments.push(`${spec.name}=${spec.valueFromName(c)}`)
+    }
+    const cellKey = segments.join(',')
+    // Shallow-copy the tokensUsed array — TokenReference values are immutable
+    // plain objects, but copying the array protects against future in-place
+    // mutation from downstream transforms.
+    entries[cellKey] = { tokensUsed: [...c.tokensUsed] }
+  }
+
   // D8-01 (Phase 8 Plan 01): merge composition arrays — concat + dedupe + sort.
   // Loose variants typically carry composition=[] (atomic siblings), but the merge
   // is defensive: if any sibling does carry sub-component refs, surface them in
@@ -191,7 +224,7 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
     // array even on the no-VARIANT path).
     variants: mergedAxes.length === 0
       ? null
-      : { axes: mergedAxes, entries: {} },
+      : { axes: mergedAxes, entries },
     notes: mergedNotes,
     composition: mergedComposition,
   }

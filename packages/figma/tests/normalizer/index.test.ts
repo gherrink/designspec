@@ -578,3 +578,222 @@ describe('per-axis variant default (D8-05)', () => {
     expect(button!.variants!.axes[0]!.default).toBeUndefined()
   })
 })
+
+/**
+ * Per-cell entries population end-to-end (quick-260515-h0l Task 3).
+ *
+ * REST-shape multi-axis fixture with per-child `boundVariables` on `fills`
+ * → after `defaultNormalizer`, `button.variants.entries[cellKey].tokensUsed`
+ * contains the expected dot-path token names for each populated cell. The
+ * figma adapter's `extractTokenRefs` walks `fills[0].boundVariables.color`
+ * (resolved via the tokenIdLookup); `groupVariantsHelper` then accumulates
+ * those per-child arrays into `entries[cellKey]` (Task 1).
+ *
+ * NO figma-side code changes — this is integration coverage of the
+ * core (Task 1) + figma extract + variables-resolution pipeline.
+ */
+describe('per-cell entries population end-to-end (quick-260515-h0l Task 3)', () => {
+  /**
+   * Build a 2-axis variant set (variant × state) with 4 children. Two of the
+   * 4 children carry `fills` with `boundVariables` so extractTokenRefs picks
+   * up their bound colors and threads them into `tokensUsed`. The cellKey
+   * format that the merge produces is `variant=...,state=...`.
+   *
+   * Bound variable ids point at the `variablesWithBindings` response below
+   * which maps them to dot-path names (`action/primary/background` →
+   * `action.primary.background` after the slash-to-dot rewrite).
+   */
+  function makeTwoAxisFixtureWithTokens(): GetFileResponse {
+    const variantCpd: Record<string, { type: 'VARIANT', defaultValue?: string, variantOptions?: string[] }> = {
+      Variant: { type: 'VARIANT', variantOptions: ['primary', 'secondary'], defaultValue: 'primary' },
+      State: { type: 'VARIANT', variantOptions: ['default', 'hover'], defaultValue: 'default' },
+    }
+
+    /** Helper: build a child node, optionally with a single bound fill color. */
+    function makeChild(
+      nodeId: string,
+      key: string,
+      name: string,
+      boundColorId: string | undefined,
+    ): FigmaComponentNode {
+      const node: Record<string, unknown> = {
+        id: nodeId,
+        key,
+        name,
+        type: 'COMPONENT',
+        componentPropertyDefinitions: {},
+        children: [],
+      }
+      if (boundColorId !== undefined) {
+        node.fills = [{
+          type: 'SOLID',
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: boundColorId } },
+        }]
+      }
+      return node as unknown as FigmaComponentNode
+    }
+
+    const childNodes: FigmaComponentNode[] = [
+      // primary/default: bound to action.primary.background
+      makeChild('4:101', 'btn-primary-default', 'Variant=primary, State=default', 'VariableID:1:1'),
+      // primary/hover: bound to action.primary.background-hover
+      makeChild('4:102', 'btn-primary-hover', 'Variant=primary, State=hover', 'VariableID:1:2'),
+      // secondary/default: no bound fill (empty tokensUsed)
+      makeChild('4:103', 'btn-secondary-default', 'Variant=secondary, State=default', undefined),
+      // secondary/hover: no bound fill (empty tokensUsed)
+      makeChild('4:104', 'btn-secondary-hover', 'Variant=secondary, State=hover', undefined),
+    ]
+
+    const componentsRecord: Record<string, { key: string, name: string, description: string, componentSetId: string }> = {}
+    for (const child of childNodes) {
+      componentsRecord[child.key] = { key: child.key, name: child.name, description: '', componentSetId: '4:10' }
+    }
+
+    return {
+      name: 'Two-Axis Fixture With Tokens',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      componentSets: {
+        'button-h0l-key': { key: 'button-h0l-key', name: 'Button', description: '' },
+      },
+      components: componentsRecord,
+      document: {
+        id: '0:0',
+        name: 'Document',
+        type: 'DOCUMENT',
+        children: [
+          {
+            id: '0:1',
+            name: 'Page 1',
+            type: 'CANVAS',
+            children: [
+              {
+                id: '4:10',
+                key: 'button-h0l-key',
+                name: 'Button',
+                type: 'COMPONENT_SET',
+                componentPropertyDefinitions: variantCpd,
+                children: childNodes,
+              } as unknown as FigmaComponentNode,
+            ],
+          },
+        ],
+      } as unknown as GetFileResponse['document'],
+    }
+  }
+
+  /** Build a same-shape fixture but with NO boundVariables on any child. */
+  function makeTwoAxisFixtureNoTokens(): GetFileResponse {
+    const fixture = makeTwoAxisFixtureWithTokens()
+    // Strip every child's `fills` so extractTokenRefs surfaces no tokens.
+    const setNode = (fixture.document.children![0] as FigmaComponentNode).children![0] as unknown as FigmaComponentNode
+    for (const child of setNode.children ?? []) {
+      const c = child as unknown as { fills?: unknown }
+      delete c.fills
+    }
+    return fixture
+  }
+
+  /**
+   * Variables response with 2 records mapping the bound ids to dot-path names.
+   * `normalizeTokens` rewrites slashes to dots so `action/primary/background`
+   * becomes `action.primary.background` in the tokenIdLookup.
+   */
+  function variablesWithBindings(): GetLocalVariablesResponse {
+    return {
+      status: 200,
+      error: false,
+      meta: {
+        variables: {
+          'VariableID:1:1': {
+            id: 'VariableID:1:1',
+            key: 'var-key-1-1',
+            name: 'action/primary/background',
+            resolvedType: 'COLOR',
+            valuesByMode: { 'mode-1': { r: 0, g: 0, b: 0, a: 1 } },
+            variableCollectionId: 'coll-1',
+          },
+          'VariableID:1:2': {
+            id: 'VariableID:1:2',
+            key: 'var-key-1-2',
+            name: 'action/primary/background-hover',
+            resolvedType: 'COLOR',
+            valuesByMode: { 'mode-1': { r: 0, g: 0, b: 0, a: 1 } },
+            variableCollectionId: 'coll-1',
+          },
+        },
+        variableCollections: {
+          'coll-1': {
+            id: 'coll-1',
+            key: 'coll-key-1',
+            name: 'action',
+            modes: [{ modeId: 'mode-1', name: 'Light' }],
+            defaultModeId: 'mode-1',
+          },
+        },
+      },
+    }
+  }
+
+  it('test 1 — per-child boundVariables flow into entries[cellKey].tokensUsed via extractTokenRefs → groupVariantsHelper', () => {
+    const fixture = makeTwoAxisFixtureWithTokens()
+    const { logger } = silentLogger()
+    const ir = defaultNormalizer(
+      { file: fixture, variables: variablesWithBindings(), fileId: 'test-h0l-tokens' },
+      logger,
+    )
+    const button = ir.components.find(c => c.name === 'Button')
+    expect(button).toBeDefined()
+    expect(button!.variants).not.toBeNull()
+    const entries = button!.variants!.entries
+    // cellKey format: "${name}=${value}" joined by "," in axes order
+    // (variant first, then state — cpd insertion order).
+    expect(entries['variant=primary,state=default']).toEqual({
+      tokensUsed: [
+        { property: 'background', tokenName: 'action.primary.background' },
+      ],
+    })
+    expect(entries['variant=primary,state=hover']).toEqual({
+      tokensUsed: [
+        { property: 'background', tokenName: 'action.primary.background-hover' },
+      ],
+    })
+    // Unbound children produce empty tokensUsed (but still present as cells).
+    expect(entries['variant=secondary,state=default']).toEqual({ tokensUsed: [] })
+    expect(entries['variant=secondary,state=hover']).toEqual({ tokensUsed: [] })
+  })
+
+  it('test 2 — top-level Component.tokensUsed contains the Set-deduped union of per-cell tokens', () => {
+    const fixture = makeTwoAxisFixtureWithTokens()
+    const { logger } = silentLogger()
+    const ir = defaultNormalizer(
+      { file: fixture, variables: variablesWithBindings(), fileId: 'test-h0l-union' },
+      logger,
+    )
+    const button = ir.components.find(c => c.name === 'Button')!
+    // 2 distinct (property, tokenName) tuples across all 4 cells.
+    expect(button.tokensUsed).toHaveLength(2)
+    expect(button.tokensUsed).toContainEqual({ property: 'background', tokenName: 'action.primary.background' })
+    expect(button.tokensUsed).toContainEqual({ property: 'background', tokenName: 'action.primary.background-hover' })
+  })
+
+  it('test 3 — defensive: zero boundVariables → every entries[cellKey].tokensUsed is empty AND top-level tokensUsed is empty', () => {
+    const fixture = makeTwoAxisFixtureNoTokens()
+    const { logger } = silentLogger()
+    const ir = defaultNormalizer(
+      { file: fixture, variables: variablesWithBindings(), fileId: 'test-h0l-empty' },
+      logger,
+    )
+    const button = ir.components.find(c => c.name === 'Button')!
+    expect(button.tokensUsed).toEqual([])
+    // entries are still present — one Partial<Component> per sorted sibling
+    // — but every tokensUsed array is empty.
+    const entries = button.variants!.entries
+    expect(Object.keys(entries)).toHaveLength(4)
+    for (const cellKey of Object.keys(entries)) {
+      expect(entries[cellKey]).toEqual({ tokensUsed: [] })
+    }
+  })
+})
