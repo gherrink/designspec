@@ -124,12 +124,14 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
     }
   }
 
-  // Merge tokensUsed by (property, tokenName) tuple.
+  // Merge tokensUsed by (property, tokenName, nodeName) tuple.
+  // Dedup tuple extended with nodeName (quick-260515-lzw) — matches
+  // extractTokenRefs and stripForEmit sort tertiary key.
   const seenTokens = new Set<string>()
   const mergedTokensUsed: typeof sorted[number]['tokensUsed'] = []
   for (const c of sorted) {
     for (const tu of c.tokensUsed) {
-      const key = `${tu.property}\x00${tu.tokenName}`
+      const key = `${tu.property}\x00${tu.tokenName}\x00${tu.nodeName ?? ''}`
       if (!seenTokens.has(key)) {
         seenTokens.add(key)
         mergedTokensUsed.push(tu)

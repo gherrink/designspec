@@ -226,6 +226,9 @@ describe('extractTokenRefs (D4-17, D4-18, D4-19, D4-20)', () => {
     const refs = extractTokenRefs(outer, idLookup, issues)
     expect(refs).toHaveLength(1)
     expect(refs[0]!.tokenName).toBe('color.brand.primary')
+    // quick-260515-lzw: descendant binding carries the originating child's
+    // `name` on the ref.
+    expect(refs[0]!.nodeName).toBe('Inner Frame')
   })
 
   it('test 8: bound id missing from lookup → warn + skip the binding', () => {
@@ -245,16 +248,22 @@ describe('extractTokenRefs (D4-17, D4-18, D4-19, D4-20)', () => {
     expect(warnIssue!.message).toContain('VariableID:99:99')
   })
 
-  it('test 9 (BUG 1 dedup): two descendant FRAMEs binding same (property, tokenName) → ONE TokenReference; first-seen order preserved', () => {
-    // Outer FRAME with three children:
-    //   1. Inner FRAME with strokes[0] bound to VariableID:1:1 (color.brand.primary) → property: 'border'
-    //   2. Inner FRAME with strokes[0] bound to VariableID:1:1 (same tuple) → duplicate; must be deduped
-    //   3. Inner FRAME with fills[0] bound to VariableID:2:1 (space.md) → property: 'background'
-    // Expected: refs.length === 1 for the border, plus 1 for the background = 2 total.
-    // Order must be [border, background] (first-seen), NOT swapped.
+  it('test 9 (BUG 1 dedup + quick-260515-lzw nodeName): same-named descendant siblings collapse via (property, tokenName, nodeName) tuple; distinct-named siblings stay separate', () => {
+    // Outer FRAME with three children — quick-260515-lzw extends the dedup
+    // tuple from (property, tokenName) to (property, tokenName, nodeName).
+    // Both ICON `shape` siblings bind strokes to the SAME variable AND share
+    // the SAME nodeName → ONE row. Sibling `C` binds a fills[0] to a
+    // distinct token → second row.
+    //
+    //   1. FRAME named 'shape' with strokes[0] → VariableID:1:1 → property: 'border', nodeName: 'shape'
+    //   2. FRAME named 'shape' with strokes[0] → VariableID:1:1 → DUPLICATE; must be deduped
+    //   3. FRAME named 'C' with fills[0] → VariableID:2:1 → property: 'background', nodeName: 'C'
+    //
+    // Expected: refs.length === 2. Order must be [border@shape, background@C]
+    // (first-seen), NOT swapped.
     const childA: FigmaNodeBase = {
       id: 'a',
-      name: 'A',
+      name: 'shape',
       type: 'FRAME',
       strokes: [
         {
@@ -266,7 +275,7 @@ describe('extractTokenRefs (D4-17, D4-18, D4-19, D4-20)', () => {
     }
     const childB: FigmaNodeBase = {
       id: 'b',
-      name: 'B',
+      name: 'shape',
       type: 'FRAME',
       strokes: [
         {
@@ -299,8 +308,10 @@ describe('extractTokenRefs (D4-17, D4-18, D4-19, D4-20)', () => {
     expect(refs).toHaveLength(2)
     expect(refs[0]!.property).toBe('border')
     expect(refs[0]!.tokenName).toBe('color.brand.primary')
+    expect(refs[0]!.nodeName).toBe('shape')
     expect(refs[1]!.property).toBe('background')
     expect(refs[1]!.tokenName).toBe('space.md')
+    expect(refs[1]!.nodeName).toBe('C')
   })
 
   it('test 10 (BUG 2 TEXT fills[0] → "color"): TEXT node fills[0] binding labeled "color", NOT "background"', () => {
@@ -365,5 +376,127 @@ describe('extractTokenRefs (D4-17, D4-18, D4-19, D4-20)', () => {
     expect(refs).toHaveLength(2)
     expect(refs[0]!.property).toBe('color')
     expect(refs[1]!.property).toBe('fills[1].color')
+  })
+
+  it('test 13 (quick-260515-lzw: root binding has NO nodeName): COMPONENT entry node binding emits ref without `nodeName` key (literal-omission, not undefined-property)', () => {
+    // Single COMPONENT node with a bound fill on its own fills[0]; no
+    // children. The OUTER walker call stamps nodeName=undefined, and the
+    // spread-conditional pattern keeps the ref literally free of a
+    // `nodeName` key — `'nodeName' in ref` is false.
+    const node: FigmaNodeBase = {
+      id: 'root',
+      name: 'Button',
+      type: 'COMPONENT',
+      fills: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const issues: Omit<Issue, 'source'>[] = []
+    const refs = extractTokenRefs(node, idLookup, issues)
+    expect(refs).toHaveLength(1)
+    expect(refs[0]!.property).toBe('background')
+    expect(refs[0]!.tokenName).toBe('color.brand.primary')
+    // Critical: the key MUST be absent from the literal — not present-with-undefined.
+    expect(refs[0]).not.toHaveProperty('nodeName')
+  })
+
+  it('test 14 (quick-260515-lzw: descendant binding stamps child.name): single descendant FRAME named `shape` carries nodeName: "shape"', () => {
+    const child: FigmaNodeBase = {
+      id: 'shape-id',
+      name: 'shape',
+      type: 'FRAME',
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const outer: FigmaNodeBase = {
+      id: 'btn',
+      name: 'Button',
+      type: 'COMPONENT',
+      children: [child],
+    }
+    const issues: Omit<Issue, 'source'>[] = []
+    const refs = extractTokenRefs(outer, idLookup, issues)
+    expect(refs).toHaveLength(1)
+    expect(refs[0]!.property).toBe('border')
+    expect(refs[0]!.tokenName).toBe('color.brand.primary')
+    expect(refs[0]!.nodeName).toBe('shape')
+  })
+
+  it('test 15 (quick-260515-lzw: distinct-name descendant siblings stay separate): two children `shape` and `icon` binding the SAME variable → TWO refs, one per nodeName', () => {
+    const shape: FigmaNodeBase = {
+      id: 'shape-id',
+      name: 'shape',
+      type: 'FRAME',
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const icon: FigmaNodeBase = {
+      id: 'icon-id',
+      name: 'icon',
+      type: 'FRAME',
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const outer: FigmaNodeBase = {
+      id: 'btn',
+      name: 'Button',
+      type: 'COMPONENT',
+      children: [shape, icon],
+    }
+    const issues: Omit<Issue, 'source'>[] = []
+    const refs = extractTokenRefs(outer, idLookup, issues)
+    expect(refs).toHaveLength(2)
+    expect(refs[0]!.property).toBe('border')
+    expect(refs[0]!.tokenName).toBe('color.brand.primary')
+    expect(refs[0]!.nodeName).toBe('shape')
+    expect(refs[1]!.property).toBe('border')
+    expect(refs[1]!.tokenName).toBe('color.brand.primary')
+    expect(refs[1]!.nodeName).toBe('icon')
+  })
+
+  it('test 16 (quick-260515-lzw × BUG 2: TEXT descendant `label` threads nodeName through fills[0] → "color"): the TEXT branch and nodeName threading compose', () => {
+    const label: FigmaNodeBase = {
+      id: 'label-id',
+      name: 'label',
+      type: 'TEXT',
+      fills: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const outer: FigmaNodeBase = {
+      id: 'btn',
+      name: 'Button',
+      type: 'COMPONENT',
+      children: [label],
+    }
+    const issues: Omit<Issue, 'source'>[] = []
+    const refs = extractTokenRefs(outer, idLookup, issues)
+    expect(refs).toHaveLength(1)
+    expect(refs[0]!.property).toBe('color')
+    expect(refs[0]!.tokenName).toBe('color.brand.primary')
+    expect(refs[0]!.nodeName).toBe('label')
   })
 })

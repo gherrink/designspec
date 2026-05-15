@@ -12,7 +12,8 @@
  *
  * Determinism:
  *   - Pre-sorts `Component.props` and `Component.slots` by name (ASCII).
- *   - Pre-sorts `Component.tokensUsed` by (property, tokenName) ASCII tuple.
+ *   - Pre-sorts `Component.tokensUsed` by (property, tokenName, nodeName)
+ *     ASCII tuple (nodeName ?? '' as tertiary key; quick-260515-lzw).
  *   - Pre-sorts `Component.composition` by name (ASCII) (D8-04 strip side).
  *   - DOES NOT sort `VariantMatrix.axes[].values` (Figma order preserved).
  *   - DOES NOT sort `Component.notes` (transform-author order preserved).
@@ -70,8 +71,16 @@ export function stripForEmit(ir: Ir): SerializableIr {
       props: [...c.props].sort((a, b) => cmpStr(a.name, b.name)),
       slots: c.slots.map(stripSlot).sort((a, b) => cmpStr(a.name, b.name)),
       tokensUsed: [...c.tokensUsed].sort((a, b) => {
+        // quick-260515-lzw: tertiary key on nodeName ?? '' for deterministic
+        // ordering when (property, tokenName) ties across nodeName-distinct
+        // descendants.
         const pc = cmpStr(a.property, b.property)
-        return pc !== 0 ? pc : cmpStr(a.tokenName, b.tokenName)
+        if (pc !== 0)
+          return pc
+        const tc = cmpStr(a.tokenName, b.tokenName)
+        if (tc !== 0)
+          return tc
+        return cmpStr(a.nodeName ?? '', b.nodeName ?? '')
       }),
       // D8-04 (strip side): sort composition alphabetically; default to []
       // for legacy fixtures that omit the field. The omit-empty rule for
