@@ -1,20 +1,52 @@
 import type { Issue } from '../interfaces/issue.ts'
-import type { Component, Ir } from '../ir/types.ts'
+import type { Component, Ir, VariantMatrix } from '../ir/types.ts'
 import type { Transform } from '../pipeline/types.ts'
 import { info, warn } from '../interfaces/issue.js'
 
 /**
+ * Per-axis specification for `groupVariants` / `groupVariantsHelper`. Each
+ * AxisSpec produces one entry in the merged Component's `variants.axes`
+ * array, in the order supplied via `opts.into.axes`.
+ *
+ * Per-axis defaults (`defaultValue`) are RESERVED on the type for callers
+ * that want to thread Figma `componentPropertyDefinitions.<axis>.defaultValue`
+ * through; the helper itself does NOT validate or write defaults. Per D8-05,
+ * the figma adapter post-mutates `mergedAxis.default` with full validation
+ * (`applyAxisDefaults`) so the helper stays adapter-agnostic.
+ */
+export interface AxisSpec {
+  /** Axis name in the IR's `VariantMatrix` (e.g. `'variant'`, `'size'`). */
+  name: string
+  /** Figma `componentPropertyDefinitions` key for this axis (e.g. `'Variant'`, `'Size'`). May equal `name` for non-Figma callers. */
+  axisKey: string
+  /** Pull this axis's value from a candidate Component (typically by parsing the Figma child name). */
+  valueFromName: (c: Component) => string
+  /** Optional default value for this axis — RESERVED for callers; helper ignores. */
+  defaultValue?: string
+}
+
+/**
  * Options for `groupVariants` and `groupVariantsHelper`.
  *
- * Per D3-19: single-axis in v1. Multi-axis is deferred (additive extension via
- * `axes: { name, valueFromName }[]` in v1.x).
+ * Multi-axis grouping shipped in v1.x (260515-cfa): `opts.into.axes:
+ * AxisSpec[]` populates `Component.variants.axes` with one entry per
+ * AxisSpec. Single-axis callers pass a 1-element array.
+ *
+ * Per-axis dedup uses Set-based first-seen-post-sort ordering (matched
+ * components are sorted via `name.localeCompare`; values are deduped within
+ * that order).
+ *
+ * Order-preservation invariant: `mergedAxes` are emitted in the same order
+ * as `opts.into.axes`. Adapters that post-mutate per-axis defaults
+ * (D8-05 / figma `applyAxisDefaults`) rely on positional index matching
+ * between caller-supplied AxisSpec[] and merged.variants.axes[i].
  */
 export interface GroupVariantsOpts {
   match: (c: Component) => boolean
   into: {
     name: string
-    axis: string
-    valueFromName: (c: Component) => string
+    /** Ordered list of axes; length >= 1. Single-axis sets use a 1-element array. */
+    axes: AxisSpec[]
   }
 }
 
@@ -40,15 +72,19 @@ function slugify(name: string): string {
  *   - slots: union by name; same-name-different-shape → `warn` + first-wins
  *   - tokensUsed: union by `(property, tokenName)` tuple
  *   - notes: concatenated + deduplicated by exact-match string
- *   - variants: VariantMatrix with axes[0] populated; entries is `{}` when all
- *     matched components are structurally identical except for name (Phase 3
- *     happy path; richer diffing deferred per the plan note)
+ *   - variants: VariantMatrix with one Axis per `opts.into.axes` entry,
+ *     in the same order; values per-axis deduped via Set in first-seen
+ *     (post-sort) order; `entries` is `{}` (rich diffing still deferred).
  */
 export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, issues: Omit<Issue, 'source'>[] } {
   const issues: Omit<Issue, 'source'>[] = []
   const matches = ir.components.filter(opts.match)
   if (matches.length < 2) {
-    issues.push(info(`groupVariants: matched ${matches.length} components for axis '${opts.into.axis}'; nothing to group`))
+    // Use the first axis name for the info-Issue continuity; fall back to a
+    // sentinel when callers pass an empty axes array (defensive — production
+    // callers always pass length >= 1).
+    const axisName = opts.into.axes[0]?.name ?? '<unknown>'
+    issues.push(info(`groupVariants: matched ${matches.length} components for axis '${axisName}'; nothing to group`))
     return { ir, issues }
   }
 
@@ -111,12 +147,22 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
     }
   }
 
-  // VariantMatrix.axes[0]: values derived via valueFromName, deduped in first-seen (post-sort) order.
-  // JS Set preserves insertion order, so combined with the localeCompare sort above this yields
-  // deterministic, first-occurrence-wins dedup. Without dedup, N siblings sharing the same
-  // axis value (e.g. 'Button/Primary-A' and 'Button/Primary-B' both mapping to 'primary')
-  // would produce duplicate entries in the axis values list.
-  const axisValues = Array.from(new Set(sorted.map(c => opts.into.valueFromName(c))))
+  // Multi-axis loop (260515-cfa Task 2): for each AxisSpec, derive values
+  // via `valueFromName`, deduped in first-seen (post-sort) order. JS Set
+  // preserves insertion order, so combined with the localeCompare sort
+  // above this yields deterministic dedup. `mergedAxes` are emitted in the
+  // same order as `opts.into.axes` — adapters post-mutating per-axis
+  // defaults (D8-05) rely on positional index matching.
+  //
+  // Note: helper does NOT read `spec.defaultValue`. That field is
+  // RESERVED for callers that want to thread Figma cpd defaults; the
+  // figma adapter's `applyAxisDefaults` step writes / validates them
+  // post-merge so this module stays adapter-agnostic.
+  const mergedAxes: VariantMatrix['axes'] = []
+  for (const spec of opts.into.axes) {
+    const values = Array.from(new Set(sorted.map(c => spec.valueFromName(c))))
+    mergedAxes.push({ name: spec.name, values })
+  }
 
   // D8-01 (Phase 8 Plan 01): merge composition arrays — concat + dedupe + sort.
   // Loose variants typically carry composition=[] (atomic siblings), but the merge
@@ -139,10 +185,13 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
     props: [...propsByName.values()],
     slots: [...slotsByName.values()],
     tokensUsed: mergedTokensUsed,
-    variants: {
-      axes: [{ name: opts.into.axis, values: axisValues }],
-      entries: {},
-    },
+    // Defensive: an empty axes array produces `variants: null` per the IR's
+    // `VariantMatrix | null` contract. Production callers always pass
+    // length >= 1 (figma `pickVariantAxis` fallback returns a 1-element
+    // array even on the no-VARIANT path).
+    variants: mergedAxes.length === 0
+      ? null
+      : { axes: mergedAxes, entries: {} },
     notes: mergedNotes,
     composition: mergedComposition,
   }

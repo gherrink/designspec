@@ -15,8 +15,11 @@
  * Per RESEARCH.md Pitfall 6 / D2-08: split-form barrels under
  * `verbatimModuleSyntax: true` use TWO separate `export { ... } from`
  * lines for runtime values vs `export type { ... } from` lines for types.
- * This file ships only RUNTIME values; no type re-exports here (the *Opts
- * types stay co-located with their factories per inlined-types convention).
+ *
+ * Type-only re-exports: `AxisSpec` and `GroupVariantsOpts` are type-only
+ * (the runtime callers reach them through the inferred parameter types of
+ * `groupVariants` / `groupVariantsHelper`; the explicit re-exports are
+ * documented public surface per 260515-cfa Task 2).
  */
 
 import { annotate } from './annotate.js'
@@ -28,6 +31,10 @@ import { rename } from './rename.js'
 export { annotate } from './annotate.js'
 export { filter } from './filter.js'
 export { groupVariants, groupVariantsHelper } from './groupVariants.js'
+// Type-only re-exports (260515-cfa Task 2): split-form barrel keeps the
+// runtime line above pure-value per verbatimModuleSyntax.
+export type { AxisSpec, GroupVariantsOpts } from './groupVariants.js'
+
 export { rename } from './rename.js'
 
 // Bundled namespace — matches docs/examples/designspec.config.ts user-facing API.
