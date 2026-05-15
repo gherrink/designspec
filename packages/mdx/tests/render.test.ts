@@ -28,8 +28,9 @@ const emptyComponent = {
   tokensUsed: [],
   variants: null,
   notes: [],
-  // Phase 8 D8-04: SerializableComponent.composition narrowed to required string[].
-  composition: [],
+  // Phase 08.2 / Plan 05 (D-01): tree REQUIRED on SerializableComponent.
+  // Atomic empty-children root per Pitfall 6.
+  tree: { kind: 'element' as const, id: '0:1', name: 'Empty', children: [] },
 }
 
 /**
@@ -271,25 +272,22 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
   const strippedMulti = stripForEmit(multiAxisButton)
   const multiButtonComponent = strippedMulti.components.find(c => c.name === 'Button')!
 
-  it('schematic renders all three axes as pipe-joined attributes on the root tag in axes order (D8-21 / D8-22)', () => {
+  it('schematic — multi-axis Button atomic root renders as `<Button />` per ADR-0010 walker (D-22..D-30; D8-22 superseded)', () => {
     const r = renderComponent({
       component: multiButtonComponent,
       source: strippedMulti.source,
       schemaVersion: 1,
     })
-    // D8-22 rule 3: `name="a|b|c"` for variant axes with >= 2 values.
-    expect(r.fileContent).toContain('variant="primary|secondary|tertiary|gradient"')
-    expect(r.fileContent).toContain('size="s|m|l"')
-    expect(r.fileContent).toContain('state="default|hover|focus"')
-    // D8-21 axis order: variant → size → state (figma cpd order preserved).
-    const variantIdx = r.fileContent.indexOf('variant="')
-    const sizeIdx = r.fileContent.indexOf('size="')
-    const stateIdx = r.fileContent.indexOf('state="')
-    expect(variantIdx).toBeGreaterThan(-1)
-    expect(variantIdx).toBeLessThan(sizeIdx)
-    expect(sizeIdx).toBeLessThan(stateIdx)
-    // No empty children → self-closing root tag.
-    expect(r.fileContent).toMatch(/<Button [^>]+ \/>/)
+    // Phase 08.2 / ADR-0010 supersedes ADR-0008 D8-21..D8-22: variant axes are
+    // NOT schematic root-tag attributes anymore. The walker (D-22..D-30) only
+    // emits layout + tokens from `Component.tree`; variant axes live in the
+    // ## Variants TABLE only (preserved by the next test). For the atomic
+    // Button fixture (tree empty-children root, no tokens, no layout style),
+    // the schematic renders as a single self-closing tag with no attrs.
+    expect(r.fileContent).toContain('```xml\n<Button />\n```')
+    // Variant axis names are still surfaced via the ## Variants table —
+    // this test's regression value moves there (covered by the next it()
+    // block and by the frontmatter `variants:` block test below).
   })
 
   it('variants table renders one row per axis with per-axis defaults (D8-13)', () => {

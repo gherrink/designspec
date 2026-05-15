@@ -31,7 +31,18 @@ export const slotWithNodeId = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      // Phase 08.2 / Plan 05 (D-01, D-35): tree REQUIRED. Modal contains a
+      // SlotNode whose `slotName` matches `Component.slots[].name === 'header'`
+      // so the walker (renderSlotNode) resolves preferredComponents +
+      // hasDefaultContent from the slot definition.
+      tree: {
+        kind: 'element',
+        id: '5:1',
+        name: 'Modal',
+        children: [
+          { kind: 'slot', id: 'figma:123', name: 'header', slotName: 'header' },
+        ],
+      },
     },
   ],
 } satisfies Ir

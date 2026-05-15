@@ -26,7 +26,8 @@ export const multiComponent = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      // Phase 08.2 / Plan 05 (D-01, D-35): atomic-shape per Pitfall 6.
+      tree: { kind: 'element', id: '1:1', name: 'Button', children: [] },
     },
     {
       id: 'cmp-card',
@@ -37,7 +38,7 @@ export const multiComponent = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '2:1', name: 'Card', children: [] },
     },
     {
       id: 'cmp-header',
@@ -48,7 +49,7 @@ export const multiComponent = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '3:1', name: 'Header', children: [] },
     },
   ],
 } satisfies Ir

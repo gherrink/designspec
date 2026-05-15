@@ -21,8 +21,9 @@ const empty = {
   tokensUsed: [],
   variants: null,
   notes: [],
-  // Phase 8 D8-04: SerializableComponent now requires composition (always present after strip).
-  composition: [],
+  // Phase 08.2 / Plan 05 (D-01): tree REQUIRED on SerializableComponent;
+  // composition REMOVED. Atomic empty-children root per Pitfall 6.
+  tree: { kind: 'element' as const, id: '0:1', name: 'Empty', children: [] },
 } as typeof button
 
 describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
@@ -207,7 +208,8 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
         tokensUsed: tokens,
         variants: null,
         notes: [],
-        composition: [],
+        // Phase 08.2 / Plan 05 (D-01): tree REQUIRED. Atomic shape per Pitfall 6.
+        tree: { kind: 'element' as const, id: '0:1', name: 'Bullet', children: [] },
       } as typeof button
     }
 
@@ -359,11 +361,14 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
       expect(r.issues.some(i => /token.*reserved delimiter/.test(i.message))).toBe(true)
     })
 
-    it('test 21 — composition leaf containing DELIMITER_END surfaces warn', () => {
-      const c = makeComponentWithField('composition', [`Leaf${DELIMITER_END}`])
-      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
-      expect(r.issues.some(i => /composition.*reserved delimiter/.test(i.message))).toBe(true)
-    })
+    // Phase 08.2 / Plan 04 (D-01, D-31, D-32): test 21 (composition-leaf
+    // delimiter scan) is REMOVED. `Component.composition: string[]` was
+    // removed from the IR; the field is gone from SerializableComponent and
+    // the WR-04 composition-leaf delimiter scan was deleted accordingly.
+    // The user-controllable string surface for composition entries is now
+    // `InstanceNode.componentName`, sanitized at extract time per D-09. The
+    // emitter no longer sees user-supplied composition strings, so the scan
+    // would always trivially pass. See Plan 04 SUMMARY (Decisions § D-31).
 
     it('test 22 — clean fixture surfaces no delimiter warns (regression guard)', () => {
       const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })

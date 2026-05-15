@@ -90,38 +90,36 @@ describe('stripForEmit (D5-11, T-5-01)', () => {
   })
 })
 
-describe('composition (D8-04 strip side)', () => {
-  it('test 1 — sorts Component.composition alphabetically (ASCII)', () => {
-    const ir = structuredClone(singleButton) as unknown as Ir
-    const button = ir.components.find(c => c.name === 'Button')!
-    button.composition = ['Zebra', 'Apple', 'Mango']
-    const r = stripForEmit(ir)
-    const out = r.components.find(c => c.name === 'Button')!
-    expect((out as any).composition).toEqual(['Apple', 'Mango', 'Zebra'])
+// Phase 08.2 / Plan 04 (D-01, D-32): the legacy `composition (D8-04 strip side)`
+// describe block is REMOVED. `Component.composition: string[]` was removed
+// from the IR; stripForEmit no longer materializes a `composition` field on
+// SerializableComponent and no longer pre-sorts one. The frontmatter
+// `composition:` array is derived in `render.ts` `buildFrontmatterValue` by
+// walking `component.tree` and collecting `InstanceNode.componentName` values
+// (alpha sort AFTER dedup; D-32 / RESEARCH Pitfall 5). The dedup + alpha-sort
+// behavior is exercised at the consumer boundary by `tests/render.test.ts`
+// test 21 (composition emitted in YAML when populated).
+
+describe('tree propagation (Plan 05 D-01 / D-35)', () => {
+  it('preserves Component.tree verbatim through stripForEmit', () => {
+    const r = stripForEmit(singleButton)
+    const button = r.components.find(c => c.name === 'Button')!
+    // Tree shape is preserved (Omit<Component, 'slots'> propagates `tree`
+    // automatically; stripForEmit does not touch it).
+    expect(button.tree).toBeDefined()
+    expect(button.tree.kind).toBe('element')
+    expect(button.tree.name).toBe('Button')
   })
-  it('test 2 — preserves an explicitly empty composition: []', () => {
-    const ir = structuredClone(singleButton) as unknown as Ir
-    const button = ir.components.find(c => c.name === 'Button')!
-    button.composition = []
-    const r = stripForEmit(ir)
-    const out = r.components.find(c => c.name === 'Button')!
-    expect((out as any).composition).toEqual([])
-  })
-  it('test 3 — defaults to [] when an IR fixture (legacy) omits composition', () => {
-    // Simulate a legacy producer that left composition undefined.
-    const ir = structuredClone(withPulledAt) as unknown as Ir
-    delete (ir.components[0] as unknown as Record<string, unknown>).composition
-    const r = stripForEmit(ir)
-    const out = r.components[0]!
-    expect((out as any).composition).toEqual([])
-  })
-  it('test 4 — does not mutate input composition array reference', () => {
-    const ir = structuredClone(singleButton) as unknown as Ir
-    const button = ir.components.find(c => c.name === 'Button')!
-    button.composition = ['Zebra', 'Apple']
-    const originalRef = button.composition
-    stripForEmit(ir)
-    // Input is untouched (no sort in place).
-    expect(originalRef).toEqual(['Zebra', 'Apple'])
+  it('preserves atomic-shape tree on the IconStar / IconArrow leaves', () => {
+    const r = stripForEmit(singleButton)
+    const iconStar = r.components.find(c => c.name === 'IconStar')!
+    const iconArrow = r.components.find(c => c.name === 'IconArrow')!
+    // Atomic empty-children root per Pitfall 6 — both icons.
+    expect(iconStar.tree.kind).toBe('element')
+    expect(iconArrow.tree.kind).toBe('element')
+    if (iconStar.tree.kind === 'element')
+      expect(iconStar.tree.children).toEqual([])
+    if (iconArrow.tree.kind === 'element')
+      expect(iconArrow.tree.children).toEqual([])
   })
 })

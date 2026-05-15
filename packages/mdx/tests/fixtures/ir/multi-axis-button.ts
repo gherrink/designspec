@@ -61,7 +61,16 @@ export const multiAxisButton = {
         },
       },
       notes: [],
-      composition: [],
+      // Phase 08.2 / Plan 05 (D-01, D-35): atomic-shape Button per RESEARCH
+      // Pitfall 6. Multi-axis tree lives on the DEFAULT variant (D-34); per-cell
+      // overrides in `entries` carry attribute-only changes and intentionally
+      // omit `tree` (per-variant tree diffs deferred to ADR-0011 / D-33).
+      tree: {
+        kind: 'element',
+        id: '1:10',
+        name: 'Button',
+        children: [],
+      },
     },
   ],
 } satisfies Ir
