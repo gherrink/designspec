@@ -386,3 +386,303 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
     expect((slot as unknown as { children?: unknown }).children).toBeUndefined()
   })
 })
+
+// ============================================================================
+// Phase 08.3 Plan 03 — componentProperties + componentPropertyReferences projections.
+//
+// Covers D8.3-02 (BOOLEAN string-literal encoding), D8.3-03 (INSTANCE_SWAP
+// resolution + miss-Issue), D8.3-07 (visibleBoundProp universal across all 4
+// node kinds), D8.3-08 (InstanceNode.boundProp from componentPropertyReferences
+// .mainComponent), D8.3-09 (TextNode.boundProp from componentPropertyReferences
+// .characters — closes the Phase 8.2 deferral at tree.ts:222-227), and the
+// Q5 update to the unresolved-component-reference Issue wording.
+//
+// Stamping pattern (mirrors test 2 lines 68 + 76-77): use
+// `(node as unknown as { field: T }).field = value` because raw Figma fields
+// (componentProperties, componentPropertyReferences) are not declared on
+// FigmaNodeBase. Issue accumulator is `Omit<Issue, 'source'>[]` per D-50.
+// ============================================================================
+describe('phase 08.3 — componentProperties + componentPropertyReferences projections', () => {
+  /** Shared lookup for Test 4 (INSTANCE_SWAP resolves) and Test 5 (miss). */
+  function lookupForSwap(): Map<string, string> {
+    return new Map([['38:4', 'icon/chevron-right']])
+  }
+
+  /** Construct a host INSTANCE node and stamp the two raw fields on it. */
+  function makeInstance(opts: {
+    id?: string
+    name?: string
+    componentId?: string
+    componentProperties?: Record<string, { type: string, value: unknown }>
+    componentPropertyReferences?: Record<string, string>
+  }): FigmaNodeBase {
+    const instance: FigmaNodeBase = {
+      id: opts.id ?? 'i:1',
+      name: opts.name ?? 'Button',
+      type: 'INSTANCE',
+    }
+    ;(instance as unknown as { componentId?: string }).componentId = opts.componentId ?? '38:4'
+    if (opts.componentProperties !== undefined) {
+      const cp = opts.componentProperties
+      ;(instance as unknown as { componentProperties: Record<string, { type: string, value: unknown }> }).componentProperties = cp
+    }
+    if (opts.componentPropertyReferences !== undefined) {
+      const cpr = opts.componentPropertyReferences
+      ;(instance as unknown as { componentPropertyReferences: Record<string, string> }).componentPropertyReferences = cpr
+    }
+    return instance
+  }
+
+  it('test 1 (D8.3-02 TEXT override): INSTANCE with TEXT componentProperty produces overrides[label]="Save" (stripped key, verbatim value)', () => {
+    const instance = makeInstance({
+      id: 'i:1',
+      name: 'Button',
+      componentId: '38:4',
+      componentProperties: {
+        'label#39:0': { type: 'TEXT', value: 'Save' },
+      },
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect(child.kind).toBe('instance')
+    expect(child.overrides).toEqual({ label: 'Save' })
+  })
+
+  it('test 2 (D8.3-02 BOOLEAN encoding): BOOLEAN values land as string literals "true"/"false"', () => {
+    const instance = makeInstance({
+      id: 'i:2',
+      name: 'Button',
+      componentId: '38:4',
+      componentProperties: {
+        'icon-leading#39:37': { type: 'BOOLEAN', value: false },
+        'icon-trailing#39:74': { type: 'BOOLEAN', value: true },
+      },
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect(child.overrides).toEqual({
+      'icon-leading': 'false',
+      'icon-trailing': 'true',
+    })
+  })
+
+  it('test 3 (D8.3-01 verbose VARIANT): every VARIANT entry projects into overrides as a string', () => {
+    const instance = makeInstance({
+      id: 'i:3',
+      name: 'Button',
+      componentId: '38:4',
+      componentProperties: {
+        variant: { type: 'VARIANT', value: 'primary' },
+        size: { type: 'VARIANT', value: 's' },
+      },
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect(child.overrides).toEqual({ variant: 'primary', size: 's' })
+  })
+
+  it('test 4 (D8.3-03 INSTANCE_SWAP resolves): INSTANCE_SWAP value resolved via componentKeyToName to readable name', () => {
+    const instance = makeInstance({
+      id: 'i:4',
+      name: 'Button',
+      componentId: '38:4',
+      componentProperties: {
+        'icon-leading-instance#39:111': { type: 'INSTANCE_SWAP', value: '38:4' },
+      },
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect(child.overrides).toEqual({ 'icon-leading-instance': 'icon/chevron-right' })
+  })
+
+  it('test 5 (D8.3-03 INSTANCE_SWAP miss → info Issue + normalized-name fallback)', () => {
+    const instance = makeInstance({
+      id: 'i:5',
+      name: 'IconLeading=Foo',
+      componentId: '38:4',
+      componentProperties: {
+        'icon-leading-instance#39:111': { type: 'INSTANCE_SWAP', value: 'unknown-key' },
+      },
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, new Map(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    // Fallback value is normalizeComponentName(node.name) — strips `=Foo` per the same helper.
+    const fallback = normalizeComponentName('IconLeading=Foo')
+    expect(child.overrides).toEqual({ 'icon-leading-instance': fallback })
+    // ONE info Issue with the documented wording; severity 'info'; source field omitted (D-50).
+    const found = issues.find(
+      i =>
+        i.severity === 'info'
+        && /INSTANCE_SWAP override on prop 'icon-leading-instance' references unresolvable component \(value='unknown-key'\)/.test(i.message),
+    )
+    expect(found).toBeDefined()
+    expect('source' in found!).toBe(false)
+  })
+
+  it('test 6 (Pattern S5 conditional-spread): empty componentProperties → InstanceNode carries NO `overrides` key', () => {
+    const instance = makeInstance({
+      id: 'i:6',
+      name: 'Button',
+      componentId: '38:4',
+      componentProperties: {},
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect('overrides' in child).toBe(false)
+  })
+
+  it('test 7 (Pattern S5 conditional-spread): missing componentProperties → InstanceNode carries NO `overrides` key', () => {
+    const instance = makeInstance({
+      id: 'i:7',
+      name: 'Button',
+      componentId: '38:4',
+      // componentProperties intentionally absent
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect('overrides' in child).toBe(false)
+  })
+
+  it('test 8 (D8.3-07 TEXT): TEXT node with componentPropertyReferences.visible projects visibleBoundProp (stripped)', () => {
+    const textNode: FigmaNodeBase = {
+      id: 't:8',
+      name: 'Label',
+      type: 'TEXT',
+    }
+    ;(textNode as unknown as { characters: string }).characters = 'Hello'
+    ;(textNode as unknown as { componentPropertyReferences: Record<string, string> }).componentPropertyReferences = {
+      visible: 'icon-leading#39:37',
+    }
+    const node = makeComponent([textNode])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as TextNode
+    expect(child.kind).toBe('text')
+    expect(child.visibleBoundProp).toBe('icon-leading')
+  })
+
+  it('test 9 (D8.3-07 INSTANCE): INSTANCE node with componentPropertyReferences.visible projects visibleBoundProp', () => {
+    const instance = makeInstance({
+      id: 'i:9',
+      name: 'CTA',
+      componentId: '38:4',
+      componentPropertyReferences: { visible: 'show-cta#39:50' },
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect(child.kind).toBe('instance')
+    expect(child.visibleBoundProp).toBe('show-cta')
+  })
+
+  it('test 10 (D8.3-07 ELEMENT/default): FRAME node with componentPropertyReferences.visible projects visibleBoundProp', () => {
+    const frame: FigmaNodeBase = {
+      id: 'e:10',
+      name: 'Row',
+      type: 'FRAME',
+      children: [],
+    }
+    ;(frame as unknown as { componentPropertyReferences: Record<string, string> }).componentPropertyReferences = {
+      visible: 'show-row#37:1',
+    }
+    const node = makeComponent([frame])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as ElementNode
+    expect(child.kind).toBe('element')
+    expect(child.visibleBoundProp).toBe('show-row')
+  })
+
+  it('test 11 (D8.3-07 SLOT): SLOT node with componentPropertyReferences.visible projects visibleBoundProp', () => {
+    const slot: FigmaNodeBase = {
+      id: 's:11',
+      name: 'actions',
+      type: 'SLOT',
+    }
+    ;(slot as unknown as { componentPropertyReferences: Record<string, string> }).componentPropertyReferences = {
+      visible: 'show-actions#42:0',
+    }
+    const node = makeComponent([slot])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as SlotNode
+    expect(child.kind).toBe('slot')
+    expect(child.visibleBoundProp).toBe('show-actions')
+  })
+
+  it('test 12 (D8.3-08): INSTANCE with componentPropertyReferences.mainComponent projects InstanceNode.boundProp (stripped)', () => {
+    const instance = makeInstance({
+      id: 'i:12',
+      name: 'IconBox',
+      componentId: '38:4',
+      componentPropertyReferences: {
+        mainComponent: 'icon-leading-instance#39:111',
+      },
+    })
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect(child.boundProp).toBe('icon-leading-instance')
+  })
+
+  it('test 13 (D8.3-09): TEXT with componentPropertyReferences.characters projects TextNode.boundProp AND preserves content', () => {
+    const textNode: FigmaNodeBase = {
+      id: 't:13',
+      name: 'Label',
+      type: 'TEXT',
+    }
+    ;(textNode as unknown as { characters: string }).characters = 'Button Label'
+    ;(textNode as unknown as { componentPropertyReferences: Record<string, string> }).componentPropertyReferences = {
+      characters: 'label#39:0',
+    }
+    const node = makeComponent([textNode])
+    const issues: Omit<Issue, 'source'>[] = []
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as TextNode
+    expect(child.kind).toBe('text')
+    // Both content (literal body) and boundProp (attribute form) coexist — RESEARCH A3.
+    expect(child.content).toBe('Button Label')
+    expect(child.boundProp).toBe('label')
+  })
+
+  it('test 14 (Q5 unresolved-component-reference rewording): INSTANCE with miss emits Issue citing the actual lookup value (not "unresolved componentKey")', () => {
+    // Stamps `componentId` to a value that misses BOTH branches of the dual-index lookup.
+    const instance: FigmaNodeBase = {
+      id: 'i:14',
+      name: 'Phantom',
+      type: 'INSTANCE',
+    }
+    ;(instance as unknown as { componentId: string }).componentId = 'unknown-id'
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    extractTree(node, new Map(), issues)
+    // Plan-Q5 requires the Issue to: (a) cite the actual lookup value, (b) avoid the
+    // misleading "unresolved componentKey" phrasing, (c) describe the reference as
+    // "unresolvable component". Single regex captures the canonical wording.
+    const found = issues.find(
+      i =>
+        i.severity === 'info'
+        && /references unresolvable component \(componentKey='unknown-id'\)/.test(i.message),
+    )
+    expect(found).toBeDefined()
+    // Anti-regression: old "unresolved componentKey" wording is gone.
+    const oldWordingHit = issues.find(i => /unresolved componentKey/.test(i.message))
+    expect(oldWordingHit).toBeUndefined()
+  })
+})
