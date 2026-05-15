@@ -1,9 +1,18 @@
 /**
- * Schema additivity tests for D8-01 / D8-02 (Phase 8 Plan 01).
+ * Schema tests for the IR.
  *
- * These tests cover the two additive IR extensions introduced by ADR-0008:
+ * Originally added for D8-01 / D8-02 (Phase 8 Plan 01) covering the two additive IR
+ * extensions introduced by ADR-0008:
  *   - `Component.composition: string[]` — sub-component names referenced inside this component.
  *   - `VariantMatrix.axes[i].default?: string` — optional per-axis default value.
+ *
+ * Phase 08.2 (ADR-0010 — tree-shaped Component IR) supersedes the schematic grammar:
+ *   - `Component.composition: string[]` is REMOVED from the type and the Zod schema
+ *     (D-01). The legacy composition tests below now assert the REMOVED contract:
+ *     parse strips the field, validateIr no longer surfaces a path error for it.
+ *   - `Component.tree: TreeNode` is REQUIRED (D-01). New tests below cover the
+ *     discriminated-union TreeNode (`element` / `text` / `instance` / `slot`) and
+ *     the recursive cycle through `ElementNode.children` (D-02 / D-03).
  *
  * Patterns:
  *   - Accept-cases call `ComponentSchema.safeParse(...)` / `VariantMatrixSchema.safeParse(...)`
@@ -11,24 +20,10 @@
  *   - Reject-cases pass deliberately-malformed inputs (`unknown` to bypass TS) and assert
  *     `result.success === false`, mirroring the negative-path pattern from
  *     `tests/ir/validate.test.ts`.
- *   - The accept-cases also pass through `unknown` because the new fields are not yet
- *     present on the `Component` / axis-literal types in RED state. Once Task 2 lands,
- *     the cast-through-unknown becomes redundant but harmless — it doesn't gate GREEN.
- *
- * RED state contract:
- *   - Schemas in `schema.ts` do not yet declare `composition` or the axis-level `default`,
- *     so Zod's default `.strip()` silently drops these fields on parse.
- *   - The accept-case assertions look up the new fields on the parsed output via an
- *     indexed-access cast; they expect the populated value to survive the round-trip.
- *     Under RED, the field is stripped and the assertion fails (`undefined` vs expected).
- *   - The reject-case assertions push deliberately-broken values; without the schema
- *     declaring the field, Zod accepts them by stripping. Assertion `success === false`
- *     fails under RED. After Task 2, the schema rejects the broken value and the assertion
- *     turns GREEN.
  */
-import type { Component, Ir, VariantMatrix } from '../../src/ir/types.ts'
+import type { Component, ElementNode, Ir, TreeNode, VariantMatrix } from '../../src/ir/types.ts'
 import { describe, expect, it } from 'vitest'
-import { ComponentSchema, VariantMatrixSchema } from '../../src/ir/schema.js'
+import { ComponentSchema, TreeNodeSchema, VariantMatrixSchema } from '../../src/ir/schema.js'
 import { validateIr } from '../../src/ir/validate.js'
 
 // ---------------------------------------------------------------------------
@@ -36,10 +31,19 @@ import { validateIr } from '../../src/ir/validate.js'
 // ---------------------------------------------------------------------------
 
 /**
+ * Minimal valid `TreeNode` — atomic ElementNode with no children. Re-used as
+ * the default `tree:` value across the legacy test fixtures so they can keep
+ * exercising other field surfaces under the new "tree REQUIRED" contract (D-01).
+ */
+function minimalTree(): TreeNode {
+  return { kind: 'element', id: '1:1', name: 'Fixture', children: [] }
+}
+
+/**
  * Returns a minimal valid `Component`. Overrides are applied via spread on an
  * already-typed object; the result is cast through `unknown` so callers may
- * stamp the not-yet-declared `composition` field on the literal without the
- * compiler complaining (RED-state requirement).
+ * stamp not-yet-declared fields (or remove `tree:`) on the literal without the
+ * compiler complaining.
  */
 function buildComponent(overrides: Record<string, unknown> = {}): Component {
   const base: Component = {
@@ -51,7 +55,7 @@ function buildComponent(overrides: Record<string, unknown> = {}): Component {
     tokensUsed: [],
     notes: [],
     variants: null,
-    composition: [],
+    tree: minimalTree(),
   }
   return { ...base, ...overrides } as unknown as Component
 }
@@ -81,47 +85,38 @@ function readAxisDefault(axis: { name: string, values: string[] } | undefined): 
 }
 
 // ---------------------------------------------------------------------------
-// Component.composition (D8-01)
+// Component.composition — REMOVED in Phase 08.2 (D-01 / ADR-0010)
+//
+// The legacy D8-01 contract that surfaced `composition` through ComponentSchema
+// and validateIr is RETIRED: the field is no longer declared on `Component` or
+// `ComponentSchema`. Inputs that include `composition: [...]` are silently
+// stripped on parse (Zod's default `.strip()` mode); the value never reaches
+// the parsed output and validateIr produces no path error for it.
 // ---------------------------------------------------------------------------
 
-describe('component.composition (D8-01)', () => {
-  it('validateIr accepts a Component with composition: [IconButton, Logo] (sorted strings)', () => {
+describe('component.composition — REMOVED (D-01 / ADR-0010)', () => {
+  it('componentSchema strips composition from the parsed output (no longer in the schema)', () => {
+    const input = buildComponent({ composition: ['IconButton', 'Logo'] })
+    const result = ComponentSchema.safeParse(input)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(readComposition(result.data)).toBeUndefined()
+    }
+  })
+
+  it('validateIr drops composition from the validated Ir (round-trip silently strips)', () => {
     const component = buildComponent({ composition: ['IconButton', 'Logo'] })
     const ir = buildIrWith(component)
     const result = validateIr(ir)
     expect(result.components[0]).toBeDefined()
-    // After Task 2, composition flows through validateIr and is visible on the output.
-    expect(readComposition(result.components[0])).toEqual(['IconButton', 'Logo'])
+    expect(readComposition(result.components[0])).toBeUndefined()
   })
 
-  it('componentSchema accepts a Component with composition: [] (empty array)', () => {
-    const input = buildComponent({ composition: [] })
-    const result = ComponentSchema.safeParse(input)
-    expect(result.success).toBe(true)
-    if (result.success) {
-      expect(readComposition(result.data)).toEqual([])
-    }
-  })
-
-  it('componentSchema rejects a Component whose composition contains a non-string (e.g. 42)', () => {
-    // Deliberately-broken input bypasses TS via `unknown` — matches the negative-path
-    // pattern from tests/ir/validate.test.ts.
-    const broken: unknown = {
-      id: 'cmp-broken',
-      name: 'Broken',
-      source: { figmaKey: 'k', figmaName: 'F', nodeId: 'n' },
-      props: [],
-      slots: [],
-      tokensUsed: [],
-      notes: [],
-      variants: null,
-      composition: [42],
-    }
-    const result = ComponentSchema.safeParse(broken)
-    expect(result.success).toBe(false)
-  })
-
-  it('validateIr surfaces a path error when composition contains a non-string', () => {
+  it('validateIr no longer raises a path error for a non-string composition entry (the field is gone)', () => {
+    // Pre-08.2 the schema rejected composition: [42] with a `.../composition` path.
+    // Post-08.2 the field is stripped before validation can object — but the
+    // surrounding (now-required) tree is still validated, so the input below
+    // must include a valid tree to round-trip cleanly.
     const broken: unknown = {
       source: {
         fileId: 'fixture',
@@ -140,11 +135,194 @@ describe('component.composition (D8-01)', () => {
         tokensUsed: [],
         notes: [],
         variants: null,
+        tree: { kind: 'element', id: '1:1', name: 'Broken', children: [] },
         composition: [42],
       }],
     }
-    // composition[0] must surface in the prettified error path.
-    expect(() => validateIr(broken)).toThrow(/components\[0\]\.composition/)
+    expect(() => validateIr(broken)).not.toThrow()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Component.tree — REQUIRED (D-01 / ADR-0010)
+// ---------------------------------------------------------------------------
+
+describe('component.tree — REQUIRED (D-01 / ADR-0010)', () => {
+  it('componentSchema rejects a Component WITHOUT tree (Zod surfaces `tree` in the path)', () => {
+    const broken: unknown = {
+      id: 'cmp-no-tree',
+      name: 'NoTree',
+      source: { figmaKey: 'k', figmaName: 'F', nodeId: 'n' },
+      props: [],
+      slots: [],
+      tokensUsed: [],
+      notes: [],
+      variants: null,
+      // tree intentionally omitted
+    }
+    const result = ComponentSchema.safeParse(broken)
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      const flat = JSON.stringify(result.error.issues)
+      expect(flat).toMatch(/tree/)
+    }
+  })
+
+  it('componentSchema accepts a Component with a minimal ElementNode tree', () => {
+    const input = buildComponent({ tree: { kind: 'element', id: '1:1', name: 'X', children: [] } })
+    const result = ComponentSchema.safeParse(input)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.tree.kind).toBe('element')
+    }
+  })
+
+  it('validateIr accepts a Component whose tree recurses (element → element/text/instance/slot)', () => {
+    const tree: ElementNode = {
+      kind: 'element',
+      id: '1:1',
+      name: 'Card',
+      children: [
+        { kind: 'element', id: '1:2', name: 'Header', children: [
+          { kind: 'text', id: '1:3', name: 'Title', content: 'Hello' },
+        ] },
+        { kind: 'instance', id: '1:4', name: 'Button', componentName: 'Button' },
+        { kind: 'slot', id: '1:5', name: 'Body', slotName: 'body' },
+      ],
+    }
+    const component = buildComponent({ tree })
+    const ir = buildIrWith(component)
+    const result = validateIr(ir)
+    const parsedTree = result.components[0]?.tree as ElementNode | undefined
+    expect(parsedTree?.kind).toBe('element')
+    expect(parsedTree?.children).toHaveLength(3)
+  })
+
+  it('validateIr surfaces `tree: Required` (or similar) when a Component omits tree', () => {
+    const broken: unknown = {
+      source: {
+        fileId: 'fixture',
+        fileName: 'Fixture',
+        fileVersion: '1',
+        pulledAt: '2026-05-11T00:00:00.000Z',
+        designspecVersion: '0.1.0',
+      },
+      tokens: [],
+      components: [{
+        id: 'cmp-no-tree',
+        name: 'NoTree',
+        source: { figmaKey: 'k', figmaName: 'F', nodeId: 'n' },
+        props: [],
+        slots: [],
+        tokensUsed: [],
+        notes: [],
+        variants: null,
+        // tree intentionally omitted
+      }],
+    }
+    expect(() => validateIr(broken)).toThrow(/tree/)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// TreeNodeSchema (D-02 / D-03 — discriminated union over `kind`, recursive via z.lazy)
+// ---------------------------------------------------------------------------
+
+describe('treeNodeSchema (D-02 / D-03)', () => {
+  it('accepts an ElementNode with mixed children (element + text + instance + slot)', () => {
+    const root: ElementNode = {
+      kind: 'element',
+      id: '1:1',
+      name: 'Root',
+      children: [
+        { kind: 'element', id: '1:2', name: 'Inner', children: [] },
+        { kind: 'text', id: '1:3', name: 'Label', boundProp: 'title' },
+        { kind: 'instance', id: '1:4', name: 'Button', componentName: 'Button' },
+        { kind: 'slot', id: '1:5', name: 'Body', slotName: 'body' },
+      ],
+    }
+    const result = TreeNodeSchema.safeParse(root)
+    expect(result.success).toBe(true)
+  })
+
+  it('rejects a node with an unknown `kind` (Zod error mentions `kind`)', () => {
+    const broken: unknown = { kind: 'wat', id: '1:1', name: 'X' }
+    const result = TreeNodeSchema.safeParse(broken)
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      const flat = JSON.stringify(result.error.issues)
+      expect(flat).toMatch(/kind/)
+    }
+  })
+
+  it('textNode accepts content and boundProp (D-02)', () => {
+    const text: TreeNode = { kind: 'text', id: '1:1', name: 'Title', content: 'Hello', boundProp: 'title' }
+    const result = TreeNodeSchema.safeParse(text)
+    expect(result.success).toBe(true)
+  })
+
+  it('instanceNode requires componentName; accepts overrides + boundProp (D-02)', () => {
+    const instance: TreeNode = {
+      kind: 'instance',
+      id: '1:1',
+      name: 'Btn',
+      componentName: 'Button',
+      overrides: { label: 'Save', icon: { prop: 'leadingIcon' } },
+    }
+    const result = TreeNodeSchema.safeParse(instance)
+    expect(result.success).toBe(true)
+  })
+
+  it('slotNode requires slotName (D-02)', () => {
+    const slot: TreeNode = { kind: 'slot', id: '1:1', name: 'Body', slotName: 'body' }
+    const result = TreeNodeSchema.safeParse(slot)
+    expect(result.success).toBe(true)
+
+    const broken: unknown = { kind: 'slot', id: '1:1', name: 'Body' }
+    expect(TreeNodeSchema.safeParse(broken).success).toBe(false)
+  })
+
+  it('nodeStyle accepts the 7 D-20 keys; extras (background) are stripped on parse', () => {
+    const node: unknown = {
+      kind: 'element',
+      id: '1:1',
+      name: 'Box',
+      style: {
+        flow: 'row',
+        gap: { token: 'spacing.md' },
+        padding: { top: { value: 8 } },
+        align: 'center',
+        justify: 'between',
+        radius: { token: 'radius.sm' },
+        size: { width: 'fill', height: { value: 32 } },
+        background: 'rebeccapurple', // D-20 — must NOT survive parse
+      },
+      children: [],
+    }
+    const result = TreeNodeSchema.safeParse(node)
+    expect(result.success).toBe(true)
+    if (result.success && result.data.kind === 'element') {
+      const style = result.data.style as Record<string, unknown> | undefined
+      expect(style?.background).toBeUndefined()
+      expect(style?.flow).toBe('row')
+    }
+  })
+
+  it('nodeTokenReference accepts {property, tokenName}; extra `nodeName` stripped (D-05)', () => {
+    const node: unknown = {
+      kind: 'element',
+      id: '1:1',
+      name: 'X',
+      tokens: [{ property: 'background', tokenName: 'bg.section.dark', nodeName: 'should-be-stripped' }],
+      children: [],
+    }
+    const result = TreeNodeSchema.safeParse(node)
+    expect(result.success).toBe(true)
+    if (result.success && result.data.kind === 'element') {
+      const ref = result.data.tokens?.[0] as Record<string, unknown> | undefined
+      expect(ref?.nodeName).toBeUndefined()
+      expect(ref?.tokenName).toBe('bg.section.dark')
+    }
   })
 })
 

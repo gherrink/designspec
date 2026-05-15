@@ -33,8 +33,8 @@ export const looseVariants = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      // D8-01 (Phase 8 Plan 01): composition required on every Component; empty here.
-      composition: [],
+      // Phase 08.2 / ADR-0010 D-01: Component.tree is REQUIRED.
+      tree: { kind: 'element', id: '1:10', name: 'ButtonPrimary', children: [] },
     },
     {
       id: 'cmp-button-secondary',
@@ -45,7 +45,7 @@ export const looseVariants = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '1:11', name: 'ButtonSecondary', children: [] },
     },
     {
       id: 'cmp-button-danger',
@@ -56,7 +56,7 @@ export const looseVariants = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '1:12', name: 'ButtonDanger', children: [] },
     },
   ],
 } satisfies Ir

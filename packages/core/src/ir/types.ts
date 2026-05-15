@@ -88,16 +88,149 @@ export interface Component {
   /** Human-readable annotations rendered into the emitted MDX body. */
   notes: string[]
   /**
-   * Sub-component names referenced inside this component (D8-01 / ADR-0008).
+   * Tree-shaped composition of this component (Phase 08.2 / ADR-0010 D10-01).
    *
-   * Populated by the figma extractor's INSTANCE-descendant walk in Phase 8 Plan 02;
-   * alphabetized; deduplicated. Optional at the type level so existing producers and
-   * fixtures don't need to be updated atomically with this declaration (must_haves
-   * "purely additive type-level change"). Once Plan 02 lands, every producer will
-   * always emit a (possibly empty) array; the emitter omits the corresponding
-   * frontmatter key when the array is empty or absent (D8-08).
+   * REQUIRED (D-01): every Component carries a `tree` field describing its
+   * structural composition as a discriminated union over `kind`
+   * (`element` / `text` / `instance` / `slot`). The figma extractor populates
+   * the tree by walking the Figma COMPONENT/COMPONENT_SET subtree
+   * (`@designspec/figma` Plan 02/03); the mdx emitter renders the tree as
+   * the `## Schematic` body section (`@designspec/mdx` Plan 04).
+   *
+   * The legacy `composition: string[]` flat roll-up (Phase 8 D8-01 / ADR-0008)
+   * is REMOVED from the IR; consumers that need the sub-component-name list
+   * derive it on demand by walking `tree` and collecting every
+   * `InstanceNode.componentName` (D-32).
    */
-  composition?: string[]
+  tree: TreeNode
+}
+
+// ============================================================================
+// Tree-shaped composition (Phase 08.2 / ADR-0010 D10-01, D10-02)
+//
+// `TreeNode` is a discriminated union over `kind` per D-02. The 4 node kinds
+// share a `NodeBase` shape (id + name + optional style + optional tokens);
+// `NodeBase` is intentionally NOT exported (D-04) — consumers narrow via the
+// `kind` discriminator instead. Recursive cycle (`ElementNode.children:
+// TreeNode[]`) is resolved at the schema level via `z.lazy()` (D-03).
+// ============================================================================
+
+/**
+ * Internal helper interface — NOT exported (D-04).
+ *
+ * Every `TreeNode` carries `id` (Figma `node.id` verbatim per D-07), `name`
+ * (normalized via the same `normalizeComponentName` helper the components
+ * extractor uses per D-09), and the optional `style`/`tokens` channels.
+ */
+interface NodeBase {
+  /** Figma `node.id` verbatim (e.g. `"180:1"`). Within-component unique by Figma. */
+  id: string
+  /** Element/text/instance/slot label after normalization. */
+  name: string
+  /** Layout vocabulary per the 7 D-20 keys (no background/border/color). */
+  style?: NodeStyle
+  /** Per-node token bindings (D-10); `nodeName` lives only on the flat roll-up (D-05). */
+  tokens?: NodeTokenReference[]
+}
+
+/**
+ * Discriminated union over `kind` per D-02. The 4 node kinds map directly to
+ * Figma's classification (D-08): `TEXT`→`text`, `INSTANCE`→`instance`,
+ * `SLOT`→`slot`, everything-else (`FRAME`/`GROUP`/`RECTANGLE`/...)→`element`.
+ */
+export type TreeNode = ElementNode | TextNode | InstanceNode | SlotNode
+
+/**
+ * Container node — the recursion point. `children: TreeNode[]` is the cycle
+ * resolved via `z.lazy()` in `schema.ts` (Pattern-2 per D-03).
+ */
+export interface ElementNode extends NodeBase {
+  kind: 'element'
+  children: TreeNode[]
+}
+
+/**
+ * Text leaf — either prop-bound (`<Text>{boundProp}</Text>`) or literal content
+ * (`<Text>literal</Text>`) or empty (`<Text></Text>`) per D-25 / D10-03.
+ */
+export interface TextNode extends NodeBase {
+  kind: 'text'
+  /** Literal content (escaped per D-26 at emit time). */
+  content?: string
+  /** Prop binding — name of a `Prop` on the host Component. */
+  boundProp?: string
+}
+
+/**
+ * Instance leaf — `INSTANCE`-typed Figma nodes are leaves in the v1 IR; their
+ * internal structure belongs to the referenced component, not the host (D-08).
+ */
+export interface InstanceNode extends NodeBase {
+  kind: 'instance'
+  /** Resolved via `buildComponentKeyToName` (D-08). Matches a `Component.name`. */
+  componentName: string
+  /**
+   * Per-property override values. Either a literal string (e.g. `'Save'`) or
+   * a `{ prop }` reference forwarding from a parent prop (D10-04).
+   */
+  overrides?: Record<string, string | { prop: string }>
+  /** Prop binding for an `instanceSwap` prop on the host Component. */
+  boundProp?: string
+}
+
+/**
+ * Slot leaf — references a `Component.slots[].name`. The slot's default
+ * content (if any) is OWNED by the component schema; v1 does NOT descend
+ * into the slot's default-content subtree from the host (D-08).
+ */
+export interface SlotNode extends NodeBase {
+  kind: 'slot'
+  /** Matches a `Component.slots[].name`. */
+  slotName: string
+}
+
+/**
+ * Layout vocabulary per D-20 / ADR-0010 D10-06: EXACTLY 7 keys. No
+ * `background` / `border` / `color` — those route through `tokens` only.
+ *
+ * Keys not declared here are stripped on parse (Zod default `.strip()`).
+ * New keys land via an ADR-0010 amendment with concrete justification.
+ */
+export interface NodeStyle {
+  /** Layout direction. Mapped from Figma's `layoutMode` (D-17). */
+  flow?: 'row' | 'column' | 'wrap'
+  /** Inter-child spacing. Mapped from Figma's `itemSpacing` (D-17). */
+  gap?: TokenOrLiteral
+  /** Per-edge padding. Mapped from Figma's `paddingLeft|Right|Top|Bottom` (D-17). */
+  padding?: { top?: TokenOrLiteral, right?: TokenOrLiteral, bottom?: TokenOrLiteral, left?: TokenOrLiteral }
+  /** Cross-axis alignment. Mapped from Figma's `counterAxisAlignItems` (D-17). */
+  align?: 'start' | 'center' | 'end' | 'stretch' | 'baseline'
+  /** Main-axis distribution. Mapped from Figma's `primaryAxisAlignItems` (D-17). */
+  justify?: 'start' | 'center' | 'end' | 'between' | 'around' | 'evenly'
+  /** Corner radius. Mapped from Figma's `cornerRadius` (D-17). */
+  radius?: TokenOrLiteral
+  /** Width/height. Mapped from Figma's `layoutSizingHorizontal|Vertical` (D-17). */
+  size?: { width?: TokenOrLiteral | 'fill' | 'hug', height?: TokenOrLiteral | 'fill' | 'hug' }
+}
+
+/**
+ * Either a token reference (`{ token: "spacing.md" }`) or a literal value
+ * (`{ value: 8 }` / `{ value: "8px" }`). Literals route through `value`;
+ * non-tokenized colors are intentionally NOT representable here per D-20.
+ */
+export type TokenOrLiteral = { token: string } | { value: number | string }
+
+/**
+ * Per-node token reference (D-10 / D-05). Distinct from the component-level
+ * `TokenReference` above which keeps an optional `nodeName` for the flat
+ * `Component.tokensUsed[]` roll-up — on the per-node flavor, the tree
+ * position itself disambiguates so `nodeName` is intentionally omitted.
+ */
+export interface NodeTokenReference {
+  /** e.g. `"background"`, `"border.color"`, `"text.color"`. */
+  property: string
+  /** Dot-path matching `TokenVariable.name`, e.g. `"color.brand.primary"`. */
+  tokenName: string
 }
 
 /**

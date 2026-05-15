@@ -58,7 +58,8 @@ function makeButton(variant: string, size: string, state: string, nodeIndex: num
     tokensUsed,
     variants: null,
     notes: [],
-    composition: [],
+    // Phase 08.2 / ADR-0010 D-01: Component.tree is REQUIRED.
+    tree: { kind: 'element', id: `1:${100 + nodeIndex}`, name: `Button-${variant}-${size}-${state}`, children: [] },
   }
 }
 
@@ -93,7 +94,7 @@ export const multiAxisVariants = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '9:9', name: 'Unrelated', children: [] },
     },
   ],
 } satisfies Ir

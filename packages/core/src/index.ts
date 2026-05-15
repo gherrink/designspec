@@ -31,7 +31,8 @@
 // Config — runtime
 export { ConfigSchema, defineConfig, validateConfig } from './config/index.js'
 // Config — types
-export type { Config, ResolvedConfig } from './config/index.ts'
+// Phase 08.2 / ADR-0010 D-18 — TreeNormalizerOptions joins the config surface.
+export type { Config, ResolvedConfig, TreeNormalizerOptions } from './config/index.ts'
 
 // Interfaces — runtime
 export { consoleLogger, error, info, warn } from './interfaces/index.js'
@@ -62,20 +63,32 @@ export {
   TokenReferenceSchema,
   TokenValueSchema,
   TokenVariableSchema,
+  // Phase 08.2 / ADR-0010 D-04 — TreeNodeSchema is the single new runtime
+  // export from the IR surface (the four node-kind sub-schemas are internal).
+  TreeNodeSchema,
   validateIr,
   VariantMatrixSchema,
 } from './ir/index.js'
 // IR — types
+// Phase 08.2 / ADR-0010 D-04 — 8 new tree-shape type exports.
 export type {
   Component,
+  ElementNode,
+  InstanceNode,
   Ir,
+  NodeStyle,
+  NodeTokenReference,
   Prop,
   Slot,
+  SlotNode,
+  TextNode,
   TokenCollection,
   TokenMode,
+  TokenOrLiteral,
   TokenReference,
   TokenValue,
   TokenVariable,
+  TreeNode,
   VariantMatrix,
 } from './ir/index.ts'
 

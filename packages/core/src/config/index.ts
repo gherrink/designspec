@@ -11,5 +11,6 @@
 
 export { defineConfig } from './defineConfig.js'
 export { ConfigSchema } from './schema.js'
-export type { Config, ResolvedConfig } from './types.ts'
+// Phase 08.2 / ADR-0010 D-18 — TreeNormalizerOptions joins the config surface.
+export type { Config, ResolvedConfig, TreeNormalizerOptions } from './types.ts'
 export { validateConfig } from './validate.js'

@@ -19,19 +19,34 @@ export {
   TokenReferenceSchema,
   TokenValueSchema,
   TokenVariableSchema,
+  // Phase 08.2 / ADR-0010 D-04 — only TreeNodeSchema is exported (the four
+  // node-kind sub-schemas + NodeStyleSchema + NodeTokenReferenceSchema +
+  // TokenOrLiteralSchema are internal to the package).
+  TreeNodeSchema,
   VariantMatrixSchema,
 } from './schema.js'
 
 export type {
   Component,
+  // Phase 08.2 / ADR-0010 D-04 — 8 new tree-shape type exports.
+  // NodeBase is intentionally NOT exported (internal helper interface;
+  // consumers narrow via the `kind` discriminator).
+  ElementNode,
+  InstanceNode,
   Ir,
+  NodeStyle,
+  NodeTokenReference,
   Prop,
   Slot,
+  SlotNode,
+  TextNode,
   TokenCollection,
   TokenMode,
+  TokenOrLiteral,
   TokenReference,
   TokenValue,
   TokenVariable,
+  TreeNode,
   VariantMatrix,
 } from './types.js'
 

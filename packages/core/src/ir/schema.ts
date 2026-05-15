@@ -1,13 +1,21 @@
 import type {
   Component,
+  ElementNode,
+  InstanceNode,
   Ir,
+  NodeStyle,
+  NodeTokenReference,
   Prop,
   Slot,
+  SlotNode,
+  TextNode,
   TokenCollection,
   TokenMode,
+  TokenOrLiteral,
   TokenReference,
   TokenValue,
   TokenVariable,
+  TreeNode,
   VariantMatrix,
 } from './types.js'
 import { z } from 'zod'
@@ -72,6 +80,136 @@ const SourceSchema = z.object({
 })
 
 // ============================================================================
+// Tree-shaped IR (Phase 08.2 / ADR-0010)
+//
+// `TreeNode` is a discriminated union over `kind` per D-02. Sub-schemas split
+// into two groups:
+//
+//   1. Non-recursive sub-schemas (NodeStyle, NodeTokenReference, TokenOrLiteral)
+//      use Pattern 1 — postfix `satisfies z.ZodType<T>`.
+//
+//   2. Recursive sub-schemas (ElementNode owns `children: TreeNode[]`) use
+//      Pattern 2 — PREFIX `z.ZodType<T>` annotation, all annotations
+//      mandatory per RESEARCH.md Pitfall 1 / GitHub issue colinhacks/zod#1504.
+//      `TreeNodeSchema` itself wraps a `z.discriminatedUnion('kind', ...)` in
+//      `z.lazy()` — the explicit prefix annotation gives Zod the discriminator
+//      metadata it needs at construction time.
+// ============================================================================
+
+const TokenOrLiteralSchema = z.union([
+  z.object({ token: z.string() }),
+  z.object({ value: z.union([z.string(), z.number()]) }),
+]) satisfies z.ZodType<TokenOrLiteral>
+
+const NodeStyleSchema = z.object({
+  flow: z.union([z.literal('row'), z.literal('column'), z.literal('wrap')]).optional(),
+  gap: TokenOrLiteralSchema.optional(),
+  padding: z.object({
+    top: TokenOrLiteralSchema.optional(),
+    right: TokenOrLiteralSchema.optional(),
+    bottom: TokenOrLiteralSchema.optional(),
+    left: TokenOrLiteralSchema.optional(),
+  }).optional(),
+  align: z.union([
+    z.literal('start'),
+    z.literal('center'),
+    z.literal('end'),
+    z.literal('stretch'),
+    z.literal('baseline'),
+  ]).optional(),
+  justify: z.union([
+    z.literal('start'),
+    z.literal('center'),
+    z.literal('end'),
+    z.literal('between'),
+    z.literal('around'),
+    z.literal('evenly'),
+  ]).optional(),
+  radius: TokenOrLiteralSchema.optional(),
+  size: z.object({
+    width: z.union([TokenOrLiteralSchema, z.literal('fill'), z.literal('hug')]).optional(),
+    height: z.union([TokenOrLiteralSchema, z.literal('fill'), z.literal('hug')]).optional(),
+  }).optional(),
+}) satisfies z.ZodType<NodeStyle>
+
+const NodeTokenReferenceSchema = z.object({
+  property: z.string(),
+  tokenName: z.string(),
+}) satisfies z.ZodType<NodeTokenReference>
+
+// Recursive cycle (D-03). `TreeNodeSchema` is a `z.discriminatedUnion('kind', …)`
+// over the four node-kind sub-schemas. `ElementNodeSchema` owns the recursion
+// point (`children: TreeNode[]`) — resolved lazily via the `get children()`
+// getter idiom that matches the existing `ComponentSchema.variants` getter
+// (lines below).
+//
+// IMPORTANT — Zod 4 typing nuance (RESEARCH.md Pitfall 1, GitHub issue
+// colinhacks/zod#1504): the four node-kind sub-schemas MUST NOT carry the
+// prefix `z.ZodType<T>` annotation. That annotation strips Zod 4's internal
+// `_zod.propValues` discriminator-metadata, which then makes the schemas
+// invalid inputs to `z.discriminatedUnion('kind', [...])`. We let TS infer the
+// schema type instead and use `satisfies z.ZodType<T>` as a postfix check to
+// ensure the inferred shape matches the hand-written TS interface.
+//
+// `TreeNodeSchema` itself MUST keep the prefix `z.ZodType<TreeNode>` annotation
+// — that is the published-surface type the getter inside `ElementNodeSchema`
+// forward-references, and it closes the recursive cycle. Wrapping in `z.lazy()`
+// is unnecessary because the recursion is already deferred by the getter.
+
+const TextNodeSchema = z.object({
+  kind: z.literal('text'),
+  id: z.string(),
+  name: z.string(),
+  style: NodeStyleSchema.optional(),
+  tokens: z.array(NodeTokenReferenceSchema).optional(),
+  content: z.string().optional(),
+  boundProp: z.string().optional(),
+}) satisfies z.ZodType<TextNode>
+
+const InstanceNodeSchema = z.object({
+  kind: z.literal('instance'),
+  id: z.string(),
+  name: z.string(),
+  style: NodeStyleSchema.optional(),
+  tokens: z.array(NodeTokenReferenceSchema).optional(),
+  componentName: z.string(),
+  overrides: z.record(
+    z.string(),
+    z.union([z.string(), z.object({ prop: z.string() })]),
+  ).optional(),
+  boundProp: z.string().optional(),
+}) satisfies z.ZodType<InstanceNode>
+
+const SlotNodeSchema = z.object({
+  kind: z.literal('slot'),
+  id: z.string(),
+  name: z.string(),
+  style: NodeStyleSchema.optional(),
+  tokens: z.array(NodeTokenReferenceSchema).optional(),
+  slotName: z.string(),
+}) satisfies z.ZodType<SlotNode>
+
+const ElementNodeSchema = z.object({
+  kind: z.literal('element'),
+  id: z.string(),
+  name: z.string(),
+  style: NodeStyleSchema.optional(),
+  tokens: z.array(NodeTokenReferenceSchema).optional(),
+  get children(): z.ZodArray<z.ZodType<TreeNode>> {
+    // Forward-ref the recursive cycle via the published-surface alias.
+    // eslint-disable-next-line ts/no-use-before-define
+    return z.array(TreeNodeSchema)
+  },
+}) satisfies z.ZodType<ElementNode>
+
+export const TreeNodeSchema: z.ZodType<TreeNode> = z.discriminatedUnion('kind', [
+  ElementNodeSchema,
+  TextNodeSchema,
+  InstanceNodeSchema,
+  SlotNodeSchema,
+])
+
+// ============================================================================
 // Recursive cycle — Component ↔ VariantMatrix (RESEARCH.md Pattern 2: PREFIX z.ZodType<T>)
 // All three annotations are mandatory (RESEARCH.md Pitfall 1).
 // ============================================================================
@@ -85,12 +223,11 @@ export const ComponentSchema: z.ZodType<Component> = z.object({
   slots: z.array(SlotSchema),
   tokensUsed: z.array(TokenReferenceSchema),
   notes: z.array(z.string()),
-  // D8-01 / D8-02 (Phase 8): sub-component names referenced inside this component.
-  // Optional at the schema level so existing producers and fixtures can stay green
-  // until Phase 8 Plan 02 wires the figma extractor; ABSENT is accepted (parses to
-  // undefined), an explicit `[]` is accepted, and a non-string entry is rejected
-  // (covered by tests/ir/schema.test.ts § Component.composition D8-01).
-  composition: z.array(z.string()).optional(),
+  // Phase 08.2 / ADR-0010 D-01: Component.tree is REQUIRED (no `.optional()`).
+  // The legacy `composition: z.array(z.string()).optional()` field (D8-01) is
+  // REMOVED — the figma extractor populates `tree`, the mdx emitter derives the
+  // sub-component-name list at emit time by walking the tree (D-32).
+  tree: TreeNodeSchema,
   get variants(): z.ZodNullable<z.ZodType<VariantMatrix>> {
     // Recursive cycle: ComponentSchema ↔ VariantMatrixSchema. The getter resolves
     // VariantMatrixSchema lazily at parse time, so the forward reference is
@@ -122,9 +259,10 @@ export const VariantMatrixSchema: z.ZodType<VariantMatrix> = z.object({
         slots: z.array(SlotSchema).optional(),
         tokensUsed: z.array(TokenReferenceSchema).optional(),
         notes: z.array(z.string()).optional(),
-        // D8-01: composition is optional inside Partial<Component> overrides —
-        // sparse entries may not redefine the parent's composition list.
-        composition: z.array(z.string()).optional(),
+        // Phase 08.2 / ADR-0010 D-01: composition is GONE; per-variant tree
+        // overrides are deferred to ADR-0011 (D-33 / D-34) — for now, sparse
+        // variant entries carry attribute-only overrides on the default tree,
+        // so `tree` is intentionally absent from the entries-overrides schema.
         variants: z.lazy(() => VariantMatrixSchema).nullable().optional(),
       }),
     ),

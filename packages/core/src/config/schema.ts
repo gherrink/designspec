@@ -1,7 +1,7 @@
 import type { EmitContext, EmitResult, Emitter, SourceAdapter, SourceContext } from '../interfaces/index.js'
 import type { Ir } from '../ir/types.js'
 import type { Transform } from '../pipeline/types.js'
-import type { Config } from './types.js'
+import type { Config, TreeNormalizerOptions } from './types.js'
 import { z } from 'zod'
 
 /**
@@ -42,9 +42,29 @@ const TransformFn = z.custom<Transform>(v => typeof v === 'function', {
   message: 'expected each pipeline entry to be a function',
 })
 
+/**
+ * Tree-normalizer collapse-pass options (Phase 08.2 / ADR-0010 D-18).
+ *
+ * Validates the 4-knob shape declared in `config/types.ts`. The `shouldKeep`
+ * predicate uses the same `z.custom<T>(v => typeof v === 'function')` escape
+ * hatch as `SourceAdapter.pull` / `Emitter.emit` / `pipeline[]` above (Zod's
+ * `z.function()` was deprecated in 4.x). Defaults are NOT applied here —
+ * resolution happens at the figma source-adapter boundary per D-19.
+ */
+const TreeNormalizerOptionsSchema = z.object({
+  collapseSingleChildWrappers: z.boolean().optional(),
+  keepNamedFrames: z.boolean().optional(),
+  minMeaningfulStyles: z.number().int().nonnegative().optional(),
+  shouldKeep: z.custom<(node: unknown, ctx: { componentName: string }) => boolean>(
+    v => typeof v === 'function',
+    { message: 'expected `tree.shouldKeep` to be a function' },
+  ).optional(),
+}) satisfies z.ZodType<TreeNormalizerOptions>
+
 export const ConfigSchema = z.object({
   source: SourceAdapterSchema,
   emitters: z.array(EmitterSchema),
   pipeline: z.array(TransformFn),
   outDir: z.string().optional(),
+  tree: TreeNormalizerOptionsSchema.optional(),
 }) satisfies z.ZodType<Config>
