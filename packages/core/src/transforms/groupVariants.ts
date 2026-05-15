@@ -111,8 +111,12 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
     }
   }
 
-  // VariantMatrix.axes[0]: values derived via valueFromName, in sorted-match order.
-  const axisValues = sorted.map(c => opts.into.valueFromName(c))
+  // VariantMatrix.axes[0]: values derived via valueFromName, deduped in first-seen (post-sort) order.
+  // JS Set preserves insertion order, so combined with the localeCompare sort above this yields
+  // deterministic, first-occurrence-wins dedup. Without dedup, N siblings sharing the same
+  // axis value (e.g. 'Button/Primary-A' and 'Button/Primary-B' both mapping to 'primary')
+  // would produce duplicate entries in the axis values list.
+  const axisValues = Array.from(new Set(sorted.map(c => opts.into.valueFromName(c))))
 
   // D8-01 (Phase 8 Plan 01): merge composition arrays — concat + dedupe + sort.
   // Loose variants typically carry composition=[] (atomic siblings), but the merge
