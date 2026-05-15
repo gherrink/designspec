@@ -122,4 +122,38 @@ describe('groupVariants — C4 acceptance', () => {
     expect(merged.notes).toContain('unique-A')
     expect(merged.notes).toContain('unique-B')
   })
+
+  // dedup regression: duplicate axis values across siblings must collapse to one entry (first-seen wins)
+  it('dedup — duplicate axis values across siblings collapse to one entry, first-seen (post-sort) order wins', () => {
+    // Construct a 3-sibling IR where two siblings map to the same axis value.
+    // After sort-by-name.localeCompare: 'Button/Primary-A' < 'Button/Primary-B' < 'Button/Secondary'
+    // valueFromName: 'Primary-A' → 'primary', 'Primary-B' → 'primary', 'Secondary' → 'secondary'
+    // Without dedup: values would be ['primary', 'primary', 'secondary'] (length 3)
+    // With dedup (Set, insertion-order preserved after sort): ['primary', 'secondary'] (length 2)
+    const irWithDupe = {
+      ...looseVariants,
+      components: [
+        { ...looseVariants.components[0]!, id: 'cmp-button-primary-a', name: 'Button/Primary-A' },
+        { ...looseVariants.components[1]!, id: 'cmp-button-primary-b', name: 'Button/Primary-B' },
+        { ...looseVariants.components[2]!, id: 'cmp-button-secondary', name: 'Button/Secondary' },
+      ],
+    }
+    const t = groupVariants({
+      match: c => c.name.startsWith('Button/'),
+      into: {
+        name: 'Button',
+        axis: 'tone',
+        // Both Primary-A and Primary-B → 'primary'; Secondary → 'secondary'
+        valueFromName: c => c.name.split('/')[1]!.startsWith('Primary') ? 'primary' : 'secondary',
+      },
+    })
+    const { ctx } = makeTransformCtx()
+    const result = t(irWithDupe, ctx)
+    const axes = result.components[0]?.variants?.axes[0]
+    // Dedup: length must be 2, not 3
+    expect(axes?.values).toHaveLength(2)
+    // First-seen order after sort: 'primary' appears before 'secondary'
+    expect(axes?.values[0]).toBe('primary')
+    expect(axes?.values[1]).toBe('secondary')
+  })
 })
