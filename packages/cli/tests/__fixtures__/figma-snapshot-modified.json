@@ -30,7 +30,8 @@
       "slots": [],
       "tokensUsed": [],
       "variants": null,
-      "notes": []
+      "notes": [],
+      "tree": { "kind": "element", "id": "1:1", "name": "Button", "children": [] }
     },
     {
       "id": "C-CARD",
@@ -46,7 +47,15 @@
       ],
       "tokensUsed": [],
       "variants": null,
-      "notes": []
+      "notes": [],
+      "tree": {
+        "kind": "element",
+        "id": "1:2",
+        "name": "Card",
+        "children": [
+          { "kind": "slot", "id": "1:2:slot:header", "name": "Slot", "slotName": "header" }
+        ]
+      }
     },
     {
       "id": "C-MODAL",
@@ -56,7 +65,8 @@
       "slots": [],
       "tokensUsed": [],
       "variants": null,
-      "notes": []
+      "notes": [],
+      "tree": { "kind": "element", "id": "1:3", "name": "Modal", "children": [] }
     }
   ]
 }

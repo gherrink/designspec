@@ -23,6 +23,7 @@ function makeIr(opts: {
     tokensUsed: [],
     variants: null,
     notes: [],
+    tree: { kind: 'element' as const, id: `1:${i}`, name, children: [] },
   }))
   const variables: TokenVariable[] = (opts.tokenNames ?? []).map((name, i) => ({
     id: `T-${i}`,

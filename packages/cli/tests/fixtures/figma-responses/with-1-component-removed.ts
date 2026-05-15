@@ -44,6 +44,7 @@ export const with1ComponentRemoved: Ir = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      tree: { kind: 'element', id: '1:1', name: 'Button', children: [] },
     },
     {
       id: 'C-MODAL',
@@ -55,6 +56,7 @@ export const with1ComponentRemoved: Ir = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      tree: { kind: 'element', id: '1:3', name: 'Modal', children: [] },
     },
   ],
 }
