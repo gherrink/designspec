@@ -131,6 +131,15 @@ export interface TokenReference {
   property: string
   /** Dot-path matching `TokenVariable.name`, e.g. `"color.brand.primary"`. */
   tokenName: string
+  /**
+   * Originating descendant node name when the binding lives on a CHILD of the
+   * COMPONENT root. OMITTED when the binding is on the root itself.
+   *
+   * Surfaced in MDX `## Tokens` as `` - `{property}` (`{nodeName}`) → `{tokenName}` ``
+   * to disambiguate same-property bindings across siblings (e.g. button outer
+   * `border` vs descendant `shape` strokes both labeled `border`).
+   */
+  nodeName?: string
 }
 
 export interface VariantMatrix {

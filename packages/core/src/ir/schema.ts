@@ -62,6 +62,7 @@ export const SlotSchema = z.object({
 export const TokenReferenceSchema = z.object({
   property: z.string(),
   tokenName: z.string(),
+  nodeName: z.string().optional(),
 }) satisfies z.ZodType<TokenReference>
 
 const SourceSchema = z.object({
