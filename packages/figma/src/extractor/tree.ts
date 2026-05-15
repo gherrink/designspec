@@ -53,6 +53,22 @@ import { normalizeComponentName } from '../normalizer/names.js'
  */
 export const AUTO_NAME_RE = /^(Frame|Group|Rectangle|Ellipse|Line|Vector|Star|Polygon|Slice|Boolean Operation)\s+\d+$/
 
+/**
+ * Strip the trailing `#nodeId` disambiguator that Figma appends to component-
+ * property keys and references (e.g. `'label#39:0'` → `'label'`,
+ * `'icon-leading#39:37'` → `'icon-leading'`). Per Phase 08.3 RESEARCH §D8.3-02
+ * + Q2 the regex is intentionally narrow (`#\d+:\d+$` only) — narrower than
+ * `normalizeComponentName`'s suffix-strip path. Kept local to tree.ts for this
+ * phase to avoid touching `@designspec/figma` public-surface assumptions.
+ *
+ * Schematic-stripping only; `Component.props[].name` policy at the props.ts
+ * producer is unchanged (frontmatter preserves the suffix for collision-
+ * disambiguation per RESEARCH Q2).
+ */
+function stripPropSuffix(raw: string): string {
+  return raw.replace(/#\d+:\d+$/, '')
+}
+
 /** Walker context threaded through the recursion — stable across siblings/depth. */
 interface WalkContext {
   /** The root component's name (for D-21 Issue location). */
@@ -105,13 +121,39 @@ function walkNode(
   // siblingNameCounts (the Map IS the parent's per-call scope; D-09).
   const resolvedName = resolveElementName(node.name, siblingNameCounts, ctx)
 
+  // D8.3-07 pre-switch universal pass — read `componentPropertyReferences`
+  // ONCE here so all four kind branches can project `visibleBoundProp` via
+  // conditional-spread (Pattern S5). The field is intentionally not declared
+  // on `FigmaNodeBase` (D4-04 minimal surface); cast-through-unknown mirrors
+  // the existing `componentKey/componentId` pattern in the INSTANCE branch.
+  // Does NOT push Issues here — that would violate DFS pre-order Issue
+  // emission (Issues are still emitted exclusively by `detectUnboundColors`
+  // and the kind-specific branches below).
+  const cprRefs = (node as unknown as {
+    componentPropertyReferences?: Record<string, string>
+  }).componentPropertyReferences
+  const rawVisible = cprRefs?.visible
+  const visibleBoundProp
+    = typeof rawVisible === 'string' && rawVisible.length > 0
+      ? stripPropSuffix(rawVisible)
+      : undefined
+
   switch (node.type) {
     case 'TEXT': {
+      // D8.3-09: `componentPropertyReferences.characters` projects to
+      // `TextNode.boundProp` (stripped). Coexists with literal `content`
+      // (per RESEARCH A3 — attribute form alongside body content; the prior
+      // 8.2 deferral docstring at the bottom of this file is updated).
+      const charactersRef = cprRefs?.characters
       const text: TextNode = {
         kind: 'text',
         id: node.id,
         name: resolvedName,
         ...readTextContent(node),
+        ...(typeof charactersRef === 'string' && charactersRef.length > 0
+          ? { boundProp: stripPropSuffix(charactersRef) }
+          : {}),
+        ...(visibleBoundProp !== undefined ? { visibleBoundProp } : {}),
       }
       return text
     }
@@ -130,29 +172,63 @@ function walkNode(
           : typeof raw.componentId === 'string'
             ? raw.componentId
             : ''
-      // WR-04 (08.2-REVIEW): when the lookup misses, the prior implementation
-      // dropped the raw, un-normalized Figma `node.name` directly into
-      // `InstanceNode.componentName`. Per `core/src/ir/types.ts:171` that
-      // field is documented to "Match a `Component.name`" — a normalized
-      // value. The phase-08.2 SUMMARY for Plan 02 deliberately removed the
-      // D8-04 extractComposition warn for unresolved keys but did NOT replace
-      // it with a runtime check on the resolution. Restore an info-tagged
-      // Issue (D-50: composer stamps source) and pass the fallback through
-      // `normalizeComponentName` so a designer-typed `'My Custom Btn=Primary'`
-      // becomes `'My Custom Btn'` instead of landing verbatim in the schematic.
+      // Q5 wording (Phase 08.3 RESEARCH): after D8.3-06's dual-priority lookup
+      // (componentKey-hash OR node-id) the legacy "unresolved componentKey"
+      // wording was misleading — in practice 100 % of in-file INSTANCEs in
+      // REST data carry only `componentId` (= node-id), not a componentKey.
+      // The new wording cites the actual lookup value and uses the generic
+      // "unresolvable component" phrasing so the diagnostic doesn't presume
+      // which identifier kind missed.
       const resolved = ctx.componentKeyToName.get(compKey)
       if (resolved === undefined) {
         ctx.issues.push(info(
-          `INSTANCE references unresolved componentKey '${compKey}' on node '${node.name}' in component '${ctx.componentName}' — using normalized figma name as fallback`,
+          `INSTANCE on node '${node.name}' in component '${ctx.componentName}' references unresolvable component (componentKey='${compKey}'); using normalized figma name '${normalizeComponentName(node.name)}' as fallback`,
           { componentName: ctx.componentName },
         ))
       }
       const componentName = resolved ?? normalizeComponentName(node.name)
+
+      // D8.3-02 / D8.3-03 — project `componentProperties` into `overrides`.
+      // Type-dispatch by `entry.type`: BOOLEAN → string-literal `'true'`/`'false'`
+      // (D8.3-02); VARIANT/TEXT → pass-through string; INSTANCE_SWAP →
+      // resolveSwapValue (D8.3-03 — emits info Issue on miss).
+      const propsRaw = (node as unknown as {
+        componentProperties?: Record<string, { type: string, value: unknown }>
+      }).componentProperties
+      const overrides: Record<string, string | { prop: string }> = {}
+      if (propsRaw !== undefined) {
+        for (const [rawKey, entry] of Object.entries(propsRaw)) {
+          const key = stripPropSuffix(rawKey)
+          switch (entry.type) {
+            case 'BOOLEAN':
+              overrides[key] = String(Boolean(entry.value))
+              break
+            case 'VARIANT':
+            case 'TEXT':
+              overrides[key] = String(entry.value)
+              break
+            case 'INSTANCE_SWAP':
+              overrides[key] = resolveSwapValue(key, entry.value, node, ctx)
+              break
+            // Other / unknown — skip (defensive; no Issue, just omit).
+          }
+        }
+      }
+
+      // D8.3-08: `componentPropertyReferences.mainComponent` projects to
+      // `InstanceNode.boundProp` (stripped).
+      const mainComponentRef = cprRefs?.mainComponent
+
       const instance: InstanceNode = {
         kind: 'instance',
         id: node.id,
         name: resolvedName,
         componentName,
+        ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
+        ...(typeof mainComponentRef === 'string' && mainComponentRef.length > 0
+          ? { boundProp: stripPropSuffix(mainComponentRef) }
+          : {}),
+        ...(visibleBoundProp !== undefined ? { visibleBoundProp } : {}),
       }
       return instance
     }
@@ -167,6 +243,7 @@ function walkNode(
         id: node.id,
         name: resolvedName,
         slotName: node.name,
+        ...(visibleBoundProp !== undefined ? { visibleBoundProp } : {}),
       }
       return slot
     }
@@ -186,10 +263,44 @@ function walkNode(
         id: node.id,
         name: resolvedName,
         children,
+        ...(visibleBoundProp !== undefined ? { visibleBoundProp } : {}),
       }
       return element
     }
   }
+}
+
+/**
+ * D8.3-03 — resolve an `INSTANCE_SWAP` override's value via the
+ * `componentKeyToName` lookup. The lookup is dual-indexed (componentKey-hash
+ * AND node-id; D8.3-06 / Plan 02) so both REST and plugin paths converge.
+ *
+ * On miss, pushes an info-tagged Issue per D-50 (extractor pushes
+ * `Omit<Issue, 'source'>`; composer stamps `source: 'source'`). Fallback is
+ * the host INSTANCE's `normalizeComponentName(node.name)` — same shape as
+ * the host's own componentName-resolution fallback above.
+ *
+ * Defensive: malformed values (non-string, empty) return the fallback WITHOUT
+ * emitting an Issue (the Issue surface is reserved for "we tried to look up
+ * something and the lookup missed"; a malformed value is a different class).
+ */
+function resolveSwapValue(
+  key: string,
+  value: unknown,
+  node: FigmaNodeBase,
+  ctx: WalkContext,
+): string {
+  const fallback = normalizeComponentName(node.name)
+  if (typeof value !== 'string' || value.length === 0)
+    return fallback
+  const resolved = ctx.componentKeyToName.get(value)
+  if (resolved !== undefined)
+    return resolved
+  ctx.issues.push(info(
+    `INSTANCE_SWAP override on prop '${key}' references unresolvable component (value='${value}') in component '${ctx.componentName}'; using normalized figma name '${fallback}' as fallback`,
+    { componentName: ctx.componentName },
+  ))
+  return fallback
 }
 
 /**
@@ -224,10 +335,10 @@ function resolveElementName(
  * when `characters` is a non-empty string (PATTERNS conditional-spread for
  * optional IR fields — keeps the literal free of empty-string content keys).
  *
- * NOTE on `boundProp`: the bound-prop branch (`componentPropertyReferences.characters`
- * resolving to a parent prop name) is exercised by Task 2.3 alongside extractTokenRefs.
- * For Task 2.1 the bound-prop path is preserved as a no-op (the field is omitted)
- * so the tests in this plan can target the literal-content path independently.
+ * NOTE on `boundProp`: per D8.3-09 (Phase 08.3 Plan 03), the bound-prop branch
+ * is now handled inline in the TEXT case of `walkNode` via
+ * `componentPropertyReferences.characters`. Content and boundProp coexist on
+ * the same TextNode when both are present in the Figma source.
  */
 function readTextContent(node: FigmaNodeBase): { content?: string } {
   const chars = (node as unknown as { characters?: unknown }).characters
