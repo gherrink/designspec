@@ -29,11 +29,19 @@
  * - `style.boundVariables.<field>` → "typography.<field>"
  * - `styleOverrideTable[<key>].boundVariables.<field>` → "typography.overrides[<key>].<field>"
  *
- * Per-Component dedup (BUG 1 fix, quick-260515-l0a): `extractTokenRefs`
- * deduplicates the returned array by `(property, tokenName)` tuple using a
- * `Set` keyed by `${property}\x00${tokenName}` (same separator as
- * `core/src/transforms/groupVariants.ts:127-138`'s top-level merge dedup).
- * First-seen order is preserved.
+ * Each emitted `TokenReference` additionally carries `nodeName: <child.name>`
+ * when the binding lives on a DESCENDANT of the walker's entry node; the
+ * entry node's own bindings (the OUTER `walkNodeForRefs` invocation) carry
+ * NO `nodeName` (the field is omitted from the literal — `'nodeName' in ref`
+ * is `false` for root bindings; quick-260515-lzw).
+ *
+ * Per-Component dedup (BUG 1 fix, quick-260515-l0a; tuple extended in
+ * quick-260515-lzw): `extractTokenRefs` deduplicates the returned array by
+ * `(property, tokenName, nodeName)` tuple using a `Set` keyed by
+ * `${property}\x00${tokenName}\x00${nodeName ?? ''}` (same separator and
+ * tuple shape as `core/src/transforms/groupVariants.ts:127-138`'s top-level
+ * merge dedup and `mdx/src/frontmatter/stripForEmit.ts`'s tertiary sort
+ * key). First-seen order is preserved.
  *
  * Per D4-20 Open Question 1: v1 emits ONLY color bindings on effects.
  * Non-color shadow bindings (radius/spread/offsetX/offsetY) are skipped silently.
@@ -69,14 +77,18 @@ export function extractTokenRefs(
   issues: Omit<Issue, 'source'>[],
 ): TokenReference[] {
   const refs: TokenReference[] = []
-  walkNodeForRefs(node, idLookup, refs, issues)
-  // Dedup by (property, tokenName) tuple, preserving first-seen order.
-  // Same `\x00` separator as `core/src/transforms/groupVariants.ts:127-138`
-  // so the in-extractor and merge-time dedup contracts agree.
+  // OUTER call: entry node is the COMPONENT root — its bindings carry NO
+  // nodeName (quick-260515-lzw / LOCKED). Recursive descent into children
+  // stamps `child.name`.
+  walkNodeForRefs(node, idLookup, refs, issues, undefined)
+  // Dedup by (property, tokenName, nodeName) tuple, preserving first-seen
+  // order. Same `\x00` separator and 3-tuple shape as
+  // `core/src/transforms/groupVariants.ts:127-138` so the in-extractor and
+  // merge-time dedup contracts agree (quick-260515-lzw).
   const seen = new Set<string>()
   const deduped: TokenReference[] = []
   for (const ref of refs) {
-    const key = `${ref.property}\x00${ref.tokenName}`
+    const key = `${ref.property}\x00${ref.tokenName}\x00${ref.nodeName ?? ''}`
     if (seen.has(key))
       continue
     seen.add(key)
@@ -90,7 +102,14 @@ function walkNodeForRefs(
   idLookup: Map<string, string>,
   refs: TokenReference[],
   issues: Omit<Issue, 'source'>[],
+  nodeName: string | undefined,
 ): void {
+  // quick-260515-lzw: every refs.push uses the spread-conditional pattern so
+  // root-level refs LITERALLY lack a `nodeName` key (readers can use
+  // `'nodeName' in ref` semantics). `nodeName` is `undefined` for the OUTER
+  // call (entry node = COMPONENT root); recursive descent passes
+  // `child.name`.
+
   // Fills (D4-17)
   if (Array.isArray(node.fills)) {
     for (let i = 0; i < node.fills.length; i++) {
@@ -100,7 +119,7 @@ function walkNodeForRefs(
         const property = i === 0
           ? (node.type === 'TEXT' ? 'color' : 'background')
           : `fills[${i}].color`
-        refs.push({ property, tokenName })
+        refs.push({ property, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
       }
     }
   }
@@ -112,7 +131,7 @@ function walkNodeForRefs(
       const tokenName = resolveBoundColor(stroke, idLookup, issues)
       if (tokenName !== undefined) {
         const property = i === 0 ? 'border' : `strokes[${i}].color`
-        refs.push({ property, tokenName })
+        refs.push({ property, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
       }
     }
   }
@@ -123,14 +142,14 @@ function walkNodeForRefs(
       const effect = node.effects[i]!
       const tokenName = resolveEffectBoundColor(effect, idLookup, issues)
       if (tokenName !== undefined) {
-        refs.push({ property: `effects[${i}].color`, tokenName })
+        refs.push({ property: `effects[${i}].color`, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
       }
     }
   }
 
   // Typography — D4-18 (boundVariables NESTED under style; TEXT nodes only)
   if (node.type === 'TEXT' && node.style) {
-    extractTypographyRefs(node.style, idLookup, refs, issues, 'typography')
+    extractTypographyRefs(node.style, idLookup, refs, issues, nodeName, 'typography')
 
     // styleOverrideTable — D4-19 (Record, iterate via Object.entries)
     if (node.styleOverrideTable) {
@@ -140,6 +159,7 @@ function walkNodeForRefs(
           idLookup,
           refs,
           issues,
+          nodeName,
           `typography.overrides[${overrideKey}]`,
         )
       }
@@ -157,7 +177,9 @@ function walkNodeForRefs(
     for (const child of node.children) {
       if (child.type === 'COMPONENT' || child.type === 'COMPONENT_SET')
         continue
-      walkNodeForRefs(child, idLookup, refs, issues)
+      // quick-260515-lzw: recursive descent stamps the originating
+      // descendant's `name` on every ref it emits.
+      walkNodeForRefs(child, idLookup, refs, issues, child.name)
     }
   }
 }
@@ -167,6 +189,7 @@ function extractTypographyRefs(
   idLookup: Map<string, string>,
   refs: TokenReference[],
   issues: Omit<Issue, 'source'>[],
+  nodeName: string | undefined,
   propertyPrefix: string,
 ): void {
   const bv = style.boundVariables
@@ -178,7 +201,7 @@ function extractTypographyRefs(
       continue
     const tokenName = lookupAliasName(alias.id, idLookup, issues)
     if (tokenName !== undefined) {
-      refs.push({ property: `${propertyPrefix}.${field}`, tokenName })
+      refs.push({ property: `${propertyPrefix}.${field}`, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
     }
   }
 }
