@@ -55,11 +55,21 @@ describe('groupVariants — C4 acceptance', () => {
     expect(result.components[0]?.id).toBe('cmp-button')
   })
 
-  it('emits empty entries when all matched components are structurally identical except name', () => {
+  it('populates entries with one Partial<Component> per sorted sibling, each carrying its tokensUsed (quick-260515-h0l Task 1)', () => {
+    // INVERTED (quick-260515-h0l): the per-cell entries population task
+    // replaces the prior `entries: {}` placeholder. For looseVariants (3
+    // siblings, all with tokensUsed: []) we now expect one entry per sibling
+    // keyed by cellKey, each with `{ tokensUsed: [] }`. Top-level
+    // Component.tokensUsed stays the Set-deduped union (still empty here
+    // because every sibling carries empty tokensUsed).
     const t = groupVariants({ match: c => c.name.startsWith('Button/'), into: { name: 'Button', ...singleAxis('tone', c => c.name.split('/')[1]!.toLowerCase()) } })
     const { ctx } = makeTransformCtx()
     const result = t(looseVariants, ctx)
-    expect(result.components[0]?.variants?.entries).toEqual({})
+    expect(result.components[0]?.variants?.entries).toEqual({
+      'tone=danger': { tokensUsed: [] },
+      'tone=primary': { tokensUsed: [] },
+      'tone=secondary': { tokensUsed: [] },
+    })
   })
 
   it('preserves non-matched components in their original order', () => {
@@ -275,5 +285,115 @@ describe('groupVariants — multi-axis grouping (260515-cfa Task 2)', () => {
     const merged = r.ir.components.find(c => c.name === 'Button')
     expect(merged).toBeDefined()
     expect(merged!.variants).toBeNull()
+  })
+})
+
+/**
+ * Per-cell entries population (quick-260515-h0l Task 1).
+ *
+ * `groupVariantsHelper` now populates `VariantMatrix.entries[cellKey].tokensUsed`
+ * for every sorted sibling on every multi-axis merge. cellKey format is
+ * `${axis.name}=${axis.value}` segments joined by `,` (no spaces) in
+ * `opts.into.axes` order.
+ *
+ * Top-level `Component.tokensUsed` stays the Set-deduped union — entries is
+ * purely additive provenance for MDX's per-cell `## Tokens` rendering.
+ */
+describe('groupVariants — per-cell entries population (quick-260515-h0l)', () => {
+  function pickAxisFromFigmaName(figmaName: string, axisKey: string): string {
+    const segments = figmaName.split(',').map(s => s.trim())
+    for (const seg of segments) {
+      const eq = seg.indexOf('=')
+      if (eq === -1)
+        continue
+      if (seg.slice(0, eq).trim() === axisKey)
+        return seg.slice(eq + 1).trim()
+    }
+    return figmaName
+  }
+
+  function runMultiAxisMerge() {
+    const t = groupVariants({
+      match: c => c.name.startsWith('Button/'),
+      into: {
+        name: 'Button',
+        axes: [
+          { name: 'variant', axisKey: 'variant', valueFromName: c => pickAxisFromFigmaName(c.source.figmaName, 'variant') },
+          { name: 'size', axisKey: 'size', valueFromName: c => pickAxisFromFigmaName(c.source.figmaName, 'size') },
+          { name: 'state', axisKey: 'state', valueFromName: c => pickAxisFromFigmaName(c.source.figmaName, 'state') },
+        ],
+      },
+    })
+    const { ctx } = makeTransformCtx()
+    const result = t(multiAxisVariants, ctx)
+    return result.components.find(c => c.name === 'Button')!
+  }
+
+  it('test 1 — entries[cellKey].tokensUsed carries the per-sibling tokens for each populated cell', () => {
+    const button = runMultiAxisMerge()
+    const entries = button.variants!.entries
+    expect(entries['variant=primary,size=l,state=default']).toEqual({
+      tokensUsed: [
+        { property: 'background', tokenName: 'action.primary.background' },
+        { property: 'text', tokenName: 'action.primary.text' },
+      ],
+    })
+    expect(entries['variant=primary,size=l,state=hover']).toEqual({
+      tokensUsed: [
+        { property: 'background', tokenName: 'action.primary.background-hover' },
+      ],
+    })
+    expect(entries['variant=secondary,size=m,state=default']).toEqual({
+      tokensUsed: [
+        { property: 'background', tokenName: 'action.secondary.background' },
+      ],
+    })
+  })
+
+  // eslint-disable-next-line no-template-curly-in-string -- documentation string describing cellKey shape; not an interpolation
+  it('test 2 — cellKey format is `${axis.name}=${axis.value}` joined by `,` (no spaces) in opts.into.axes order', () => {
+    const button = runMultiAxisMerge()
+    const keys = Object.keys(button.variants!.entries)
+    // Lock the EXACT key format — no spaces, comma-separated, axes-order-locked.
+    expect(keys).toContain('variant=primary,size=l,state=hover')
+    expect(keys).toContain('variant=primary,size=l,state=default')
+    expect(keys).toContain('variant=secondary,size=m,state=default')
+    // Negative: no whitespace-around-comma drift, no `|` separator, no reordered segments.
+    for (const k of keys) {
+      expect(k).not.toMatch(/,\s/)
+      expect(k).not.toMatch(/\|/)
+      // Each segment must follow axes-declaration order: variant=..., size=..., state=...
+      expect(k).toMatch(/^variant=[^,]+,size=[^,]+,state=[^,]+$/)
+    }
+    // 2 × 3 × 2 = 12 cells (one entry per sorted sibling).
+    expect(keys).toHaveLength(12)
+  })
+
+  it('test 3 — top-level Component.tokensUsed remains the Set-deduped union (unchanged behaviour)', () => {
+    const button = runMultiAxisMerge()
+    // Distinct (property,tokenName) tuples across all cells:
+    //   primary/l/default → background+action.primary.background, text+action.primary.text
+    //   primary/l/hover → background+action.primary.background-hover
+    //   secondary/m/default → background+action.secondary.background
+    // = 4 distinct tuples.
+    expect(button.tokensUsed).toHaveLength(4)
+    // Set-dedup means each (property,tokenName) appears exactly once.
+    const seen = new Set<string>()
+    for (const t of button.tokensUsed) {
+      const key = `${t.property}\x00${t.tokenName}`
+      expect(seen.has(key)).toBe(false)
+      seen.add(key)
+    }
+    // Sanity: the union contains the populated cells' tokens.
+    expect(button.tokensUsed).toContainEqual({ property: 'background', tokenName: 'action.primary.background' })
+    expect(button.tokensUsed).toContainEqual({ property: 'background', tokenName: 'action.primary.background-hover' })
+    expect(button.tokensUsed).toContainEqual({ property: 'background', tokenName: 'action.secondary.background' })
+    expect(button.tokensUsed).toContainEqual({ property: 'text', tokenName: 'action.primary.text' })
+  })
+
+  it('test 4 — entries iteration order is deterministic across repeated calls', () => {
+    const button1 = runMultiAxisMerge()
+    const button2 = runMultiAxisMerge()
+    expect(Object.keys(button1.variants!.entries)).toEqual(Object.keys(button2.variants!.entries))
   })
 })

@@ -22,8 +22,29 @@ import type { Component, Ir } from '../../src/ir/types.ts'
  * @designspec/core).
  */
 
+/**
+ * Per-cell tokensUsed map keyed by `variant-size-state` tuple. Populated for a
+ * handful of representative cells so the per-cell entries population tests
+ * (quick-260515-h0l Task 1) can assert both populated and empty cells.
+ *
+ * Cells NOT listed here get `tokensUsed: []` — empty per-cell entries.
+ */
+const PER_CELL_TOKENS: Record<string, Array<{ property: string, tokenName: string }>> = {
+  'primary-l-default': [
+    { property: 'background', tokenName: 'action.primary.background' },
+    { property: 'text', tokenName: 'action.primary.text' },
+  ],
+  'primary-l-hover': [
+    { property: 'background', tokenName: 'action.primary.background-hover' },
+  ],
+  'secondary-m-default': [
+    { property: 'background', tokenName: 'action.secondary.background' },
+  ],
+}
+
 function makeButton(variant: string, size: string, state: string, nodeIndex: number): Component {
   const figmaName = `variant=${variant}, size=${size}, state=${state}`
+  const tokensUsed = PER_CELL_TOKENS[`${variant}-${size}-${state}`] ?? []
   return {
     id: `cmp-button-${variant}-${size}-${state}`,
     name: `Button/${figmaName}`,
@@ -34,7 +55,7 @@ function makeButton(variant: string, size: string, state: string, nodeIndex: num
     },
     props: [],
     slots: [],
-    tokensUsed: [],
+    tokensUsed,
     variants: null,
     notes: [],
     composition: [],
