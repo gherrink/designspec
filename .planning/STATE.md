@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: Phase 8.1 context gathered (assumptions mode)
-last_updated: "2026-05-15T14:15:00.000Z"
-last_activity: 2026-05-15 -- Completed quick task 260515-lzw (--discuss): TokenReference.nodeName disambiguates button border vs icon stroke in MDX (`border (shape)` syntax for descendant bindings)
+stopped_at: Phase 08.2 context gathered (assumptions mode)
+last_updated: "2026-05-15T15:40:45.553Z"
+last_activity: "2026-05-15 -- Completed quick task 260515-lzw (--discuss): TokenReference.nodeName disambiguates button border vs icon stroke in MDX"
 progress:
-  total_phases: 10
+  total_phases: 11
   completed_phases: 9
   total_plans: 68
   completed_plans: 68
-  percent: 90
+  percent: 100
 ---
 
 # Project State
@@ -21,11 +21,11 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-06)
 
 **Core value:** Capture design intent as structured, diff-friendly specs that AI coding agents can act on — and stop one step short of code generation.
-**Current focus:** Phase 08.1 — Figma plugin & on-disk source artifacts
+**Current focus:** Phase 08.2 — Tree-shaped component IR & structural emitter rewrite (ADR-0010)
 
 ## Current Position
 
-Phase: 08.1 — COMPLETE
+Phase: 08.2
 Plan: 1 of 8
 Status: Phase 08.1 complete
 Last activity: 2026-05-15 -- Completed quick task 260515-lzw (--discuss): TokenReference.nodeName disambiguates button border vs icon stroke in MDX
@@ -89,6 +89,7 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - Phase 9 (2026-05-11): Documentation & worked example — formerly Phase 8, renumbered to depend on Phase 8's rewritten MDX format so the MDX format reference documents the new spec shape, not the legacy one.
 - Progress-table correction (2026-05-11): Phase 5 was stale-marked "Not started 0/TBD" — actually completed 2026-05-08 (6/6 plans, verification + code review passed, changeset 0.3.0 → 0.4.0). Table corrected.
 - Phase 8.1 inserted after Phase 8: Figma plugin & on-disk source artifacts — adds @designspec/figma-plugin (6th package), file.json/variables.json/source.meta.json artifact model, per-artifact source resolution, init-flow questions; retires fail-soft empty-variables compromise (ADR-0009). v1-scope amended: plugin moves Out→In; v2 caching layer removed (subsumed). (URGENT)
+- Phase 08.2 inserted after Phase 8: Tree-shaped component IR & structural emitter rewrite (ADR-0010) (URGENT)
 
 ### Pending Todos
 
@@ -127,7 +128,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-12T12:40:29.936Z
-Stopped at: Phase 8.1 context gathered (assumptions mode)
+Last session: 2026-05-15T15:40:45.546Z
+Stopped at: Phase 08.2 context gathered (assumptions mode)
 Resume file: 
-.planning/phases/08.1-figma-plugin-and-source-artifacts/08.1-CONTEXT.md
+.planning/phases/08.2-tree-shaped-component-ir-structural-emitter-rewrite-adr-0010/08.2-CONTEXT.md
