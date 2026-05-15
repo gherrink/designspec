@@ -342,9 +342,16 @@ function pickVariantAxis(
  * Single-axis: `'Tone=Primary'` + axisKey `'Tone'` → `'Primary'`.
  * Multi-axis:  `'Tone=Primary, Size=md'` + axisKey `'Size'` → `'md'`.
  *
- * If the axis key is not present in the name, the entire name (sanitized)
- * falls through — better to feed the helper a stable string than an empty
- * one, which would collapse axis values across siblings.
+ * If the axis key is not present in the name, fall back to a per-axis
+ * distinct sentinel (`<unknown:{axisKey}>`) so dedup keeps siblings
+ * separate even on malformed Figma names. WR-06 (08.2-REVIEW): the prior
+ * fallback returned the same string (`figmaName.slice(eq + 1)` or
+ * `figmaName` verbatim) for EVERY axis — multi-axis sets with malformed
+ * child names would collapse all axes' values to the same string and the
+ * merged matrix would be meaningless. The per-axis sentinel preserves
+ * dedup correctness; downstream emitters will surface the
+ * `<unknown:{axisKey}>` value in the variant matrix so the operator
+ * notices the failed axis-value derivation.
  */
 function extractAxisValueFromFigmaName(figmaName: string, axisKey: string): string {
   // WR-05 (08.2-REVIEW): match the segment key case-insensitively so the
@@ -363,12 +370,16 @@ function extractAxisValueFromFigmaName(figmaName: string, axisKey: string): stri
     if (key.toLowerCase() === lcAxisKey)
       return seg.slice(eq + 1).trim()
   }
-  // Fallback: legacy single-axis form without the matching key — strip up to
-  // the first `=` to preserve the historical `'Tone=Primary'` → 'Primary' shape.
-  const eq = figmaName.indexOf('=')
-  if (eq !== -1)
-    return figmaName.slice(eq + 1).trim()
-  return figmaName
+  // WR-06 (08.2-REVIEW): per-axis distinct sentinel preserves dedup
+  // correctness even on malformed child names. The legacy
+  // `figmaName.slice(eq + 1)` / `figmaName` fallbacks returned the same
+  // string for EVERY axis, so a 3-axis set with a malformed `'Default'`
+  // child name would produce
+  // `[{values:['Default']},{values:['Default']},{values:['Default']}]` —
+  // clearly wrong. The sentinel per-axis keys preserve the row count so the
+  // matrix's structural shape stays meaningful; the operator sees the
+  // `<unknown:{axisKey}>` placeholder in the rendered Variants table.
+  return `<unknown:${axisKey}>`
 }
 
 /**
