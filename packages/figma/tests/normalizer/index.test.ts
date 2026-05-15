@@ -132,6 +132,142 @@ function emptyVariables(): GetLocalVariablesResponse {
   }
 }
 
+/**
+ * Regression tests for multi-axis inference when componentPropertyDefinitions is empty/missing.
+ *
+ * Bug 2: when a COMPONENT_SET has empty componentPropertyDefinitions but its COMPONENT children
+ * carry multi-segment names ('variant=primary, size=l, state=default'), the normalizer used to
+ * silently return { axisKey: 'variant', secondaryAxisNames: [] } — losing secondary axes entirely
+ * and not emitting any warn. The fix infers axes from child names, picks the first as primary,
+ * pushes the rest into secondaryAxisNames (triggering the notes-injection), and emits a warn Issue.
+ */
+describe('multi-axis inference from child names when componentPropertyDefinitions missing', () => {
+  function makeMultiAxisFixture(): GetFileResponse {
+    // COMPONENT_SET with empty componentPropertyDefinitions
+    // Children have multi-segment names: 'variant=primary, size=l, state=default' etc.
+    // Two children share variant=primary (for cross-package dedup verification, Bug 1 + Bug 2 together)
+    return {
+      name: 'Multi-Axis Inference Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      componentSets: {
+        'button-multi-set-key': {
+          key: 'button-multi-set-key',
+          name: 'Button',
+          description: 'A button with multi-axis variants',
+        },
+      },
+      components: {
+        'btn-primary-l-key': {
+          key: 'btn-primary-l-key',
+          name: 'variant=primary, size=l, state=default',
+          description: '',
+          componentSetId: '2:10',
+        },
+        'btn-secondary-l-key': {
+          key: 'btn-secondary-l-key',
+          name: 'variant=secondary, size=l, state=default',
+          description: '',
+          componentSetId: '2:10',
+        },
+        'btn-primary-s-key': {
+          key: 'btn-primary-s-key',
+          name: 'variant=primary, size=s, state=hover',
+          description: '',
+          componentSetId: '2:10',
+        },
+      },
+      document: {
+        id: '0:0',
+        name: 'Document',
+        type: 'DOCUMENT',
+        children: [
+          {
+            id: '0:1',
+            name: 'Page 1',
+            type: 'CANVAS',
+            children: [
+              {
+                id: '2:10',
+                name: 'Button',
+                type: 'COMPONENT_SET',
+                // Empty cpd — triggers the inference branch (Bug 2 fix)
+                componentPropertyDefinitions: {},
+                key: 'button-multi-set-key',
+                children: [
+                  {
+                    id: '2:11',
+                    name: 'variant=primary, size=l, state=default',
+                    type: 'COMPONENT',
+                    componentPropertyDefinitions: {},
+                    children: [],
+                  } as unknown as FigmaComponentNode,
+                  {
+                    id: '2:12',
+                    name: 'variant=secondary, size=l, state=default',
+                    type: 'COMPONENT',
+                    componentPropertyDefinitions: {},
+                    children: [],
+                  } as unknown as FigmaComponentNode,
+                  {
+                    id: '2:13',
+                    name: 'variant=primary, size=s, state=hover',
+                    type: 'COMPONENT',
+                    componentPropertyDefinitions: {},
+                    children: [],
+                  } as unknown as FigmaComponentNode,
+                ],
+              } as unknown as FigmaComponentNode,
+            ],
+          },
+        ],
+      } as unknown as GetFileResponse['document'],
+    }
+  }
+
+  it('componentPropertyDefinitions missing — infers axes from child names, dedupes primary axis, injects secondary note, emits warn', () => {
+    const fixture = makeMultiAxisFixture()
+    const { logger, captured } = silentLogger()
+    const ir = defaultNormalizer(
+      { file: fixture, variables: emptyVariables(), fileId: 'test-multi' },
+      logger,
+    )
+
+    // 1. Merged Button Component exists
+    const button = ir.components.find(c => c.name === 'Button')
+    expect(button).toBeDefined()
+    expect(button!.variants).not.toBeNull()
+
+    // 2. axes[0] is the inferred primary axis 'variant'; values are deduped (Bug 1 + Bug 2 combined)
+    //    Three children: variant=primary (×2 children share this value), variant=secondary
+    //    After dedup: ['primary', 'secondary'] — not 3 entries
+    expect(button!.variants!.axes[0]!.name).toBe('variant')
+    expect(button!.variants!.axes[0]!.values).toHaveLength(2)
+    expect(button!.variants!.axes[0]!.values).toContain('primary')
+    expect(button!.variants!.axes[0]!.values).toContain('secondary')
+
+    // 3. notes contains the multi-axis secondary note (proves secondaryAxisNames was populated)
+    const multiAxisNote = button!.notes.find(n =>
+      n.includes('Multi-axis variant set')
+      && n.includes('secondary axes flattened into notes')
+    )
+    expect(multiAxisNote).toBeDefined()
+    // Both 'size' and 'state' must appear in the note as secondary axes
+    expect(multiAxisNote).toMatch(/size/)
+    expect(multiAxisNote).toMatch(/state/)
+
+    // 4. warn Issue emitted referencing 'componentPropertyDefinitions missing' and 'inferred axes from child names'
+    const inferenceWarn = captured.find(c =>
+      c.severity === 'warn'
+      && /componentPropertyDefinitions missing/i.test(c.message)
+      && /inferred axes from child names/i.test(c.message)
+    )
+    expect(inferenceWarn).toBeDefined()
+  })
+})
+
 describe('per-axis variant default (D8-05)', () => {
   it('test 1: COMPONENT_SET with valid defaultValue produces axes[0].default = "Primary"', () => {
     const fixture = makeButtonSetFixture({ defaultValue: 'Primary' })
