@@ -437,3 +437,128 @@ describe('variantMatrix.entries[*].tree — preserved through round-trip (CR-01)
     expect(cell?.tree?.name).toBe('Wrapper')
   })
 })
+
+// ---------------------------------------------------------------------------
+// NodeBase.visibleBoundProp — optional field (D8.3-07)
+//
+// Phase 08.3 adds a single additive optional field to the un-exported `NodeBase`
+// shape: `visibleBoundProp?: string`. The field carries the name of a host-
+// component `Prop` (`kind === 'boolean'`) and gates the node's conditional
+// rendering. All four node kinds (`text` / `instance` / `slot` / `element`)
+// inherit the field via TypeScript structural extension, so the Zod schema
+// must mirror it on EACH of the four kind sub-schemas (TextNodeSchema,
+// InstanceNodeSchema, SlotNodeSchema, ElementNodeSchema).
+//
+// `NodeBase` stays un-exported per Phase 8.2 D-04 — the field is invisible
+// to the public-surface drift tuple.
+// ---------------------------------------------------------------------------
+
+describe('visibleBoundProp — optional NodeBase field (D8.3-07)', () => {
+  // Reader shim — the test literals stamp `visibleBoundProp` before the
+  // type declares it (RED state) and read it back as untyped after parse.
+  function readVisibleBoundProp(node: TreeNode | undefined): unknown {
+    return (node as unknown as Record<string, unknown> | undefined)?.visibleBoundProp
+  }
+
+  it('treeNodeSchema accepts a TextNode carrying visibleBoundProp', () => {
+    const text = {
+      kind: 'text',
+      id: '1:1',
+      name: 'Label',
+      visibleBoundProp: 'icon-leading',
+    } as unknown as TreeNode
+    const result = TreeNodeSchema.safeParse(text)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(readVisibleBoundProp(result.data)).toBe('icon-leading')
+    }
+  })
+
+  it('treeNodeSchema accepts an InstanceNode carrying visibleBoundProp', () => {
+    const instance = {
+      kind: 'instance',
+      id: '1:2',
+      name: 'Icon',
+      componentName: 'Icon',
+      visibleBoundProp: 'icon-leading',
+    } as unknown as TreeNode
+    const result = TreeNodeSchema.safeParse(instance)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(readVisibleBoundProp(result.data)).toBe('icon-leading')
+    }
+  })
+
+  it('treeNodeSchema accepts a SlotNode carrying visibleBoundProp', () => {
+    const slot = {
+      kind: 'slot',
+      id: '1:3',
+      name: 'Actions',
+      slotName: 'actions',
+      visibleBoundProp: 'show-actions',
+    } as unknown as TreeNode
+    const result = TreeNodeSchema.safeParse(slot)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(readVisibleBoundProp(result.data)).toBe('show-actions')
+    }
+  })
+
+  it('treeNodeSchema accepts an ElementNode carrying visibleBoundProp', () => {
+    const element = {
+      kind: 'element',
+      id: '1:4',
+      name: 'Section',
+      visibleBoundProp: 'show-section',
+      children: [],
+    } as unknown as TreeNode
+    const result = TreeNodeSchema.safeParse(element)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(readVisibleBoundProp(result.data)).toBe('show-section')
+    }
+  })
+
+  it('treeNodeSchema accepts every kind WITHOUT visibleBoundProp (truly optional)', () => {
+    const text: TreeNode = { kind: 'text', id: '1:1', name: 'Label' }
+    const instance: TreeNode = { kind: 'instance', id: '1:2', name: 'Icon', componentName: 'Icon' }
+    const slot: TreeNode = { kind: 'slot', id: '1:3', name: 'Actions', slotName: 'actions' }
+    const element: TreeNode = { kind: 'element', id: '1:4', name: 'Section', children: [] }
+    expect(TreeNodeSchema.safeParse(text).success).toBe(true)
+    expect(TreeNodeSchema.safeParse(instance).success).toBe(true)
+    expect(TreeNodeSchema.safeParse(slot).success).toBe(true)
+    expect(TreeNodeSchema.safeParse(element).success).toBe(true)
+  })
+
+  it('treeNodeSchema rejects a TextNode with non-string visibleBoundProp', () => {
+    // Cast through unknown — the test verifies RUNTIME rejection, not compile-time.
+    const broken: unknown = {
+      kind: 'text',
+      id: '1:1',
+      name: 'Label',
+      visibleBoundProp: 42,
+    }
+    const result = TreeNodeSchema.safeParse(broken)
+    expect(result.success).toBe(false)
+  })
+
+  it('validateIr round-trips visibleBoundProp on ElementNode and nested TextNode', () => {
+    const tree = {
+      kind: 'element',
+      id: 'r',
+      name: 'Root',
+      visibleBoundProp: 'show-card',
+      children: [
+        { kind: 'text', id: 't1', name: 'Label', visibleBoundProp: 'show-label' },
+      ],
+    } as unknown as ElementNode
+    const component = buildComponent({ tree })
+    const ir = buildIrWith(component)
+    const result = validateIr(ir)
+    const parsedRoot = result.components[0]?.tree as ElementNode | undefined
+    expect(readVisibleBoundProp(parsedRoot)).toBe('show-card')
+    const child = parsedRoot?.children[0] as TreeNode | undefined
+    expect(child?.kind).toBe('text')
+    expect(readVisibleBoundProp(child)).toBe('show-label')
+  })
+})
