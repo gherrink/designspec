@@ -236,9 +236,11 @@ function renderReferenceBlock(input: ComposeBodyInput): ReferenceBlockResult {
   const sections: string[] = []
   const issues: Array<Omit<Issue, 'source'>> = []
 
-  // ## Schematic — always renders (the schematic itself adapts to empty
-  // children with a self-closing root per D8-26 / Pitfall 4).
-  const schematic = renderSchematic(component, component.composition)
+  // ## Schematic — always renders (atomic components yield a single
+  // self-closing root tag per D-30; composite components yield the tree
+  // walker output per D-22..D-29). D-31: composition is no longer a
+  // parameter — the walker reads `component.tree` directly.
+  const schematic = renderSchematic(component)
   sections.push(`## Schematic\n\n\`\`\`xml\n${schematic.xml}\`\`\``)
   for (const i of schematic.issues) issues.push(i)
 
@@ -402,12 +404,12 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
     ))
   }
 
-  if (c.composition.some(containsDelimiter)) {
-    issues.push(warn(
-      `component composition leaf name contains reserved delimiter; rendering may misparse on re-run`,
-      { componentName: c.name },
-    ))
-  }
+  // D-32 (Plan 04): composition is no longer a field on SerializableComponent
+  // — it's derived at render.ts emit time from `component.tree`'s InstanceNode
+  // entries. The WR-04 composition-leaf delimiter scan is removed accordingly;
+  // the corresponding user-controllable string surface is now the per-node
+  // InstanceNode.componentName (a normalized Component.name), which is already
+  // sanitized at extract time per D-09 / normalizeComponentName.
 
   const referenceBlock = renderReferenceBlock(input)
   // WR-03: surface schematic emitter-warns to the caller.

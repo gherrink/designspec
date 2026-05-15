@@ -38,10 +38,39 @@
  * `input.source.designspecVersion` to `composeBody` and from there to the body's
  * Source section (D8-19).
  */
-import type { Issue } from '@designspec/core'
+import type { Issue, TreeNode } from '@designspec/core'
 import type { SerializableComponent, SerializableIrSource } from './frontmatter/stripForEmit.js'
 import { composeBody } from './body/compose.js'
 import { serializeFrontmatter } from './frontmatter/serialize.js'
+
+/**
+ * Phase 08.2 / Plan 04 D-32 + RESEARCH Pitfall 5 — derive the frontmatter
+ * `composition:` array by walking `component.tree` and collecting every
+ * InstanceNode.componentName. Dedup via Set; sort alphabetically AFTER
+ * dedup (matches the prior stripForEmit.ts pre-sort behavior; D8-04
+ * strip-side ordering preserved at the consumer boundary).
+ *
+ * O(nodes) per emit — negligible vs YAML serialization cost; D-32
+ * rationale: keeps the derivation at the point where it's used,
+ * preserves the D5-10 pure-function contract, and avoids materializing a
+ * 3rd source of truth as a cached field on Component.
+ */
+function deriveComposition(node: TreeNode): string[] {
+  const names = new Set<string>()
+  function walk(n: TreeNode): void {
+    if (n.kind === 'instance') {
+      names.add(n.componentName)
+      return
+    }
+    if (n.kind === 'element') {
+      for (const c of n.children)
+        walk(c)
+    }
+    // text / slot leaves contribute no composition entries
+  }
+  walk(node)
+  return [...names].sort()
+}
 
 export interface RenderComponentInput {
   component: SerializableComponent
@@ -118,9 +147,14 @@ function buildFrontmatterValue(
     }))
   }
 
-  // D8-08: composition omitted entirely when empty.
-  if (component.composition.length > 0) {
-    componentBlock.composition = component.composition
+  // D-32 (Plan 04) + D8-08: composition is DERIVED at emit time from
+  // `component.tree` (walk InstanceNode.componentName, dedup, alpha sort).
+  // The omit-empty rule is preserved — the frontmatter key is omitted
+  // entirely when the derived array is empty (atomic components, leaf
+  // elements with no instance children, etc.).
+  const composition = deriveComposition(component.tree)
+  if (composition.length > 0) {
+    componentBlock.composition = composition
   }
 
   return { designspec, component: componentBlock }
