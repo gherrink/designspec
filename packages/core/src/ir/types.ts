@@ -131,6 +131,13 @@ interface NodeBase {
   style?: NodeStyle
   /** Per-node token bindings (D-10); `nodeName` lives only on the flat roll-up (D-05). */
   tokens?: NodeTokenReference[]
+  /**
+   * Prop binding for conditional rendering — name of a `Prop` on the host
+   * Component with `kind === 'boolean'`. When set, the node is rendered only
+   * when the bound prop is `true`. Extracted from Figma's
+   * `componentPropertyReferences.visible` (D8.3-07).
+   */
+  visibleBoundProp?: string
 }
 
 /**

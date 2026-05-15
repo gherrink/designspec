@@ -162,6 +162,7 @@ const TextNodeSchema = z.object({
   name: z.string(),
   style: NodeStyleSchema.optional(),
   tokens: z.array(NodeTokenReferenceSchema).optional(),
+  visibleBoundProp: z.string().optional(),
   content: z.string().optional(),
   boundProp: z.string().optional(),
 }) satisfies z.ZodType<TextNode>
@@ -172,6 +173,7 @@ const InstanceNodeSchema = z.object({
   name: z.string(),
   style: NodeStyleSchema.optional(),
   tokens: z.array(NodeTokenReferenceSchema).optional(),
+  visibleBoundProp: z.string().optional(),
   componentName: z.string(),
   overrides: z.record(
     z.string(),
@@ -186,6 +188,7 @@ const SlotNodeSchema = z.object({
   name: z.string(),
   style: NodeStyleSchema.optional(),
   tokens: z.array(NodeTokenReferenceSchema).optional(),
+  visibleBoundProp: z.string().optional(),
   slotName: z.string(),
 }) satisfies z.ZodType<SlotNode>
 
@@ -195,6 +198,7 @@ const ElementNodeSchema = z.object({
   name: z.string(),
   style: NodeStyleSchema.optional(),
   tokens: z.array(NodeTokenReferenceSchema).optional(),
+  visibleBoundProp: z.string().optional(),
   get children(): z.ZodArray<z.ZodType<TreeNode>> {
     // Forward-ref the recursive cycle via the published-surface alias.
     // eslint-disable-next-line ts/no-use-before-define
