@@ -21,6 +21,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] **Phase 7: CLI integration** — package wiring & subpath re-exports, config loader, commander entry, `init`, `pull` with partial-failure semantics, `validate` with `--json`, output formatting, exit codes, change manifest with id-based identity matching (Epic G). (completed 2026-05-10)
 - [x] **Phase 8: Rewrite MDX emitter for new spec format** — XML-shaped schematic, new frontmatter, ordered body sections, scope contract (ADR-0008). (completed 2026-05-11)
 - [ ] **Phase 8.1: Figma plugin & on-disk source artifacts** *(INSERTED)* — ship `@designspec/figma-plugin` (sixth package), add `file.json`/`variables.json`/`source.meta.json` artifact model to `@designspec/figma` with explicit per-artifact source resolution, extend `init` flow; amends v1-scope (ADR-0009).
+- [ ] **Phase 8.2: Tree-shaped component IR & structural emitter rewrite** *(INSERTED)* — replace flat schematic with `tree: TreeNode` on `Component`; rewrite `packages/mdx/src/body/schematic.ts` as a tree walker; add normalizer collapse rules; attach token refs to nodes; supersedes ADR-0008 schematic grammar (ADR-0010).
 - [ ] **Phase 9: Documentation & worked example** — README quickstart, MDX format reference, configuration reference, designer guidelines, end-to-end example at `examples/basic` (Epic H).
 
 ## Phase Details
@@ -191,6 +192,24 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] 08.1-07-PLAN.md — Wave 5 (TDD): init flow extensions (@inquirer/prompts + 3 commander flags + idempotent gitignore + buildDesignspecConfigTemplate)
 - [x] 08.1-08-PLAN.md — Wave 6 (execute): pull/validate provenance surfacing + exitCode mapper + docs + bundled major changeset (D-17)
 
+### Phase 08.2: Tree-shaped component IR & structural emitter rewrite (ADR-0010) (INSERTED)
+
+**Goal:** Replace the v1 flat schematic with a tree-shaped IR and a structural emitter, per [ADR-0010](../docs/adr/0010-tree-shaped-component-ir.md). Add `tree: TreeNode` to `Component` (element / text / instance / slot node kinds with stable ids derived from Figma node ids); rewrite `packages/mdx/src/body/schematic.ts` as a deterministic tree walker; attach token references to the nodes they describe (`NodeTokenReference`) while keeping the component-level `tokensUsed[]` roll-up; introduce a normalizer collapse pass in `packages/figma/src/normalizer/tree.ts` with declarative knobs (`collapseSingleChildWrappers`, `keepNamedFrames`, `minMeaningfulStyles`) plus a veto-only `shouldKeep` predicate; narrow `NodeStyle` to layout-meaning keys (`flow`/`gap`/`padding`/`align`/`justify`/`radius`/`size`) and route `background`/`border`/`color` through `tokens[]`. Per D10-07, per-variant tree diffs are deferred to a follow-up ADR — variant cells that would require structural diffs record a `warn`-tagged Issue. Per D10-05 variant-union rule, collapse decisions are computed once against the union of variant node sets (forward-compat for ADR-0011). Supersedes the schematic grammar section of [ADR-0008](../docs/adr/0008-component-spec-format.md) (D8-20..D8-26) — there is no compatibility shim.
+**Depends on:** Phase 8 (Phase 8 shipped the v1 schematic grammar this phase replaces; the IR fields, frontmatter contract, and body-section ordering established there are unchanged). Phase 8.1 (artifact loader / `figmaSource()` shape) is unaffected — this phase touches `@designspec/ir`, `@designspec/figma` normalizer, and `@designspec/mdx` body emitter only.
+**Requirements**: REQ-mdx-emit (schematic-grammar acceptance superseded by ADR-0010), REQ-component-extract (extended — normalizer collapse pass operates on the post-extraction tree), REQ-non-functional (determinism contract D5-10 / D8-43 unchanged — pure function of inputs, no FS / time / env / log).
+**Adjusts:** Phase 9 documentation must document the tree schematic instead of the flat v1 form; MDX format reference and designer guidelines re-anchored to ADR-0010 examples (CTA card, distribution card, atomic `Avatar`).
+**Plans:** 8 plans
+
+Plans:
+- [ ] 08.2-01-PLAN.md — Wave 1 (TDD): @designspec/core IR + Zod schemas + Config.tree?: TreeNormalizerOptions + public-surface drift (22→30 / 25→26) — chokepoint blocks all downstream packages (D-01..D-05, D-18, D-19, D-42, D-04)
+- [ ] 08.2-02-PLAN.md — Wave 2 (TDD): @designspec/figma extractor/tree.ts walker + components.ts wiring + extractTokenRefs per-node NodeTokenReference[] stamping (D-06..D-11, D-10, Pitfall 4)
+- [ ] 08.2-03-PLAN.md — Wave 2 (TDD): @designspec/figma normalizer/tree.ts collapse pass + FIGMA_LAYOUT_DEFAULTS meaning filter + variant-union rule + defaultNormalizer step 6.5 wiring + figmaSource opts.tree threading (D-12..D-17, D-19)
+- [ ] 08.2-04-PLAN.md — Wave 3 (TDD): @designspec/mdx body/schematic.ts tree-walker rewrite (D-22..D-30, D-33, D-45) + compose.ts call-site (D-31) + render.ts buildFrontmatterValue derivation + stripForEmit pre-sort removal (D-32)
+- [ ] 08.2-05-PLAN.md — Wave 4: @designspec/mdx fixture sweep — 9 IR fixtures + 4 MDX goldens regenerated; 3 NEW fixture pairs (section-dark-cta-card, distribution-card, avatar) per D-37/D-38 (D-35, D-36)
+- [ ] 08.2-06-PLAN.md — Wave 4: CLI e2e fixture tree-field sweep — add minimal tree to every component in 4 figma-*.json fixtures per Pitfall 3 + D-40
+- [ ] 08.2-07-PLAN.md — Wave 5 (checkpoint): docs alignment (ADR-0008 supersession marker D-44 + docs/examples regen D-46 + technical-spec inline D-47 + REQ-mdx-emit sub-bullet D-48) + sandbox smoketest reverify (D-41 — checkpoint:human-verify)
+- [ ] 08.2-08-PLAN.md — Wave 6: phase close — bundled MAJOR changeset for all 6 fixed-versioned packages (D-43) + full phase gate + ROADMAP/STATE update
+
 ### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
 **Depends on**: Phase 8 (the MDX format reference must document the new spec format from Phase 8's rewrite, not the legacy shape) and Phase 8.1 (the configuration reference must document the `source` option, the on-disk artifact model, and the updated `init` flow questions per ADR-0009).
@@ -218,4 +237,5 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 7. CLI integration | 8/8 | Complete   | 2026-05-10 |
 | 8. Rewrite MDX emitter for new spec format | 7/7 | Complete   | 2026-05-11 |
 | 8.1. Figma plugin & on-disk source artifacts *(INSERTED)* | 0/8 | Planned         | - |
+| 8.2. Tree-shaped component IR & structural emitter rewrite (ADR-0010) *(INSERTED)* | 0/8 | Planned | - |
 | 9. Documentation & worked example | 0/TBD | Not started | - |
