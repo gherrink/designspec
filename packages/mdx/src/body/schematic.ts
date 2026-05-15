@@ -376,8 +376,15 @@ function renderElementNode(
 
 function renderTextNode(node: TextNode, indent: string): string {
   // D-25 — three branches.
-  if (node.boundProp !== undefined)
-    return `${indent}<Text>{${node.boundProp}}</Text>`
+  if (node.boundProp !== undefined) {
+    // WR-01 (08.2-REVIEW): boundProp is interpolated raw into the delimited
+    // region — a value containing the literal `<!-- designspec:reference:end -->`
+    // delimiter substring would corrupt the splice on re-emit. escapeAttr
+    // mangles `<` / `>` / `&` / `"` so the delimiter literal cannot survive.
+    // Well-formed boundProp values (identifiers like `title`, `iconName`) are
+    // unaffected — they contain none of those characters.
+    return `${indent}<Text>{${escapeAttr(node.boundProp)}}</Text>`
+  }
   if (node.content !== undefined)
     return `${indent}<Text>${escapeTextContent(collapseMultiLine(node.content))}</Text>`
   return `${indent}<Text></Text>`
