@@ -198,7 +198,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 **Depends on:** Phase 8 (Phase 8 shipped the v1 schematic grammar this phase replaces; the IR fields, frontmatter contract, and body-section ordering established there are unchanged). Phase 8.1 (artifact loader / `figmaSource()` shape) is unaffected — this phase touches `@designspec/ir`, `@designspec/figma` normalizer, and `@designspec/mdx` body emitter only.
 **Requirements**: REQ-mdx-emit (schematic-grammar acceptance superseded by ADR-0010), REQ-component-extract (extended — normalizer collapse pass operates on the post-extraction tree), REQ-non-functional (determinism contract D5-10 / D8-43 unchanged — pure function of inputs, no FS / time / env / log).
 **Adjusts:** Phase 9 documentation must document the tree schematic instead of the flat v1 form; MDX format reference and designer guidelines re-anchored to ADR-0010 examples (CTA card, distribution card, atomic `Avatar`).
-**Plans:** 7/8 plans executed
+**Plans:** 8/8 plans complete
 
 Plans:
 - [x] 08.2-01-PLAN.md — Wave 1 (TDD): @designspec/core IR + Zod schemas + Config.tree?: TreeNormalizerOptions + public-surface drift (22→30 / 25→26) — chokepoint blocks all downstream packages (D-01..D-05, D-18, D-19, D-42, D-04)
@@ -208,7 +208,7 @@ Plans:
 - [x] 08.2-05-PLAN.md — Wave 4: @designspec/mdx fixture sweep — 9 IR fixtures + 4 MDX goldens regenerated; 3 NEW fixture pairs (section-dark-cta-card, distribution-card, avatar) per D-37/D-38 (D-35, D-36)
 - [x] 08.2-06-PLAN.md — Wave 4: CLI e2e fixture tree-field sweep — add minimal tree to every component in 4 figma-*.json fixtures per Pitfall 3 + D-40
 - [x] 08.2-07-PLAN.md — Wave 5 (checkpoint): docs alignment (ADR-0008 supersession marker D-44 + docs/examples regen D-46 + technical-spec inline D-47 + REQ-mdx-emit sub-bullet D-48) + sandbox smoketest reverify (D-41 — checkpoint:human-verify)
-- [ ] 08.2-08-PLAN.md — Wave 6: phase close — bundled MAJOR changeset for all 6 fixed-versioned packages (D-43) + full phase gate + ROADMAP/STATE update
+- [x] 08.2-08-PLAN.md — Wave 6: phase close — bundled MAJOR changeset for all 6 fixed-versioned packages (D-43) + full phase gate + ROADMAP/STATE update
 
 ### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
