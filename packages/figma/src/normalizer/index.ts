@@ -303,8 +303,17 @@ function pickVariantAxis(
         ),
         log,
       )
+      // WR-05 (08.2-REVIEW): inferred-axes-from-child-names branch — lowercase
+      // BOTH `name` and `axisKey`. Designers typing mixed-casing across siblings
+      // (`'Variant=Primary, size=md'` vs `'variant=Primary, size=md'`) would
+      // otherwise produce an axis whose `axisKey` matches only the first
+      // sibling's casing; siblings using different casing fall through to the
+      // legacy `figmaName.indexOf('=')` fallback and may pull values from the
+      // wrong axis. Lowercasing the axisKey here pairs with the case-insensitive
+      // comparison in `extractAxisValueFromFigmaName` so all sibling casings
+      // resolve consistently.
       return {
-        axes: inferredKeys.map(key => ({ name: key.toLowerCase(), axisKey: key })),
+        axes: inferredKeys.map(key => ({ name: key.toLowerCase(), axisKey: key.toLowerCase() })),
       }
     }
     // No k=v segments in any child — single-element fallback.
@@ -338,13 +347,20 @@ function pickVariantAxis(
  * one, which would collapse axis values across siblings.
  */
 function extractAxisValueFromFigmaName(figmaName: string, axisKey: string): string {
+  // WR-05 (08.2-REVIEW): match the segment key case-insensitively so the
+  // inferred-axes branch (which lowercases axisKey) still matches sibling
+  // names that preserve the designer-typed original casing
+  // (`'Variant=Primary'` vs lowercased axisKey `'variant'`). The cpd-present
+  // branch supplies authoritative axisKeys from Figma — those still match
+  // exactly because Figma's cpd keys are stable across siblings.
+  const lcAxisKey = axisKey.toLowerCase()
   const segments = figmaName.split(',').map(s => s.trim())
   for (const seg of segments) {
     const eq = seg.indexOf('=')
     if (eq === -1)
       continue
     const key = seg.slice(0, eq).trim()
-    if (key === axisKey)
+    if (key.toLowerCase() === lcAxisKey)
       return seg.slice(eq + 1).trim()
   }
   // Fallback: legacy single-axis form without the matching key — strip up to
