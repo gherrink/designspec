@@ -20,13 +20,20 @@
  * caller stamps `source: 'source'` when surfacing).
  *
  * Property-string convention (D4-17 / D4-18 / D4-19):
- * - `fills[0]`   → "background"
- * - `fills[i]` where i > 0 → "fills[i].color"
+ * - `fills[0]` on TEXT node → "color"
+ * - `fills[0]` on non-TEXT node → "background"
+ * - `fills[i]` where i > 0 → "fills[i].color" (regardless of node type)
  * - `strokes[0]` → "border"
  * - `strokes[i]` where i > 0 → "strokes[i].color"
  * - `effects[i]` → "effects[i].color"
  * - `style.boundVariables.<field>` → "typography.<field>"
  * - `styleOverrideTable[<key>].boundVariables.<field>` → "typography.overrides[<key>].<field>"
+ *
+ * Per-Component dedup (BUG 1 fix, quick-260515-l0a): `extractTokenRefs`
+ * deduplicates the returned array by `(property, tokenName)` tuple using a
+ * `Set` keyed by `${property}\x00${tokenName}` (same separator as
+ * `core/src/transforms/groupVariants.ts:127-138`'s top-level merge dedup).
+ * First-seen order is preserved.
  *
  * Per D4-20 Open Question 1: v1 emits ONLY color bindings on effects.
  * Non-color shadow bindings (radius/spread/offsetX/offsetY) are skipped silently.
@@ -63,7 +70,19 @@ export function extractTokenRefs(
 ): TokenReference[] {
   const refs: TokenReference[] = []
   walkNodeForRefs(node, idLookup, refs, issues)
-  return refs
+  // Dedup by (property, tokenName) tuple, preserving first-seen order.
+  // Same `\x00` separator as `core/src/transforms/groupVariants.ts:127-138`
+  // so the in-extractor and merge-time dedup contracts agree.
+  const seen = new Set<string>()
+  const deduped: TokenReference[] = []
+  for (const ref of refs) {
+    const key = `${ref.property}\x00${ref.tokenName}`
+    if (seen.has(key))
+      continue
+    seen.add(key)
+    deduped.push(ref)
+  }
+  return deduped
 }
 
 function walkNodeForRefs(
@@ -78,7 +97,9 @@ function walkNodeForRefs(
       const fill = node.fills[i]!
       const tokenName = resolveBoundColor(fill, idLookup, issues)
       if (tokenName !== undefined) {
-        const property = i === 0 ? 'background' : `fills[${i}].color`
+        const property = i === 0
+          ? (node.type === 'TEXT' ? 'color' : 'background')
+          : `fills[${i}].color`
         refs.push({ property, tokenName })
       }
     }

@@ -244,4 +244,126 @@ describe('extractTokenRefs (D4-17, D4-18, D4-19, D4-20)', () => {
     expect(warnIssue).toBeDefined()
     expect(warnIssue!.message).toContain('VariableID:99:99')
   })
+
+  it('test 9 (BUG 1 dedup): two descendant FRAMEs binding same (property, tokenName) → ONE TokenReference; first-seen order preserved', () => {
+    // Outer FRAME with three children:
+    //   1. Inner FRAME with strokes[0] bound to VariableID:1:1 (color.brand.primary) → property: 'border'
+    //   2. Inner FRAME with strokes[0] bound to VariableID:1:1 (same tuple) → duplicate; must be deduped
+    //   3. Inner FRAME with fills[0] bound to VariableID:2:1 (space.md) → property: 'background'
+    // Expected: refs.length === 1 for the border, plus 1 for the background = 2 total.
+    // Order must be [border, background] (first-seen), NOT swapped.
+    const childA: FigmaNodeBase = {
+      id: 'a',
+      name: 'A',
+      type: 'FRAME',
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const childB: FigmaNodeBase = {
+      id: 'b',
+      name: 'B',
+      type: 'FRAME',
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const childC: FigmaNodeBase = {
+      id: 'c',
+      name: 'C',
+      type: 'FRAME',
+      fills: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:2:1' } },
+        },
+      ],
+    }
+    const outer: FigmaNodeBase = {
+      id: 'outer',
+      name: 'Outer',
+      type: 'FRAME',
+      children: [childA, childB, childC],
+    }
+    const issues: Omit<Issue, 'source'>[] = []
+    const refs = extractTokenRefs(outer, idLookup, issues)
+    expect(refs).toHaveLength(2)
+    expect(refs[0]!.property).toBe('border')
+    expect(refs[0]!.tokenName).toBe('color.brand.primary')
+    expect(refs[1]!.property).toBe('background')
+    expect(refs[1]!.tokenName).toBe('space.md')
+  })
+
+  it('test 10 (BUG 2 TEXT fills[0] → "color"): TEXT node fills[0] binding labeled "color", NOT "background"', () => {
+    const node: FigmaNodeBase = {
+      id: 'x',
+      name: 'X',
+      type: 'TEXT',
+      fills: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const issues: Omit<Issue, 'source'>[] = []
+    const refs = extractTokenRefs(node, idLookup, issues)
+    expect(refs).toHaveLength(1)
+    expect(refs[0]!.property).toBe('color')
+    expect(refs[0]!.tokenName).toBe('color.brand.primary')
+  })
+
+  it('test 11 (regression-guard: non-TEXT fills[0] STILL → "background"): FRAME node fills[0] binding unchanged', () => {
+    const node: FigmaNodeBase = {
+      id: 'x',
+      name: 'X',
+      type: 'FRAME',
+      fills: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+      ],
+    }
+    const issues: Omit<Issue, 'source'>[] = []
+    const refs = extractTokenRefs(node, idLookup, issues)
+    expect(refs).toHaveLength(1)
+    expect(refs[0]!.property).toBe('background')
+  })
+
+  it('test 12 (BUG 2 consistency: TEXT fills[i>0] → "fills[i].color"): only i===0 branches by node type; i>0 stays "fills[i].color"', () => {
+    const node: FigmaNodeBase = {
+      id: 'x',
+      name: 'X',
+      type: 'TEXT',
+      fills: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+        },
+        {
+          type: 'SOLID',
+          color: { r: 1, g: 0, b: 0, a: 1 },
+          boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:2:1' } },
+        },
+      ],
+    }
+    const issues: Omit<Issue, 'source'>[] = []
+    const refs = extractTokenRefs(node, idLookup, issues)
+    expect(refs).toHaveLength(2)
+    expect(refs[0]!.property).toBe('color')
+    expect(refs[1]!.property).toBe('fills[1].color')
+  })
 })
