@@ -47,6 +47,7 @@ function makeComponent(name: string, slots: Slot[] = [], nodeId = '1:1'): Compon
     tokensUsed: [],
     variants: null,
     notes: [],
+    tree: { kind: 'element', id: nodeId, name, children: [] },
   }
 }
 

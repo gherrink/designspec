@@ -96,6 +96,7 @@ function badNameSource(): SourceAdapter {
         tokensUsed: [],
         variants: null,
         notes: [],
+        tree: { kind: 'element', id: '1:99', name: 'badName', children: [] },
       })
       return ir
     },

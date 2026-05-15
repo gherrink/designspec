@@ -37,7 +37,15 @@
       ],
       "tokensUsed": [],
       "variants": null,
-      "notes": []
+      "notes": [],
+      "tree": {
+        "kind": "element",
+        "id": "2:1",
+        "name": "OkComponent",
+        "children": [
+          { "kind": "slot", "id": "2:1:slot", "name": "Slot", "slotName": "content" }
+        ]
+      }
     },
     {
       "id": "C-BAD",
@@ -47,7 +55,8 @@
       "slots": [],
       "tokensUsed": [],
       "variants": null,
-      "notes": []
+      "notes": [],
+      "tree": { "kind": "element", "id": "2:2", "name": "badName", "children": [] }
     }
   ]
 }

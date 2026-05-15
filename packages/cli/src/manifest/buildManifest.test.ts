@@ -212,16 +212,18 @@ function makeIrWith3Components(): Ir {
 }
 
 function makeComponent(id: string, name: string, description = ''): Ir['components'][number] {
+  const nodeId = `1:${id}`
   return {
     id,
     name,
     description,
-    source: { figmaKey: 'F123', figmaName: name, nodeId: `1:${id}` },
+    source: { figmaKey: 'F123', figmaName: name, nodeId },
     props: [],
     slots: [],
     tokensUsed: [],
     variants: null,
     notes: [],
+    tree: { kind: 'element', id: nodeId, name, children: [] },
   }
 }
 

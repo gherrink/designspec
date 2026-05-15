@@ -53,6 +53,7 @@ export const happyPath3Components: Ir = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      tree: { kind: 'element', id: '1:1', name: 'Button', children: [] },
     },
     {
       id: 'C-CARD',
@@ -64,6 +65,7 @@ export const happyPath3Components: Ir = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      tree: { kind: 'element', id: '1:2', name: 'Card', children: [] },
     },
     {
       id: 'C-MODAL',
@@ -75,6 +77,7 @@ export const happyPath3Components: Ir = {
       tokensUsed: [],
       variants: null,
       notes: [],
+      tree: { kind: 'element', id: '1:3', name: 'Modal', children: [] },
     },
   ],
 }

@@ -45,6 +45,7 @@ function makeFixtureIr(): Ir {
         tokensUsed: [],
         variants: null,
         notes: [],
+        tree: { kind: 'element', id: '1:1', name: 'Button', children: [] },
       },
     ],
   }
