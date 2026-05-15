@@ -377,3 +377,63 @@ describe('variantMatrix.axes[].default (D8-01)', () => {
     expect(readAxisDefault(result.components[0]?.variants?.axes[0])).toBe('primary')
   })
 })
+
+// ---------------------------------------------------------------------------
+// VariantMatrix.entries[*].tree — preserved through round-trip
+// (CR-01, 08.2-REVIEW)
+//
+// Two production consumers read `entries[cellKey].tree` at runtime:
+//   - D-13 variant-union builder (`figma/normalizer/tree.ts:329-338`)
+//   - D-33 structural-diff detector (`mdx/body/schematic.ts:466-470`)
+// Before the fix, `tree` was intentionally absent from the entries-overrides
+// schema, so Zod's default `.strip()` mode silently dropped it on parse and
+// both features degraded silently. The schema now declares
+// `tree: TreeNodeSchema.optional()` so the field survives round-trip.
+// ---------------------------------------------------------------------------
+
+describe('variantMatrix.entries[*].tree — preserved through round-trip (CR-01)', () => {
+  it('variantMatrixSchema preserves a per-variant tree override on parse', () => {
+    const variantTree: TreeNode = {
+      kind: 'element',
+      id: '1:variant',
+      name: 'Wrapper',
+      children: [{ kind: 'element', id: '1:child', name: 'Card', children: [] }],
+    }
+    const input = {
+      axes: [{ name: 'size', values: ['m', 'l'], default: 'm' }],
+      entries: {
+        'size=l': { tree: variantTree },
+      },
+    } as unknown as VariantMatrix
+    const result = VariantMatrixSchema.safeParse(input)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      const cell = result.data.entries['size=l'] as { tree?: TreeNode } | undefined
+      expect(cell?.tree).toBeDefined()
+      expect(cell?.tree?.kind).toBe('element')
+      expect(cell?.tree?.name).toBe('Wrapper')
+    }
+  })
+
+  it('validateIr preserves entries[*].tree through full IR round-trip', () => {
+    const variantTree: TreeNode = {
+      kind: 'element',
+      id: '1:variant',
+      name: 'Wrapper',
+      children: [{ kind: 'element', id: '1:child', name: 'Card', children: [] }],
+    }
+    const variants = {
+      axes: [{ name: 'size', values: ['m', 'l'], default: 'm' }],
+      entries: {
+        'size=l': { tree: variantTree },
+      },
+    } as unknown as VariantMatrix
+    const component = buildComponent({ variants })
+    const ir = buildIrWith(component)
+    const result = validateIr(ir)
+    const cell = result.components[0]?.variants?.entries['size=l'] as { tree?: TreeNode } | undefined
+    expect(cell?.tree).toBeDefined()
+    expect(cell?.tree?.kind).toBe('element')
+    expect(cell?.tree?.name).toBe('Wrapper')
+  })
+})

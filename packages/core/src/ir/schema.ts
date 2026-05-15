@@ -259,10 +259,22 @@ export const VariantMatrixSchema: z.ZodType<VariantMatrix> = z.object({
         slots: z.array(SlotSchema).optional(),
         tokensUsed: z.array(TokenReferenceSchema).optional(),
         notes: z.array(z.string()).optional(),
-        // Phase 08.2 / ADR-0010 D-01: composition is GONE; per-variant tree
-        // overrides are deferred to ADR-0011 (D-33 / D-34) — for now, sparse
-        // variant entries carry attribute-only overrides on the default tree,
-        // so `tree` is intentionally absent from the entries-overrides schema.
+        // Phase 08.2 / ADR-0010 D-01 + CR-01 (08.2-REVIEW): per-variant `tree`
+        // overrides are preserved on the entries schema so two production
+        // consumers see them after IR round-trip through `IrSchema.parse` /
+        // `validateIr`:
+        //   - D-13 variant-union builder (`figma/normalizer/tree.ts:329-338`)
+        //     reads `entries[cellKey].tree` to extend the meaningful-id set
+        //     across variant-tree shapes.
+        //   - D-33 structural-diff detector (`mdx/body/schematic.ts:466-470`)
+        //     reads `entries[cellKey].tree` to detect node-id-set divergence
+        //     and emit the warn-Issue.
+        // Without `tree` here, Zod's default `.strip()` mode would silently
+        // drop the field on parse and BOTH features would degrade silently.
+        // Per-variant rendering (ADR-0011) is still future work — the field
+        // is preserved purely so the variant-union and structural-diff
+        // signals survive round-trip.
+        tree: z.lazy(() => TreeNodeSchema).optional(),
         variants: z.lazy(() => VariantMatrixSchema).nullable().optional(),
       }),
     ),
