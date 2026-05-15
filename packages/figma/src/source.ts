@@ -1,4 +1,4 @@
-import type { Ir, SourceAdapter, SourceContext } from '@designspec/core'
+import type { Ir, SourceAdapter, SourceContext, TreeNormalizerOptions } from '@designspec/core'
 import type { FileArtifact, VariablesArtifact } from './artifactSchemas.ts'
 import * as path from 'node:path'
 import process from 'node:process'
@@ -72,6 +72,20 @@ export interface FigmaSourceOptions {
    * no configDir is provided). Joined via `path.resolve` (D-14).
    */
   artifactsDir?: string
+  /**
+   * Optional — tree-normalizer collapse-pass options threaded through to
+   * `defaultNormalizer` (Phase 08.2 / ADR-0010 D-19).
+   *
+   * Defaults are applied at the figma adapter boundary by
+   * `resolveTreeOptions` inside `collapseTree` (D-19), NOT at config-resolve
+   * time — keeping `@designspec/core` free of source-adapter-specific
+   * defaults. CLI consumers wire `Config.tree` -> `figmaSource({ tree:
+   * config.tree })`.
+   *
+   * When omitted, the adapter applies all D-16 defaults: collapse on,
+   * keep-named-frames on, `minMeaningfulStyles: 1`, no `shouldKeep` predicate.
+   */
+  tree?: TreeNormalizerOptions
 }
 
 /**
@@ -344,6 +358,9 @@ export function figmaSource(opts: FigmaSourceOptions): FigmaSourceAdapter {
           fileId: opts.fileId,
         },
         ctx.log,
+        // D-19: tree-normalizer options threaded from user Config.tree (via
+        // CLI -> figmaSource opts.tree). Defaults applied inside collapseTree.
+        opts.tree,
       )
     },
   }

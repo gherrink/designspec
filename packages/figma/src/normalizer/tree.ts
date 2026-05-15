@@ -519,6 +519,17 @@ export function collapseTree(
   component: Component,
   opts: TreeNormalizerOptions | undefined,
 ): { component: Component, issues: Omit<Issue, 'source'>[] } {
+  // Defensive: until Plan 02 lands, the figma per-component normalizer doesn't
+  // yet populate `tree` on every Component. Returning the input unchanged when
+  // tree is absent keeps the existing test fixtures + downstream passes green.
+  // Plan 01's IR contract REQUIRES `tree`, so once Plan 02 wires the extractor
+  // this branch becomes unreachable in production. The defensive guard stays
+  // as a paranoid safety net (Component[]'s in-flight construction inside the
+  // grouping loop temporarily creates components without tree assignment).
+  if ((component as { tree?: unknown }).tree === undefined) {
+    return { component, issues: [] }
+  }
+
   const resolved = resolveTreeOptions(opts)
   const unionMeaningfulIds = buildVariantUnionMeaningfulIds(component, resolved)
   const issues: Omit<Issue, 'source'>[] = []

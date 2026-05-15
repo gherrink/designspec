@@ -1,4 +1,4 @@
-import type { Component, Ir, Issue, Logger, TokenCollection } from '@designspec/core'
+import type { Component, Ir, Issue, Logger, TokenCollection, TreeNormalizerOptions } from '@designspec/core'
 import type {
   FigmaComponentNode,
   GetFileResponse,
@@ -9,6 +9,7 @@ import { buildComponentKeyToName, extractComponentNodes } from '../extractor/com
 import { normalizeComponent } from './components.js'
 import { normalizeComponentName } from './names.js'
 import { normalizeTokens } from './tokens.js'
+import { collapseTree } from './tree.js'
 
 /**
  * Default normalizer (D4-08, D4-09).
@@ -53,6 +54,7 @@ export interface DefaultNormalizerInput {
 export function defaultNormalizer(
   input: DefaultNormalizerInput,
   log: Logger,
+  treeOpts?: TreeNormalizerOptions,
 ): Ir {
   // Step 1: normalize tokens
   const { collections, issues: tokenIssues } = normalizeTokens(input.variables)
@@ -162,6 +164,27 @@ export function defaultNormalizer(
     // as `opts.into.axes` (helper invariant), and `pickVariantAxis` returns
     // axes in cpd insertion order. The two orders match by construction.
     applyAxisDefaults(components, setName, axes, log)
+
+    // Step 6.5 — collapseTree (D-12, D-13). Operates on the merged Component
+    // post-grouping so it sees the variant-union node-set view (D-13).
+    // The merged Component is the one whose name === setName.
+    const merged = components.find(c => c.name === setName)
+    if (merged) {
+      const result = collapseTree(merged, treeOpts)
+      Object.assign(merged, result.component)
+      for (const i of result.issues) routeIssue(i, log)
+    }
+  }
+
+  // Step 6.5b — collapse atomic Components (those NOT inside a COMPONENT_SET).
+  // The variant-union rule is trivially satisfied for atomic components
+  // (1 variant === the union). Mirrors the merged-Component path above.
+  for (const component of components) {
+    if (component.variants !== null)
+      continue // already collapsed inside the loop
+    const result = collapseTree(component, treeOpts)
+    Object.assign(component, result.component)
+    for (const i of result.issues) routeIssue(i, log)
   }
 
   // Step 7: assemble final IR with a fresh pulledAt timestamp.
