@@ -338,7 +338,7 @@ function renderNode(
     case 'element':
       return renderElementNode(node, depth, indent, component, issues, parentCollisions)
     case 'text':
-      return renderTextNode(node, indent)
+      return renderTextNode(node, indent, issues, component.name)
     case 'instance':
       return renderInstanceNode(node, indent, component, issues, parentCollisions)
     case 'slot':
@@ -374,8 +374,25 @@ function renderElementNode(
   return `${indent}<${escapeAttr(tagName)}${attrSpace}>\n${childLines}\n${indent}</${escapeAttr(tagName)}>`
 }
 
-function renderTextNode(node: TextNode, indent: string): string {
+function renderTextNode(
+  node: TextNode,
+  indent: string,
+  issues: Array<Omit<Issue, 'source'>>,
+  componentName: string,
+): string {
   // D-25 — three branches.
+  // WR-02 (08.2-REVIEW): TextNodeSchema accepts both `content` and `boundProp`
+  // simultaneously (see core/tests/ir/schema.test.ts test 'textNode accepts
+  // content and boundProp'). Historically renderTextNode silently dropped
+  // `content` when `boundProp` was set (the boundProp branch returns first).
+  // Surface the conflict via a warn-Issue so a designer who legitimately has
+  // both a literal default AND a prop binding notices the silent data loss.
+  if (node.boundProp !== undefined && node.content !== undefined) {
+    issues.push(warn(
+      `text node '${node.name}' on '${componentName}' has both content and boundProp; rendering boundProp (content ignored)`,
+      { componentName },
+    ))
+  }
   if (node.boundProp !== undefined) {
     // WR-01 (08.2-REVIEW): boundProp is interpolated raw into the delimited
     // region — a value containing the literal `<!-- designspec:reference:end -->`
