@@ -1,5 +1,5 @@
 import type { Component, Issue, Logger } from '@designspec/core'
-import type { FigmaComponentMeta, FigmaComponentNode } from '../client/types.ts'
+import type { FigmaComponentMeta, FigmaComponentNode, FigmaPropertyDef } from '../client/types.ts'
 import { extractTree } from '../extractor/tree.js'
 import { normalizeComponentName } from './names.js'
 import { extractProps } from './props.js'
@@ -26,13 +26,21 @@ import { extractTokenRefs } from './tokenRefs.js'
  * description is OMITTED from the output (avoids `description: ''` in IR
  * which would fail Zod's strict validation in `validateIr`).
  *
- * The `parentSetKey` argument is accepted but unused at this layer — passed
- * through to defaultNormalizer for variant-grouping discrimination (D4-09
- * step 6).
+ * The `parentSetKey` argument is threaded back to `defaultNormalizer` for
+ * variant-grouping discrimination (D4-09 step 6). The `parentSetNode`
+ * argument (D8.3-05) is the actual COMPONENT_SET node — when defined, its
+ * `componentPropertyDefinitions` (which carries the non-VARIANT defs:
+ * TEXT / BOOLEAN / INSTANCE_SWAP) is merged with the child component's own
+ * (which carries only the VARIANT axis defs in Figma's REST shape) before
+ * being passed to `extractProps`. `extractProps` already SKIPS VARIANT
+ * entries (props.ts:28-29) so duplicate VARIANT defs from the merged map
+ * collapse silently. Standalone components (parentSetNode === undefined)
+ * collapse to the child's own defs only — no behavioral change.
  */
 export function normalizeComponent(
   componentNode: FigmaComponentNode,
-  _parentSetKey: string | undefined,
+  parentSetKey: string | undefined,
+  parentSetNode: FigmaComponentNode | undefined,
   componentKeyToName: Map<string, string>,
   tokenIdLookup: Map<string, string>,
   componentMeta: Record<string, FigmaComponentMeta>,
@@ -40,8 +48,37 @@ export function normalizeComponent(
 ): { component: Component, issues: Omit<Issue, 'source'>[] } {
   const issues: Omit<Issue, 'source'>[] = []
 
-  // Compose props (D4-09 step 5)
-  const props = extractProps(componentNode, componentKeyToName, issues)
+  // D8.3-05 — Merge parent COMPONENT_SET's `componentPropertyDefinitions`
+  // with the child component's own. Per RESEARCH §D8.3-05: in Figma's REST
+  // shape, variant child COMPONENTs carry `componentPropertyDefinitions`
+  // ONLY for VARIANT (axis) entries; the non-VARIANT defs (TEXT / BOOLEAN /
+  // INSTANCE_SWAP) live exclusively on the parent COMPONENT_SET. Without
+  // this merge, every variant child's `Component.props[]` is empty for the
+  // non-VARIANT props (the 5 missing rows in smoketest button.mdx).
+  //
+  // The child's own defs intentionally win on collision (the spread order
+  // below puts the child LAST). VARIANT entries common to both maps
+  // collapse to the child's value, but `extractProps` skips VARIANT anyway
+  // (props.ts:28-29), so this is a no-op for VARIANT and irrelevant for
+  // the non-VARIANT props (which exist only on the parent).
+  //
+  // Standalone components (parentSetNode === undefined) collapse to the
+  // child's own defs — the first spread becomes an empty object. The
+  // `parentSetKey` argument is threaded through unchanged for the caller's
+  // variant-grouping discriminator (Pitfall 5 / D4-09 step 6) — it is
+  // intentionally not consumed here.
+  void parentSetKey
+  const mergedCpd: Record<string, FigmaPropertyDef> = {
+    ...(parentSetNode?.componentPropertyDefinitions ?? {}),
+    ...(componentNode.componentPropertyDefinitions ?? {}),
+  }
+
+  // Compose props (D4-09 step 5; D8.3-05 — merged defs threaded through).
+  const props = extractProps(
+    { ...componentNode, componentPropertyDefinitions: mergedCpd },
+    componentKeyToName,
+    issues,
+  )
 
   // Compose slots (D4-14, D4-15, D4-16)
   const { slots, issues: slotIssues } = extractSlots(componentNode, componentKeyToName, log)

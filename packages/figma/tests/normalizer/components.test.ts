@@ -15,6 +15,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
     const { component } = normalizeComponent(
       cardEntry.node,
       cardEntry.parentSetKey,
+      undefined, // D8.3-05: no parent-set for this fixture
       buildComponentKeyToName(fixture),
       new Map(),
       fixture.components,
@@ -44,6 +45,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
     const { component } = normalizeComponent(
       mutated,
       undefined,
+      undefined, // D8.3-05: no parent-set
       buildComponentKeyToName(fixture),
       new Map(),
       fixture.components,
@@ -60,6 +62,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
     const { component } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       buildComponentKeyToName(fixture),
       new Map(),
       fixture.components,
@@ -80,6 +83,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
     const { component } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       buildComponentKeyToName(fixture),
       new Map(),
       metaWithEmpty,
@@ -95,6 +99,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
     const { component } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       buildComponentKeyToName(fixture),
       new Map(),
       fixture.components,
@@ -114,6 +119,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
     const { component } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       buildComponentKeyToName(fixture),
       idLookup,
       fixture.components,
@@ -199,7 +205,6 @@ describe('normalizeComponent — D8.3-05 COMPONENT_SET prop pull-through', () =>
       componentKeyToName,
       new Map(),
       { [childNode.key]: { key: childNode.key, name: childNode.name, description: '' } },
-      // @ts-expect-error - parentSetNode param lands in Task 2 (D8.3-05); this 7th arg surplus is intentional RED-phase noise
       logger,
     )
     // The 5 missing rows from button.mdx's Props table — present after pull-through.
@@ -240,7 +245,6 @@ describe('normalizeComponent — D8.3-05 COMPONENT_SET prop pull-through', () =>
       new Map(),
       new Map(),
       { [node.key]: { key: node.key, name: node.name, description: '' } },
-      // @ts-expect-error - parentSetNode param lands in Task 2 (D8.3-05); this 7th arg surplus is intentional RED-phase noise
       logger,
     )
     expect(component.props).toHaveLength(1)
@@ -266,7 +270,6 @@ describe('normalizeComponent — D8.3-05 COMPONENT_SET prop pull-through', () =>
       new Map(),
       new Map(),
       { [node.key]: { key: node.key, name: node.name, description: '' } },
-      // @ts-expect-error - parentSetNode param lands in Task 2 (D8.3-05); this 7th arg surplus is intentional RED-phase noise
       logger,
     )
     expect(Array.isArray(component.props)).toBe(true)

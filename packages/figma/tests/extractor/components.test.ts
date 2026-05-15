@@ -225,11 +225,21 @@ describe('buildComponentKeyToName (D4-09 step 4 / Pass 1 lookup, Pitfall 4 + 7)'
     expect(lookup.size).toBeGreaterThanOrEqual(2) // at least the two variant children
   })
 
-  it('rEST regression: components Record keyed by nodeId → lookup uses meta.key (hash), NOT outer nodeId (260515-cfa Bug A / Pitfall 7)', () => {
-    // REST shape: outer key is nodeId, inner `.key` is the hash. Lookup
-    // must surface the hash so downstream resolvers (instance-swap,
-    // slot.preferredComponents) match Figma's cross-file componentKey
-    // contract (Pitfall 7).
+  it('rEST regression: components Record keyed by nodeId → lookup includes meta.key (hash) AS WELL AS outer nodeId (260515-cfa Bug A / Pitfall 7; D8.3-06 dual-index)', () => {
+    // REST shape: outer key is nodeId, inner `.key` is the hash.
+    //
+    // Pre-D8.3-06: lookup was indexed by hash only; node-ids were NOT in
+    // the Map (the original assertion of this test).
+    //
+    // Post-D8.3-06: lookup is dual-indexed by BOTH the hash (the Figma
+    // cross-file-stable componentKey, used by slot.preferredComponents
+    // resolution per Pitfall 7) AND the outer node-id (used by in-file
+    // INSTANCE resolution per RESEARCH §D8.3-06, where 0/1089 INSTANCE
+    // nodes in the smoketest carry `componentKey` — every one carries only
+    // `componentId = nodeId`). Both branches resolve to the same
+    // `meta.name`. The hash branch writes last so it wins on collision —
+    // though collision is impossible in practice (hashes are 40-char hex;
+    // node-ids are `\d+:\d+`; the character sets are disjoint).
     const response = {
       name: 'REST Lookup Fixture',
       lastModified: '2026-01-01T00:00:00Z',
@@ -245,11 +255,12 @@ describe('buildComponentKeyToName (D4-09 step 4 / Pass 1 lookup, Pitfall 4 + 7)'
       document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
     } as unknown as GetFileResponse
     const lookup = buildComponentKeyToName(response)
+    // Hash branch (Pitfall 7 — slot.preferredComponents path) — preserved.
     expect(lookup.get('hash-c')).toBe('Foo')
     expect(lookup.get('hash-cs')).toBe('FooSet')
-    // REST nodeId must NOT appear as a key — that's the bug this regression catches.
-    expect(lookup.has('69:647')).toBe(false)
-    expect(lookup.has('37:74')).toBe(false)
+    // Node-id branch (D8.3-06 — in-file INSTANCE path) — NEW.
+    expect(lookup.get('69:647')).toBe('Foo')
+    expect(lookup.get('37:74')).toBe('FooSet')
   })
 
   it('plugin-parity: components Record with absent inner `.key` falls back to outer key (`meta.key ?? outerKey`)', () => {
@@ -457,6 +468,7 @@ describe('tree-derived composition (Phase 08.2 D-01 / D-32; supersedes D8-04 ext
     const { component } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       lookupWithLeaves(),
       new Map(),
       emptyMeta(),
@@ -481,6 +493,7 @@ describe('tree-derived composition (Phase 08.2 D-01 / D-32; supersedes D8-04 ext
     const { component } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       lookupWithLeaves(),
       new Map(),
       emptyMeta(),
@@ -518,6 +531,7 @@ describe('tree-derived composition (Phase 08.2 D-01 / D-32; supersedes D8-04 ext
     const { component } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       lookupWithLeaves(),
       new Map(),
       emptyMeta(),
@@ -551,6 +565,7 @@ describe('tree-derived composition (Phase 08.2 D-01 / D-32; supersedes D8-04 ext
     const { component, issues } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       lookupWithLeaves(),
       new Map(),
       emptyMeta(),
@@ -585,6 +600,7 @@ describe('tree-derived composition (Phase 08.2 D-01 / D-32; supersedes D8-04 ext
     const { component } = normalizeComponent(
       node,
       undefined,
+      undefined, // D8.3-05: no parent-set
       lookupWithLeaves(),
       new Map(),
       emptyMeta(),
