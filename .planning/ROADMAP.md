@@ -274,7 +274,18 @@ Plans:
   6. **Determinism preserved**: byte-identical output across two runs on the same IR (CON-mdx-stability-rules unchanged — alpha-sort applies; the new attr categories slot into the existing attr-ordering scheme defined in plan-phase).
   7. **Smoketest re-pull**: running `designspec pull` against `sandbox/smoketest` produces the expected `button.mdx` and `section-dark-cta-card.mdx` outputs above; the diff against the current outputs is reviewed by the user (checkpoint:human-verify) before phase close. Identify any OTHER smoketest components affected (any component with a variant-driven child or a `componentPropertyReferences`-bound layer) during plan-phase and include their goldens in the sweep.
 
-**Plans**: TBD
+**Plans:** 6 plans
+
+Plans:
+- [ ] 08.3-01-PLAN.md — Wave 1 (TDD): Core IR + Zod additive NodeBase.visibleBoundProp (D8.3-07) — chokepoint for downstream extractor + emitter consumers
+- [ ] 08.3-02-PLAN.md — Wave 1 (TDD): Extractor lookup dual-index + composer parent-set prop pull-through (D8.3-05, D8.3-06) — parallel with Plan 01
+- [ ] 08.3-03-PLAN.md — Wave 2 (TDD): Walker producer wiring — componentProperties + componentPropertyReferences projections; closes Phase 8.2 deferral at tree.ts:222-227 (D8.3-02, D8.3-03, D8.3-07, D8.3-08, D8.3-09; RESEARCH Q5 Issue rewording)
+- [ ] 08.3-04-PLAN.md — Wave 3 (TDD): Emitter — four new attr categories (visible-when / component-name / main-component / characters) + tag-name rule + strict-tokens drop + WR-02 removal (D8.3-01, D8.3-04, D8.3-10; RESEARCH Q1/Q3 + A3/A4)
+- [ ] 08.3-05-PLAN.md — Wave 4: In-repo MDX fixture sweep (3 NEW pairs + 9 audited) + CLI e2e fixture audit
+- [ ] 08.3-06-PLAN.md — Wave 5 (checkpoint:human-verify): Smoketest re-pull + golden review + bundled MINOR changeset + phase close (ROADMAP success criteria #2, #3 verified)
+
+**Cross-cutting constraints:**
+- Tests fail before implementation (RED) and pass after (GREEN).
 
 ### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
@@ -304,4 +315,5 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 8. Rewrite MDX emitter for new spec format | 7/7 | Complete   | 2026-05-11 |
 | 8.1. Figma plugin & on-disk source artifacts *(INSERTED)* | 0/8 | Planned         | - |
 | 8.2. Tree-shaped component IR & structural emitter rewrite (ADR-0010) *(INSERTED)* | 0/8 | Planned | - |
+| 8.3. Instance & layer bindings — close the `componentPropertyReferences` loop *(INSERTED)* | 0/6 | Planned | - |
 | 9. Documentation & worked example | 0/TBD | Not started | - |
