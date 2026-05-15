@@ -328,7 +328,7 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
     expect(variantsBlock).toMatch(/default:\s+default\b/)
   })
 
-  it('rendered output does not contain the legacy "flattened into notes" string anywhere', () => {
+  it('rendered output does not contain the legacy multi-axis flatten note anywhere', () => {
     const r = renderComponent({
       component: multiButtonComponent,
       source: strippedMulti.source,
