@@ -5,8 +5,11 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { stripForEmit } from '../src/frontmatter/stripForEmit.js'
 import { renderComponent } from '../src/render.js'
+import { avatar } from './fixtures/ir/avatar.js'
+import { distributionCard } from './fixtures/ir/distribution-card.js'
 import { headerMobile } from './fixtures/ir/header-mobile.js'
 import { multiAxisButton } from './fixtures/ir/multi-axis-button.js'
+import { sectionDarkCtaCard } from './fixtures/ir/section-dark-cta-card.js'
 import { singleButtonWithoutNotes } from './fixtures/ir/single-button-without-notes.js'
 import { singleButton } from './fixtures/ir/single-button.js'
 
@@ -28,8 +31,9 @@ const emptyComponent = {
   tokensUsed: [],
   variants: null,
   notes: [],
-  // Phase 8 D8-04: SerializableComponent.composition narrowed to required string[].
-  composition: [],
+  // Phase 08.2 / Plan 05 (D-01): tree REQUIRED on SerializableComponent.
+  // Atomic empty-children root per Pitfall 6.
+  tree: { kind: 'element' as const, id: '0:1', name: 'Empty', children: [] },
 }
 
 /**
@@ -271,25 +275,22 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
   const strippedMulti = stripForEmit(multiAxisButton)
   const multiButtonComponent = strippedMulti.components.find(c => c.name === 'Button')!
 
-  it('schematic renders all three axes as pipe-joined attributes on the root tag in axes order (D8-21 / D8-22)', () => {
+  it('schematic — multi-axis Button atomic root renders as `<Button />` per ADR-0010 walker (D-22..D-30; D8-22 superseded)', () => {
     const r = renderComponent({
       component: multiButtonComponent,
       source: strippedMulti.source,
       schemaVersion: 1,
     })
-    // D8-22 rule 3: `name="a|b|c"` for variant axes with >= 2 values.
-    expect(r.fileContent).toContain('variant="primary|secondary|tertiary|gradient"')
-    expect(r.fileContent).toContain('size="s|m|l"')
-    expect(r.fileContent).toContain('state="default|hover|focus"')
-    // D8-21 axis order: variant → size → state (figma cpd order preserved).
-    const variantIdx = r.fileContent.indexOf('variant="')
-    const sizeIdx = r.fileContent.indexOf('size="')
-    const stateIdx = r.fileContent.indexOf('state="')
-    expect(variantIdx).toBeGreaterThan(-1)
-    expect(variantIdx).toBeLessThan(sizeIdx)
-    expect(sizeIdx).toBeLessThan(stateIdx)
-    // No empty children → self-closing root tag.
-    expect(r.fileContent).toMatch(/<Button [^>]+ \/>/)
+    // Phase 08.2 / ADR-0010 supersedes ADR-0008 D8-21..D8-22: variant axes are
+    // NOT schematic root-tag attributes anymore. The walker (D-22..D-30) only
+    // emits layout + tokens from `Component.tree`; variant axes live in the
+    // ## Variants TABLE only (preserved by the next test). For the atomic
+    // Button fixture (tree empty-children root, no tokens, no layout style),
+    // the schematic renders as a single self-closing tag with no attrs.
+    expect(r.fileContent).toContain('```xml\n<Button />\n```')
+    // Variant axis names are still surfaced via the ## Variants table —
+    // this test's regression value moves there (covered by the next it()
+    // block and by the frontmatter `variants:` block test below).
   })
 
   it('variants table renders one row per axis with per-axis defaults (D8-13)', () => {
@@ -461,5 +462,63 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
       // combinations — Pitfall 6 of RESEARCH.md).
       expect(r.fileContent).not.toMatch(/^### Non-default combinations$/m)
     })
+  })
+})
+
+/**
+ * Phase 08.2 / Plan 05 Task 5.3 — ADR-0010 D10-09 calibration-set goldens.
+ *
+ * The two worked-example pairs (section-dark-cta-card, distribution-card)
+ * + the atomic D-38 Avatar pair are the smoketest reverify target (Plan 07
+ * D-41) and the canonical docs example source (Plan 08). Round-tripping
+ * the fixture pair guards against drift in the walker output.
+ */
+describe('aDR-0010 D10-09 calibration goldens (Plan 05 Task 5.3 / D-37 / D-38)', () => {
+  it('avatar — atomic D-38 fixture round-trips byte-identically', () => {
+    const stripped = stripForEmit(avatar)
+    const c = stripped.components[0]!
+    const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
+    expect(r.fileContent).toBe(readFixture('avatar.mdx'))
+  })
+  it('section-dark-cta-card — D-37 worked example round-trips byte-identically', () => {
+    const stripped = stripForEmit(sectionDarkCtaCard)
+    const c = stripped.components[0]!
+    const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
+    expect(r.fileContent).toBe(readFixture('section-dark-cta-card.mdx'))
+  })
+  it('distribution-card — D-37 worked example round-trips byte-identically', () => {
+    const stripped = stripForEmit(distributionCard)
+    const c = stripped.components[0]!
+    const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
+    expect(r.fileContent).toBe(readFixture('distribution-card.mdx'))
+  })
+  it('section-dark-cta-card — frontmatter composition derives [Button] (Plan 04 D-32)', () => {
+    const stripped = stripForEmit(sectionDarkCtaCard)
+    const c = stripped.components[0]!
+    const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
+    // The InstanceNode child (Button) is the only composition entry; alpha
+    // sort AFTER dedup-via-Set per RESEARCH Pitfall 5 / D-32.
+    const fm = r.fileContent.match(/^---\n([\s\S]+?)\n---\n/)?.[1] ?? ''
+    expect(fm).toMatch(/composition:\n\s+- Button/)
+  })
+  it('distribution-card — frontmatter composition omitted when empty (D8-08 omit-empty)', () => {
+    const stripped = stripForEmit(distributionCard)
+    const c = stripped.components[0]!
+    const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
+    // No InstanceNode in the tree — the derived composition is empty and
+    // the frontmatter key is OMITTED entirely per D8-08 (preserved by D-32).
+    const fm = r.fileContent.match(/^---\n([\s\S]+?)\n---\n/)?.[1] ?? ''
+    expect(fm).not.toMatch(/^\s*composition:/m)
+  })
+  it('avatar — atomic root renders as <Avatar /> via the walker (D-30 / Pitfall 6)', () => {
+    const stripped = stripForEmit(avatar)
+    const c = stripped.components[0]!
+    const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
+    // The Avatar tree is `{ kind: 'element', children: [] }` → walker emits
+    // `<Avatar />`. Variant axes (size) live in the ## Variants table only
+    // per the ADR-0010 supersession of D8-21..D8-22.
+    expect(r.fileContent).toContain('```xml\n<Avatar />\n```')
+    // ## Variants table still surfaces the size axis.
+    expect(r.fileContent).toMatch(/\| size \| sm, md, lg \|/)
   })
 })

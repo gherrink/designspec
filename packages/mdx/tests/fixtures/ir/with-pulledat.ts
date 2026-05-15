@@ -24,7 +24,14 @@ export const withPulledAt = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      // Phase 08.2 / Plan 05 (D-01, D-35): tree REQUIRED, composition REMOVED.
+      // Atomic shape per RESEARCH Pitfall 6 — empty-children root.
+      tree: {
+        kind: 'element',
+        id: '1:2',
+        name: 'Button',
+        children: [],
+      },
     },
   ],
 } satisfies Ir

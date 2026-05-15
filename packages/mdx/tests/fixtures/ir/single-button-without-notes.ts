@@ -30,7 +30,14 @@ export const singleButtonWithoutNotes = {
         entries: {},
       },
       notes: [],
-      composition: [],
+      // Phase 08.2 / Plan 05 (D-01, D-35): atomic-shape Button per RESEARCH
+      // Pitfall 6 — empty-children root; tree REQUIRED, composition REMOVED.
+      tree: {
+        kind: 'element',
+        id: '1:2',
+        name: 'Button',
+        children: [],
+      },
     },
   ],
 } satisfies Ir

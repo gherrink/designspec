@@ -66,8 +66,26 @@ export const headerMobile = {
         entries: {},
       },
       notes: [],
-      // Phase 8 D8-04: composition is alphabetical (extractor contract).
-      composition: ['IconButton', 'Logo'],
+      // Phase 08.2 / Plan 05 (D-01, D-35): tree REQUIRED. HeaderMobile root
+      // contains the 3 slots (alphabetical: actions / leading / title) and the
+      // 2 composition leaves as InstanceNodes — InstanceNode.componentName
+      // entries derive the frontmatter `composition: [IconButton, Logo]` value
+      // (D-32) AND the schematic InstanceNode lines render <IconButton /> and
+      // <Logo /> per D-30. Order in the tree mirrors the existing flat
+      // schematic ordering for byte stability across the legacy → tree-walker
+      // diff (slots first, then instances; alphabetical within each group).
+      tree: {
+        kind: 'element',
+        id: '10:1',
+        name: 'HeaderMobile',
+        children: [
+          { kind: 'slot', id: '10:2', name: 'actions', slotName: 'actions' },
+          { kind: 'slot', id: '10:3', name: 'leading', slotName: 'leading' },
+          { kind: 'slot', id: '10:4', name: 'title', slotName: 'title' },
+          { kind: 'instance', id: '10:5', name: 'IconButton', componentName: 'IconButton' },
+          { kind: 'instance', id: '10:6', name: 'Logo', componentName: 'Logo' },
+        ],
+      },
     },
     {
       id: 'cmp-icon-button',
@@ -78,7 +96,7 @@ export const headerMobile = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '11:1', name: 'IconButton', children: [] },
     },
     {
       id: 'cmp-logo',
@@ -89,7 +107,7 @@ export const headerMobile = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '12:1', name: 'Logo', children: [] },
     },
   ],
 } satisfies Ir

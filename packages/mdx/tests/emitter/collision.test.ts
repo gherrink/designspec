@@ -52,6 +52,8 @@ function makeIr(componentNames: string[]): Ir {
       tokensUsed: [],
       variants: null,
       notes: [],
+      // Phase 08.2 / Plan 05 (D-01): tree REQUIRED. Atomic shape per Pitfall 6.
+      tree: { kind: 'element' as const, id: `${i + 1}:1`, name, children: [] },
     })),
   } satisfies Ir
 }

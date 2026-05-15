@@ -63,9 +63,22 @@ export const singleButton = {
         entries: { 'tone=secondary': { description: 'Secondary tone variant.' } },
       },
       notes: ['Use Title Case for button labels.'],
-      // Phase 8 D8-01 / D8-04: populated composition exercises the non-empty path
-      // (alphabetical, matching the figma extractor's sort contract).
-      composition: ['IconArrow', 'IconStar'],
+      // Phase 08.2 / Plan 05 (D-01, D-35): tree REQUIRED, composition REMOVED.
+      // The Button root contains the `content` slot and 2 InstanceNode children
+      // (IconArrow, IconStar). InstanceNode.componentName drives the
+      // emit-time-derived frontmatter `composition: [IconArrow, IconStar]`
+      // (D-32, alpha sort AFTER dedup) AND the schematic walker emits
+      // <IconArrow /> and <IconStar /> per D-30 (instance leaves, self-closing).
+      tree: {
+        kind: 'element',
+        id: '1:2',
+        name: 'Button',
+        children: [
+          { kind: 'slot', id: '1:3', name: 'content', slotName: 'content' },
+          { kind: 'instance', id: '1:4', name: 'IconArrow', componentName: 'IconArrow' },
+          { kind: 'instance', id: '1:5', name: 'IconStar', componentName: 'IconStar' },
+        ],
+      },
     },
     {
       id: 'cmp-icon-star',
@@ -76,7 +89,7 @@ export const singleButton = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '2:1', name: 'IconStar', children: [] },
     },
     {
       id: 'cmp-icon-arrow',
@@ -87,7 +100,7 @@ export const singleButton = {
       tokensUsed: [],
       variants: null,
       notes: [],
-      composition: [],
+      tree: { kind: 'element', id: '2:2', name: 'IconArrow', children: [] },
     },
   ],
 } satisfies Ir
