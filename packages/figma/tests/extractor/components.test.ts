@@ -274,6 +274,116 @@ describe('buildComponentKeyToName (D4-09 step 4 / Pass 1 lookup, Pitfall 4 + 7)'
 })
 
 /**
+ * D8.3-06 — dual-index regression tests.
+ *
+ * Per RESEARCH §D8.3-06, the smoketest scan found **0 of 1089 INSTANCE nodes
+ * carry `componentKey`** — every one carries only `componentId = nodeId`.
+ * The current `meta.key ?? outerKey`-indexed lookup misses 100% of in-file
+ * INSTANCEs. Plan 08.3-02 adds a secondary `outerKey (nodeId) → meta.name`
+ * branch so `componentKeyToName.get(nodeId)` resolves. The cross-file hash
+ * branch (Priority 1) is written AFTER the node-id branch (Priority 2) so
+ * collisions resolve to the hash. In practice no collision is possible —
+ * Figma componentKeys are 40-char hex hashes; node-ids are `\d+:\d+` —
+ * disjoint character sets.
+ */
+describe('buildComponentKeyToName — D8.3-06 dual-index (node-id + componentKey)', () => {
+  it('d8.3-06-A: indexes components by outer node-id AS WELL AS inner componentKey hash', () => {
+    // RESEARCH-cited canonical case: in-file INSTANCEs reference icons by
+    // componentId (the node-id `'38:4'`); the lookup must resolve that
+    // path to the meta.name (`'icon/chevron-right'`).
+    const response = {
+      name: 'D8.3-06-A Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        '38:4': { key: '354286abc', name: 'icon/chevron-right', description: '' },
+      },
+      componentSets: {},
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    // Node-id branch (the new D8.3-06 functionality) — currently UNDEFINED on
+    // the pre-implementation code.
+    expect(lookup.get('38:4')).toBe('icon/chevron-right')
+    // Hash branch (existing functionality) — preserved.
+    expect(lookup.get('354286abc')).toBe('icon/chevron-right')
+  })
+
+  it('d8.3-06-B: hash-branch priority — cross-file hash overwrites node-id branch on collision', () => {
+    // Contrived collision (impossible in practice — hashes vs ids have
+    // disjoint character sets): two entries where one's outer key value
+    // equals another's inner `.key`. The hash branch MUST win because it
+    // writes AFTER the node-id branch in the dual-loop pattern.
+    const response = {
+      name: 'D8.3-06-B Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        X: { key: 'Y', name: 'A', description: '' },
+        Y: { key: 'Z', name: 'B', description: '' },
+      },
+      componentSets: {},
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    // Both entries claim 'Y' as a lookup key:
+    //   - entry X writes hash 'Y' → name 'A' (Priority 1).
+    //   - entry Y writes outerKey 'Y' → name 'B' (Priority 2 — written first; overwritten).
+    // Priority 1 wins → 'A'.
+    expect(lookup.get('Y')).toBe('A')
+    // Other lookups still resolve:
+    expect(lookup.get('X')).toBe('A') // outer node-id of entry X
+    expect(lookup.get('Z')).toBe('B') // hash of entry Y
+  })
+
+  it('d8.3-06-C: componentSets indexed both ways (outer node-id AND inner componentKey hash)', () => {
+    // The component-sets Record gets the same dual-index treatment — needed
+    // for SLOT.preferredValues that reference COMPONENT_SET nodes by id.
+    const response = {
+      name: 'D8.3-06-C Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {},
+      componentSets: {
+        '37:74': { key: 'set-hash-abc', name: 'Button', description: '' },
+      },
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('37:74')).toBe('Button')
+    expect(lookup.get('set-hash-abc')).toBe('Button')
+  })
+
+  it('d8.3-06-D regression: plugin path with absent `meta.key` still works (`meta.key ?? outerKey` fallback preserved)', () => {
+    // Plugin path: outer Record key IS the hash; inner `.key` may be absent.
+    // Both passes of the dual-loop converge on `outerKey` for this entry
+    // (the node-id branch writes outerKey → name; the hash branch's
+    // `meta.key ?? outerKey` falls back to outerKey too). The final lookup
+    // still resolves correctly.
+    const response = {
+      name: 'D8.3-06-D Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        'plugin-key-only': { name: 'X', description: '' },
+      },
+      componentSets: {},
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('plugin-key-only')).toBe('X')
+  })
+})
+
+/**
  * Composition derivation via tree walk (Phase 08.2 D-01 / D-32).
  *
  * Per Phase 08.2 D-01 the standalone `Component.composition: string[]` field

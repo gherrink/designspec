@@ -1,5 +1,5 @@
 import type { TokenReference } from '@designspec/core'
-import type { GetFileResponse } from '../../src/client/types.ts'
+import type { FigmaComponentNode, GetFileResponse } from '../../src/client/types.ts'
 import { describe, expect, it } from 'vitest'
 import { buildComponentKeyToName, extractComponentNodes } from '../../src/extractor/components.js'
 import { normalizeComponent } from '../../src/normalizer/components.js'
@@ -123,5 +123,155 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
     const bg = component.tokensUsed.find((r: TokenReference) => r.property === 'background')
     expect(bg).toBeDefined()
     expect(bg!.tokenName).toBe('color.brand.primary')
+  })
+})
+
+/**
+ * D8.3-05 — COMPONENT_SET prop pull-through.
+ *
+ * In Figma, a variant child COMPONENT carries `componentPropertyDefinitions`
+ * ONLY for VARIANT props (the axis values). The non-VARIANT defs
+ * (TEXT / BOOLEAN / INSTANCE_SWAP) live exclusively on the parent
+ * COMPONENT_SET. Without pull-through, button.mdx's Props table is empty.
+ *
+ * Plan 08.3-02 Task 2 adds `parentSetNode: FigmaComponentNode | undefined`
+ * as the 3rd argument to `normalizeComponent` (after `parentSetKey`). When
+ * present, its `componentPropertyDefinitions` is merged with the child's
+ * and threaded into `extractProps`. `extractProps` already skips VARIANT
+ * entries (props.ts:28-29) so duplicate VARIANT defs collapse silently.
+ *
+ * The tests below pass the new 4th arg via `@ts-expect-error` suppression
+ * because Task 1 lands BEFORE Task 2 — the signature change comes in
+ * Task 2 and the suppressions are removed there. The runtime call still
+ * receives the new arg (the function silently discards extra args on the
+ * pre-implementation code, but reads the (now-shifted) componentKeyToName
+ * from the wrong slot, producing the expected RED failure).
+ */
+describe('normalizeComponent — D8.3-05 COMPONENT_SET prop pull-through', () => {
+  it('d8.3-05-A: variant child receives parent-set non-VARIANT props (label, icon-leading boolean, icon-leading-instance INSTANCE_SWAP)', () => {
+    // Parent COMPONENT_SET: cpd carries VARIANT (axis) AND non-VARIANT defs.
+    const parentSetNode = {
+      id: '37:74',
+      key: 'set-button-hash',
+      name: 'Button',
+      type: 'COMPONENT_SET',
+      componentPropertyDefinitions: {
+        'label#39:0': { type: 'TEXT', defaultValue: 'Button Label' },
+        'icon-leading#39:37': { type: 'BOOLEAN', defaultValue: false },
+        'icon-leading-instance#39:111': {
+          type: 'INSTANCE_SWAP',
+          defaultValue: '38:4',
+          preferredValues: [{ type: 'COMPONENT', key: '38:4' }],
+        },
+        'variant': {
+          type: 'VARIANT',
+          defaultValue: 'primary',
+          variantOptions: ['primary', 'secondary'],
+        },
+      },
+      children: [],
+    } as unknown as FigmaComponentNode
+    // Child variant COMPONENT: cpd carries ONLY the VARIANT (mirrors real REST shape).
+    const childNode = {
+      id: '37:2',
+      key: 'cmp-button-primary-hash',
+      name: 'variant=primary',
+      type: 'COMPONENT',
+      componentPropertyDefinitions: {
+        variant: {
+          type: 'VARIANT',
+          defaultValue: 'primary',
+          variantOptions: ['primary', 'secondary'],
+        },
+      },
+      componentSetId: '37:74',
+      children: [],
+    } as unknown as FigmaComponentNode
+    // Seed componentKeyToName so INSTANCE_SWAP `preferredValues` resolve.
+    const componentKeyToName = new Map<string, string>([
+      ['38:4', 'icon/chevron-right'],
+    ])
+    const { logger } = silentLogger()
+    const { component } = normalizeComponent(
+      childNode,
+      parentSetNode.key,
+      parentSetNode,
+      componentKeyToName,
+      new Map(),
+      { [childNode.key]: { key: childNode.key, name: childNode.name, description: '' } },
+      // @ts-expect-error - parentSetNode param lands in Task 2 (D8.3-05); this 7th arg surplus is intentional RED-phase noise
+      logger,
+    )
+    // The 5 missing rows from button.mdx's Props table — present after pull-through.
+    // Suffix preserved per RESEARCH Q2 — only schematic attrs strip; props table preserves.
+    const propNames = component.props.map(p => p.name)
+    expect(propNames).toContain('label#39:0')
+    expect(propNames).toContain('icon-leading#39:37')
+    expect(propNames).toContain('icon-leading-instance#39:111')
+    // VARIANT entry must NOT appear (extractProps skips VARIANT).
+    expect(propNames).not.toContain('variant')
+    // Spot-check shapes:
+    const labelProp = component.props.find(p => p.name === 'label#39:0')
+    expect(labelProp?.kind).toBe('text')
+    expect((labelProp as { default?: string }).default).toBe('Button Label')
+    const iconBoolProp = component.props.find(p => p.name === 'icon-leading#39:37')
+    expect(iconBoolProp?.kind).toBe('boolean')
+    const instSwapProp = component.props.find(p => p.name === 'icon-leading-instance#39:111')
+    expect(instSwapProp?.kind).toBe('instanceSwap')
+    expect((instSwapProp as { allowedComponents: string[] }).allowedComponents).toContain('icon/chevron-right')
+  })
+
+  it('d8.3-05-B: standalone component (no parent-set) — parentSetNode=undefined collapses cleanly to child\'s own defs', () => {
+    const node = {
+      id: '180:1',
+      key: 'cmp-headline-hash',
+      name: 'Headline',
+      type: 'COMPONENT',
+      componentPropertyDefinitions: {
+        'title#180:1': { type: 'TEXT', defaultValue: 'Headline' },
+      },
+      children: [],
+    } as unknown as FigmaComponentNode
+    const { logger } = silentLogger()
+    const { component } = normalizeComponent(
+      node,
+      undefined,
+      undefined,
+      new Map(),
+      new Map(),
+      { [node.key]: { key: node.key, name: node.name, description: '' } },
+      // @ts-expect-error - parentSetNode param lands in Task 2 (D8.3-05); this 7th arg surplus is intentional RED-phase noise
+      logger,
+    )
+    expect(component.props).toHaveLength(1)
+    expect(component.props[0]!.name).toBe('title#180:1')
+    expect(component.props[0]!.kind).toBe('text')
+    expect((component.props[0] as { default?: string }).default).toBe('Headline')
+  })
+
+  it('d8.3-05-C: component with NO componentPropertyDefinitions and no parent-set → props is [] (not undefined, no throw)', () => {
+    const node = {
+      id: '999:1',
+      key: 'cmp-empty-hash',
+      name: 'Empty',
+      type: 'COMPONENT',
+      // No componentPropertyDefinitions at all.
+      children: [],
+    } as unknown as FigmaComponentNode
+    const { logger } = silentLogger()
+    const { component, issues } = normalizeComponent(
+      node,
+      undefined,
+      undefined,
+      new Map(),
+      new Map(),
+      { [node.key]: { key: node.key, name: node.name, description: '' } },
+      // @ts-expect-error - parentSetNode param lands in Task 2 (D8.3-05); this 7th arg surplus is intentional RED-phase noise
+      logger,
+    )
+    expect(Array.isArray(component.props)).toBe(true)
+    expect(component.props).toEqual([])
+    // No prop-related Issue should fire for empty defs.
+    expect(issues.filter(i => i.message.includes('prop'))).toHaveLength(0)
   })
 })
