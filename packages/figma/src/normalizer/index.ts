@@ -68,7 +68,16 @@ export function defaultNormalizer(
   // Step 3 + 4: extract nodes + build componentKey → name lookup (Pass 1).
   // The lookup carries normalized names so groupVariants matching uses the
   // IR-shaped name across both leaf components and parent COMPONENT_SET nodes.
-  const extracted = extractComponentNodes(input.file.document)
+  //
+  // 260515-cfa Bug A: thread `components` + `componentSets` Records through
+  // so the extractor can resolve REST-path `node.key` (the field is absent
+  // on COMPONENT/COMPONENT_SET nodes inside `document.children` on REST; the
+  // hash lives only on the outer Records' inner `.key` field).
+  const extracted = extractComponentNodes(
+    input.file.document,
+    input.file.components ?? {},
+    input.file.componentSets ?? {},
+  )
   const componentKeyToName = buildComponentKeyToName(input.file)
   for (const e of extracted) {
     componentKeyToName.set(e.node.key, normalizeComponentName(e.node.name))

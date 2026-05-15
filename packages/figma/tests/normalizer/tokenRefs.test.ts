@@ -31,7 +31,7 @@ describe('extractTokenRefs (D4-17, D4-18, D4-19, D4-20)', () => {
     const fixture = loadFixture<GetFileResponse>('components/bound-color.json')
     // Per WR-05: walk per-COMPONENT, not from DOCUMENT (otherwise the
     // recursion guard skips the COMPONENT we'd want to enter).
-    const componentNode = extractComponentNodes(fixture.document)
+    const componentNode = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {})
       .find(n => n.node.type === 'COMPONENT')!
       .node
     const issues: Omit<Issue, 'source'>[] = []
@@ -44,7 +44,7 @@ describe('extractTokenRefs (D4-17, D4-18, D4-19, D4-20)', () => {
 
   it('test 2 (D4-20): unbound fill (no boundVariables) → NO TokenReference', () => {
     const fixture = loadFixture<GetFileResponse>('components/unbound-color.json')
-    const componentNode = extractComponentNodes(fixture.document)
+    const componentNode = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {})
       .find(n => n.node.type === 'COMPONENT')!
       .node
     const issues: Omit<Issue, 'source'>[] = []

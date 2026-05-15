@@ -28,7 +28,7 @@ describe('extractSlots (D4-14, D4-15, D4-16, Pitfalls 6, 7)', () => {
 
   it('test 2: SLOT with default content → hasDefaultContent: true + nodeId set', () => {
     const fixture = loadFixture<GetFileResponse>('components/slot-with-defaults.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const { logger } = silentLogger()
     const { slots } = extractSlots(node, buildComponentKeyToName(fixture), logger)
     expect(slots).toHaveLength(1)
@@ -40,7 +40,7 @@ describe('extractSlots (D4-14, D4-15, D4-16, Pitfalls 6, 7)', () => {
 
   it('test 3: SLOT without default content → hasDefaultContent: false + nodeId set', () => {
     const fixture = loadFixture<GetFileResponse>('components/slot-without-defaults.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const { logger } = silentLogger()
     const { slots } = extractSlots(node, buildComponentKeyToName(fixture), logger)
     expect(slots).toHaveLength(1)
@@ -50,7 +50,7 @@ describe('extractSlots (D4-14, D4-15, D4-16, Pitfalls 6, 7)', () => {
 
   it('test 4 (D4-16): out-of-scope preferredValues → drop + warn', () => {
     const fixture = loadFixture<GetFileResponse>('components/slot-out-of-scope-pref.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const { logger } = silentLogger()
     const { slots, issues } = extractSlots(node, buildComponentKeyToName(fixture), logger)
     expect(slots).toHaveLength(1)
@@ -185,7 +185,7 @@ describe('extractSlots (D4-14, D4-15, D4-16, Pitfalls 6, 7)', () => {
 
   it('test 7: description and preferredComponents populate when present', () => {
     const fixture = loadFixture<GetFileResponse>('components/slot-with-defaults.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const { logger } = silentLogger()
     const { slots } = extractSlots(node, buildComponentKeyToName(fixture), logger)
     expect(slots[0]!.description).toBe('Card body content') // matches fixture
