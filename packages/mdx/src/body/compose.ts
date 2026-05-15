@@ -45,7 +45,7 @@
  * inside the delimited region. The `## Source` section's leading `\n` before
  * the bullets matches the ADR-0008 worked example (`## Source\n\n- ...`).
  */
-import type { Issue } from '@designspec/core'
+import type { Issue, TokenReference } from '@designspec/core'
 import type { SerializableComponent, SerializableIrSource } from '../frontmatter/stripForEmit.js'
 import { warn } from '@designspec/core'
 import {
@@ -61,6 +61,22 @@ import {
   renderVariantsTable,
 } from './tables.js'
 import { groupTokens } from './tokenGrouping.js'
+
+/**
+ * D8-18 / quick-260515-lzw — bullet template for a single TokenReference.
+ *
+ * Root bindings (no nodeName): `` - `{property}` → `{tokenName}` `` (existing format)
+ * Descendant bindings: `` - `{property}` (`{nodeName}`) → `{tokenName}` `` (new)
+ *
+ * Used by BOTH the atomic-Component path (`renderTokensSection` → groupTokens)
+ * and the variant-set per-cell path (`renderAxisLevel`). Single helper to
+ * keep the two paths drift-free.
+ */
+function formatTokenBullet(r: TokenReference): string {
+  return r.nodeName !== undefined
+    ? `- \`${r.property}\` (\`${r.nodeName}\`) → \`${r.tokenName}\``
+    : `- \`${r.property}\` → \`${r.tokenName}\``
+}
 
 export interface ComposeBodyInput {
   description?: string
@@ -152,7 +168,7 @@ function renderAxisLevel(
         const pc = a.property < b.property ? -1 : a.property > b.property ? 1 : 0
         return pc !== 0 ? pc : a.tokenName < b.tokenName ? -1 : a.tokenName > b.tokenName ? 1 : 0
       })
-      const bullets = sorted.map(r => `- \`${r.property}\` → \`${r.tokenName}\``).join('\n')
+      const bullets = sorted.map(formatTokenBullet).join('\n')
       blocks.push(`${heading}\n${bullets}`)
     }
     else {
@@ -191,7 +207,7 @@ function renderTokensSection(component: SerializableComponent): string {
     const grouped = groupTokens(component.tokensUsed)
     const groups: string[] = []
     for (const [label, refs] of grouped) {
-      const bullets = refs.map(r => `- \`${r.property}\` → \`${r.tokenName}\``).join('\n')
+      const bullets = refs.map(formatTokenBullet).join('\n')
       groups.push(`**${label}**\n${bullets}`)
     }
     return groups.join('\n\n')
@@ -362,11 +378,21 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
   // token tracking — a delimiter inside an entries cell would otherwise land
   // inside the delimited region and corrupt the splice on re-emit (Pitfall 4
   // of RESEARCH.md).
+  //
+  // quick-260515-lzw: extend scan to nodeName — NEW user-controllable string
+  // field that lands inside the delimited region (parenthesized inside the
+  // bullet template via `formatTokenBullet`). Same one-warn-per-class shape.
   const tokenFieldsHit = c.tokensUsed.some(t =>
-    containsDelimiter(t.property) || containsDelimiter(t.tokenName),
+    containsDelimiter(t.property)
+    || containsDelimiter(t.tokenName)
+    || containsDelimiter(t.nodeName ?? ''),
   ) || (
     c.variants !== null && Object.values(c.variants.entries).some(e =>
-      (e.tokensUsed ?? []).some(t => containsDelimiter(t.property) || containsDelimiter(t.tokenName)),
+      (e.tokensUsed ?? []).some(t =>
+        containsDelimiter(t.property)
+        || containsDelimiter(t.tokenName)
+        || containsDelimiter(t.nodeName ?? ''),
+      ),
     )
   )
   if (tokenFieldsHit) {
