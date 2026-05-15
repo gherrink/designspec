@@ -194,6 +194,171 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
     expect(AUTO_NAME_RE.test('Frame')).toBe(false)
   })
 
+  // ============================================================================
+  // Phase 08.2 Plan 02 Task 2.4 — D-21 literal-color detection.
+  // Literal (non-tokenized) fills/strokes detected during extraction emit info
+  // Issues with message format `unbound color on node '{nodeName}' in component
+  // '{componentName}' — consider adding a token`. The literal value is DROPPED:
+  // NOT added to NodeStyle (D-20 lock at 7 keys) and NOT added to tree.tokens
+  // (D-10 strict policy — single-writer; only tokenRefs.ts mutates .tokens).
+  // ============================================================================
+  describe('d-21 literal-color detection', () => {
+    it('test 11 (D-21 fills positive): FRAME with unbound SOLID fill emits info Issue + drops literal value', () => {
+      const node = makeComponent([
+        {
+          id: '11:1',
+          name: 'Frame 12',
+          type: 'FRAME',
+          fills: [
+            { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } },
+          ],
+          children: [],
+        } as unknown as FigmaNodeBase,
+      ])
+      const issues: Omit<Issue, 'source'>[] = []
+      const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+      // (a) info Issue with EXACT D-21 message format; severity 'info';
+      //     location { componentName: 'TestComponent' }; source omitted.
+      const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
+      expect(unbound.length).toBe(1)
+      expect(unbound[0]!.message).toBe(`unbound color on node 'Frame 12' in component 'TestComponent' — consider adding a token`)
+      expect(unbound[0]!.location?.componentName).toBe('TestComponent')
+      expect('source' in unbound[0]!).toBe(false)
+      // (b) ElementNode has NO style.background / style.border / style.color
+      //     (NodeStyle locked at 7 keys per D-20). The style object is also
+      //     undefined since no layout-keys were stamped.
+      const child = root.children[0] as ElementNode
+      expect(child.style).toBeUndefined()
+      // (c) tree.tokens has NO entry for the unbound fill.
+      expect(child.tokens).toBeUndefined()
+    })
+
+    it('test 12 (D-21 strokes positive): FRAME with unbound SOLID stroke emits info Issue + drops literal value', () => {
+      const node = makeComponent([
+        {
+          id: '12:1',
+          name: 'Frame 9',
+          type: 'FRAME',
+          strokes: [
+            { type: 'SOLID', color: { r: 0, g: 1, b: 0, a: 1 } },
+          ],
+          children: [],
+        } as unknown as FigmaNodeBase,
+      ])
+      const issues: Omit<Issue, 'source'>[] = []
+      const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+      const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
+      expect(unbound.length).toBe(1)
+      expect(unbound[0]!.message).toBe(`unbound color on node 'Frame 9' in component 'TestComponent' — consider adding a token`)
+      const child = root.children[0] as ElementNode
+      expect(child.style).toBeUndefined()
+      expect(child.tokens).toBeUndefined()
+    })
+
+    it('test 13 (D-21 negative): FRAME with bound fill (boundVariables.color present) does NOT emit a D-21 Issue', () => {
+      // The binding presence path is exercised by extractTokenRefs (Task 2.3)
+      // not here. Tree walker just needs to NOT flag it.
+      const node = makeComponent([
+        {
+          id: '13:1',
+          name: 'Frame 1',
+          type: 'FRAME',
+          fills: [
+            {
+              type: 'SOLID',
+              color: { r: 1, g: 0, b: 0, a: 1 },
+              boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' } },
+            },
+          ],
+          children: [],
+        } as unknown as FigmaNodeBase,
+      ])
+      const issues: Omit<Issue, 'source'>[] = []
+      extractTree(node, lookupWithLeaves(), issues)
+      const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
+      expect(unbound.length).toBe(0)
+    })
+
+    it('test 14 (D-21 multi-fill): two unbound fills emit TWO info Issues (no dedup at extraction)', () => {
+      const node = makeComponent([
+        {
+          id: '14:1',
+          name: 'Frame 2',
+          type: 'FRAME',
+          fills: [
+            { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } },
+            { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 } },
+          ],
+          children: [],
+        } as unknown as FigmaNodeBase,
+      ])
+      const issues: Omit<Issue, 'source'>[] = []
+      extractTree(node, lookupWithLeaves(), issues)
+      const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
+      expect(unbound.length).toBe(2)
+      // Both reference the same node ('Frame 2'); no dedup at extraction time
+      // (each unbound color is its own actionable hint).
+      expect(unbound[0]!.message).toContain(`'Frame 2'`)
+      expect(unbound[1]!.message).toContain(`'Frame 2'`)
+    })
+
+    it('test 15 (D-21 nested): unbound fill on a CHILD frame uses CHILD name, not component root', () => {
+      const node = makeComponent([
+        {
+          id: '15:1',
+          name: 'OuterFrame',
+          type: 'FRAME',
+          children: [
+            {
+              id: '15:2',
+              name: 'InnerCard',
+              type: 'FRAME',
+              fills: [
+                { type: 'SOLID', color: { r: 1, g: 1, b: 0, a: 1 } },
+              ],
+              children: [],
+            } as unknown as FigmaNodeBase,
+          ],
+        } as unknown as FigmaNodeBase,
+      ])
+      const issues: Omit<Issue, 'source'>[] = []
+      extractTree(node, lookupWithLeaves(), issues)
+      const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
+      expect(unbound.length).toBe(1)
+      expect(unbound[0]!.message).toBe(`unbound color on node 'InnerCard' in component 'TestComponent' — consider adding a token`)
+    })
+
+    it('test 16 (D-21 + D-08 TEXT): TEXT node with unbound fill (literal text color) ALSO emits info Issue', () => {
+      const node = makeComponent([
+        {
+          id: '16:1',
+          name: 'Title',
+          type: 'TEXT',
+          characters: 'Hello',
+          fills: [
+            { type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } },
+          ],
+        } as unknown as FigmaNodeBase,
+      ])
+      const issues: Omit<Issue, 'source'>[] = []
+      extractTree(node, lookupWithLeaves(), issues)
+      const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
+      expect(unbound.length).toBe(1)
+      expect(unbound[0]!.message).toContain(`'Title'`)
+    })
+
+    it('test 17 (D-21 absent fills): node with `fills: undefined` or `fills: []` emits NO Issue', () => {
+      const node = makeComponent([
+        { id: '17:1', name: 'Frame 1', type: 'FRAME', children: [] },
+        { id: '17:2', name: 'Frame 2', type: 'FRAME', fills: [], children: [] },
+      ])
+      const issues: Omit<Issue, 'source'>[] = []
+      extractTree(node, lookupWithLeaves(), issues)
+      const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
+      expect(unbound.length).toBe(0)
+    })
+  })
+
   it('test 10 (D-08 SLOT boundary): walker does NOT descend INTO a SLOT default content', () => {
     // SLOT has TWO descendant levels — neither must appear in the SlotNode.
     const node = makeComponent([

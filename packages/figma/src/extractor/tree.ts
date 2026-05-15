@@ -22,12 +22,22 @@
  * suffixes at extract time (D-09); each collision emits an `info`-tagged Issue
  * with `source` omitted (composer stamps `source: 'source'` per D-50 / D4-29).
  *
+ * Per D-21 (Task 2.4): literal (non-tokenized) fills/strokes detected during
+ * extraction emit `info`-tagged Issues with message format
+ * `unbound color on node '{nodeName}' in component '{componentName}' —
+ * consider adding a token`. The literal value is DROPPED — NOT added to
+ * `NodeStyle` (D-20 7-key lock — no background/border/color) and NOT added
+ * to `tree.tokens` (D-10 strict `boundVariables` policy — single-writer:
+ * only `tokenRefs.ts` mutates `tree.tokens`). Per D-50 the extractor pushes
+ * Issues with `source` omitted; the composer (`normalizer/components.ts`)
+ * stamps `source: 'source'` per D4-29.
+ *
  * D5-10 / D-53 purity contract: NO FS, NO `Date.now()`, NO env reads, NO
  * direct console writes (D-49 — all logging via the `Issue` channel). Pure
  * function of inputs.
  */
 import type { ElementNode, InstanceNode, Issue, SlotNode, TextNode, TreeNode } from '@designspec/core'
-import type { FigmaComponentNode, FigmaNodeBase } from '../client/types.ts'
+import type { FigmaComponentNode, FigmaNodeBase, FigmaPaint } from '../client/types.ts'
 import { info } from '@designspec/core'
 import { normalizeComponentName } from '../normalizer/names.js'
 
@@ -82,6 +92,13 @@ function walkNode(
   siblingNameCounts: Map<string, number>,
   ctx: WalkContext,
 ): TreeNode {
+  // D-21 literal-color detection — runs BEFORE constructing the kind-specific
+  // shape so the order of Issues emitted is DFS pre-order (RESEARCH
+  // "Determinism Guardrails"). Fires uniformly across kinds (TEXT included
+  // per Test 16; INSTANCE/SLOT also inspected so a designer-mistake fill on
+  // the boundary leaf is still surfaced).
+  detectUnboundColors(node, ctx.componentName, ctx.issues)
+
   // Element-name resolution — applied to ALL kinds. Auto-generated names per
   // AUTO_NAME_RE survive verbatim (D-09 + D-11); designer-named pass through
   // normalizeComponentName. Per-parent collision suffix is applied via
@@ -201,4 +218,51 @@ function readTextContent(node: FigmaNodeBase): { content?: string } {
     return { content: chars }
   }
   return {}
+}
+
+/**
+ * D-21 literal-color detection. Emits one info Issue per SOLID fill/stroke
+ * that lacks a `boundVariables.color` binding. The literal value is DROPPED:
+ * NOT added to NodeStyle (D-20 lock — no background/border/color keys), NOT
+ * added to tree.tokens (D-10 strict policy — single-writer; only tokenRefs.ts
+ * mutates tree.tokens).
+ *
+ * Conservative scope: only SOLID paints are inspected. Image / gradient /
+ * video paints are out of scope for D-21 — they are not "unbound colors" but
+ * fill modes the IR doesn't represent at all (the spec describes intent, not
+ * pixel-accurate visual).
+ *
+ * No dedup at extraction (Test 14): each unbound color is its own actionable
+ * hint. Designer-controlled `node.name` and `componentName` are embedded in
+ * the message verbatim (T-08.2-02-04 — accepted per CON-issue-channel; same
+ * surface as existing collision Issues at D-09).
+ */
+function detectUnboundColors(
+  figmaNode: FigmaNodeBase,
+  componentName: string,
+  issues: Omit<Issue, 'source'>[],
+): void {
+  inspectPaintArray(figmaNode, figmaNode.fills, componentName, issues)
+  inspectPaintArray(figmaNode, figmaNode.strokes, componentName, issues)
+}
+
+function inspectPaintArray(
+  figmaNode: FigmaNodeBase,
+  paints: FigmaPaint[] | undefined,
+  componentName: string,
+  issues: Omit<Issue, 'source'>[],
+): void {
+  if (!Array.isArray(paints) || paints.length === 0)
+    return
+  for (const paint of paints) {
+    if (paint.type !== 'SOLID')
+      continue
+    const hasBinding = paint.boundVariables?.color !== undefined && paint.boundVariables.color !== null
+    if (hasBinding)
+      continue
+    issues.push(info(
+      `unbound color on node '${figmaNode.name}' in component '${componentName}' — consider adding a token`,
+      { componentName },
+    ))
+  }
 }
