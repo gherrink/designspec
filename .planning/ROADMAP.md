@@ -198,16 +198,16 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 **Depends on:** Phase 8 (Phase 8 shipped the v1 schematic grammar this phase replaces; the IR fields, frontmatter contract, and body-section ordering established there are unchanged). Phase 8.1 (artifact loader / `figmaSource()` shape) is unaffected — this phase touches `@designspec/ir`, `@designspec/figma` normalizer, and `@designspec/mdx` body emitter only.
 **Requirements**: REQ-mdx-emit (schematic-grammar acceptance superseded by ADR-0010), REQ-component-extract (extended — normalizer collapse pass operates on the post-extraction tree), REQ-non-functional (determinism contract D5-10 / D8-43 unchanged — pure function of inputs, no FS / time / env / log).
 **Adjusts:** Phase 9 documentation must document the tree schematic instead of the flat v1 form; MDX format reference and designer guidelines re-anchored to ADR-0010 examples (CTA card, distribution card, atomic `Avatar`).
-**Plans:** 1/8 plans executed
+**Plans:** 7/8 plans executed
 
 Plans:
 - [x] 08.2-01-PLAN.md — Wave 1 (TDD): @designspec/core IR + Zod schemas + Config.tree?: TreeNormalizerOptions + public-surface drift (22→30 / 25→26) — chokepoint blocks all downstream packages (D-01..D-05, D-18, D-19, D-42, D-04)
-- [ ] 08.2-02-PLAN.md — Wave 2 (TDD): @designspec/figma extractor/tree.ts walker + components.ts wiring + extractTokenRefs per-node NodeTokenReference[] stamping (D-06..D-11, D-10, Pitfall 4)
-- [ ] 08.2-03-PLAN.md — Wave 2 (TDD): @designspec/figma normalizer/tree.ts collapse pass + FIGMA_LAYOUT_DEFAULTS meaning filter + variant-union rule + defaultNormalizer step 6.5 wiring + figmaSource opts.tree threading (D-12..D-17, D-19)
-- [ ] 08.2-04-PLAN.md — Wave 3 (TDD): @designspec/mdx body/schematic.ts tree-walker rewrite (D-22..D-30, D-33, D-45) + compose.ts call-site (D-31) + render.ts buildFrontmatterValue derivation + stripForEmit pre-sort removal (D-32)
-- [ ] 08.2-05-PLAN.md — Wave 4: @designspec/mdx fixture sweep — 9 IR fixtures + 4 MDX goldens regenerated; 3 NEW fixture pairs (section-dark-cta-card, distribution-card, avatar) per D-37/D-38 (D-35, D-36)
-- [ ] 08.2-06-PLAN.md — Wave 4: CLI e2e fixture tree-field sweep — add minimal tree to every component in 4 figma-*.json fixtures per Pitfall 3 + D-40
-- [ ] 08.2-07-PLAN.md — Wave 5 (checkpoint): docs alignment (ADR-0008 supersession marker D-44 + docs/examples regen D-46 + technical-spec inline D-47 + REQ-mdx-emit sub-bullet D-48) + sandbox smoketest reverify (D-41 — checkpoint:human-verify)
+- [x] 08.2-02-PLAN.md — Wave 2 (TDD): @designspec/figma extractor/tree.ts walker + components.ts wiring + extractTokenRefs per-node NodeTokenReference[] stamping (D-06..D-11, D-10, Pitfall 4)
+- [x] 08.2-03-PLAN.md — Wave 2 (TDD): @designspec/figma normalizer/tree.ts collapse pass + FIGMA_LAYOUT_DEFAULTS meaning filter + variant-union rule + defaultNormalizer step 6.5 wiring + figmaSource opts.tree threading (D-12..D-17, D-19)
+- [x] 08.2-04-PLAN.md — Wave 3 (TDD): @designspec/mdx body/schematic.ts tree-walker rewrite (D-22..D-30, D-33, D-45) + compose.ts call-site (D-31) + render.ts buildFrontmatterValue derivation + stripForEmit pre-sort removal (D-32)
+- [x] 08.2-05-PLAN.md — Wave 4: @designspec/mdx fixture sweep — 9 IR fixtures + 4 MDX goldens regenerated; 3 NEW fixture pairs (section-dark-cta-card, distribution-card, avatar) per D-37/D-38 (D-35, D-36)
+- [x] 08.2-06-PLAN.md — Wave 4: CLI e2e fixture tree-field sweep — add minimal tree to every component in 4 figma-*.json fixtures per Pitfall 3 + D-40
+- [x] 08.2-07-PLAN.md — Wave 5 (checkpoint): docs alignment (ADR-0008 supersession marker D-44 + docs/examples regen D-46 + technical-spec inline D-47 + REQ-mdx-emit sub-bullet D-48) + sandbox smoketest reverify (D-41 — checkpoint:human-verify)
 - [ ] 08.2-08-PLAN.md — Wave 6: phase close — bundled MAJOR changeset for all 6 fixed-versioned packages (D-43) + full phase gate + ROADMAP/STATE update
 
 ### Phase 9: Documentation & worked example
