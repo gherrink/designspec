@@ -165,6 +165,13 @@ Section ordering is fixed and deterministic. Sections without content are omitte
 
 ### Schematic Grammar
 
+> **Superseded by [ADR-0010](./0010-tree-shaped-component-ir.md) (Accepted 2026-05-15).**
+> The schematic grammar described below (D8-20 through D8-26 + the related WR-03 / CR-02
+> notes) is replaced wholesale by the tree-shaped IR + structural emitter introduced in
+> ADR-0010. There is no compatibility shim. The remainder of this ADR — frontmatter shape,
+> Props/Tokens/Source tables, designspec-reference delimiter contract, body-section order —
+> stands unchanged.
+
 The schematic is a small XML-shaped DSL. It is **not** XML in the strict sense (it has its own attribute disambiguation rules) and it is **not** code in any framework. Render inside a fenced block with the `xml` language tag:
 
 ````
