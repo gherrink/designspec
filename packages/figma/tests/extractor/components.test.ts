@@ -8,7 +8,7 @@ import { silentLogger } from '../helpers/silentLogger.js'
 describe('extractComponentNodes (D4-16 Pass 1, Pitfalls 4 + 5)', () => {
   it('test 1: walks document.children recursively (CANVAS → FRAME → COMPONENT)', () => {
     const fixture = loadFixture<GetFileResponse>('components/traversal.json')
-    const nodes = extractComponentNodes(fixture.document)
+    const nodes = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {})
     expect(nodes.length).toBeGreaterThanOrEqual(1)
     const first = nodes.find(n => n.node.type === 'COMPONENT')
     expect(first).toBeDefined()
@@ -20,7 +20,7 @@ describe('extractComponentNodes (D4-16 Pass 1, Pitfalls 4 + 5)', () => {
 
   it('test 2: COMPONENT children of a COMPONENT_SET carry parentSetKey (Pitfall 5)', () => {
     const fixture = loadFixture<GetFileResponse>('components/variant-set.json')
-    const nodes = extractComponentNodes(fixture.document)
+    const nodes = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {})
     const set = nodes.find(n => n.node.type === 'COMPONENT_SET')
     const children = nodes.filter(n => n.node.type === 'COMPONENT' && n.parentSetKey !== undefined)
     expect(set).toBeDefined()
@@ -46,13 +46,167 @@ describe('extractComponentNodes (D4-16 Pass 1, Pitfalls 4 + 5)', () => {
         ] },
       ],
     }
-    const nodes = extractComponentNodes(document)
+    const nodes = extractComponentNodes(document, {}, {})
     expect(nodes).toEqual([])
   })
 
   it('test 4: handles missing/empty children gracefully', () => {
-    expect(extractComponentNodes({ id: '0:0', name: 'd', type: 'DOCUMENT' })).toEqual([])
-    expect(extractComponentNodes({ id: '0:0', name: 'd', type: 'DOCUMENT', children: [] })).toEqual([])
+    expect(extractComponentNodes({ id: '0:0', name: 'd', type: 'DOCUMENT' }, {}, {})).toEqual([])
+    expect(extractComponentNodes({ id: '0:0', name: 'd', type: 'DOCUMENT', children: [] }, {}, {})).toEqual([])
+  })
+})
+
+/**
+ * REST-shape regression tests (260515-cfa Bug A).
+ *
+ * The Figma REST API omits the `key` field on COMPONENT / COMPONENT_SET tree
+ * nodes — the cross-file-stable hash lives only on the top-level
+ * `response.components[nodeId].key` / `response.componentSets[nodeId].key`
+ * Records. The plugin path populates `node.key` directly, so plugin
+ * fixtures (which all existing tests above use) never surfaced the bug.
+ *
+ * `resolveNodeKey` (internal helper) resolves keys in 4-branch priority:
+ *   1. node.key (plugin path — first branch wins, never reached on REST)
+ *   2. components[node.id]?.key (REST COMPONENT)
+ *   3. componentSets[node.id]?.key (REST COMPONENT_SET)
+ *   4. node.id (defensive — prevents Map<undefined,...> collapse for
+ *      malformed inputs)
+ *
+ * The extractor is the only normalization boundary between REST and plugin
+ * shapes; once the walker spreads `{ ...node, key: resolveNodeKey(...) }`
+ * into the output, every downstream reader (`componentToParentSet`,
+ * `componentKeyToName` overlay, slot/instance resolvers) sees a populated
+ * string `key` and never has to know which path produced it.
+ */
+describe('extractComponentNodes — REST node.key resolution (260515-cfa Bug A)', () => {
+  it('rEST regression: COMPONENT_SET node with absent `.key` resolves via `componentSets[nodeId].key`', () => {
+    // REST-shape fixture: tree node omits `.key`; outer Record is keyed by
+    // nodeId with the cross-file hash as inner `.key`.
+    const document = {
+      id: '0:0',
+      name: 'Document',
+      type: 'DOCUMENT',
+      children: [
+        {
+          id: '0:1',
+          name: 'Page 1',
+          type: 'CANVAS',
+          children: [
+            {
+              id: '37:74',
+              name: 'Button',
+              type: 'COMPONENT_SET',
+              // NO `key` field — REST shape.
+              componentPropertyDefinitions: {},
+              children: [],
+            } as unknown as FigmaComponentNode,
+          ],
+        },
+      ],
+    }
+    const components = {}
+    const componentSets = {
+      // REST: outer key is nodeId; inner `.key` is the cross-file hash.
+      '37:74': { key: 'hash-cs', name: 'Button', description: '' },
+    }
+    const nodes = extractComponentNodes(document, components, componentSets)
+    const set = nodes.find(n => n.node.type === 'COMPONENT_SET')
+    expect(set).toBeDefined()
+    expect(set!.node.key).toBe('hash-cs')
+  })
+
+  it('rEST regression: COMPONENT node with absent `.key` resolves via `components[nodeId].key` AND parentSetKey uses the resolved set key', () => {
+    // REST-shape fixture: BOTH the COMPONENT_SET parent and its COMPONENT
+    // child omit `.key` on the tree. Critical assertion: parentSetKey
+    // threading must use the RESOLVED set key (`hash-cs`), not the absent
+    // tree-level field.
+    const document = {
+      id: '0:0',
+      name: 'Document',
+      type: 'DOCUMENT',
+      children: [
+        {
+          id: '0:1',
+          name: 'Page 1',
+          type: 'CANVAS',
+          children: [
+            {
+              id: '37:74',
+              name: 'Button',
+              type: 'COMPONENT_SET',
+              componentPropertyDefinitions: {},
+              children: [
+                {
+                  id: '69:647',
+                  name: 'Button/primary, size=l, state=default',
+                  type: 'COMPONENT',
+                  componentPropertyDefinitions: {},
+                  children: [],
+                } as unknown as FigmaComponentNode,
+              ],
+            } as unknown as FigmaComponentNode,
+          ],
+        },
+      ],
+    }
+    const components = {
+      '69:647': { key: 'hash-c', name: 'Button/primary, size=l, state=default', description: '', componentSetId: '37:74' },
+    }
+    const componentSets = {
+      '37:74': { key: 'hash-cs', name: 'Button', description: '' },
+    }
+    const nodes = extractComponentNodes(document, components, componentSets)
+    const child = nodes.find(n => n.node.type === 'COMPONENT')
+    expect(child).toBeDefined()
+    // 1. Child node carries the resolved hash key from `components[nodeId].key`.
+    expect(child!.node.key).toBe('hash-c')
+    // 2. parentSetKey uses the resolved set key, not the absent tree-level field.
+    expect(child!.parentSetKey).toBe('hash-cs')
+  })
+
+  it('plugin parity: `node.key` populated wins over both Records (first branch short-circuits)', () => {
+    // Plugin-shape fixture: tree node carries `.key` directly; Records empty.
+    // Plugin path must remain unaffected — first branch of resolveNodeKey wins.
+    const document = {
+      id: '0:0',
+      name: 'Document',
+      type: 'DOCUMENT',
+      children: [
+        {
+          id: '1:1',
+          name: 'Card',
+          type: 'COMPONENT',
+          key: 'hash-from-plugin',
+          componentPropertyDefinitions: {},
+          children: [],
+        } as unknown as FigmaComponentNode,
+      ],
+    }
+    const nodes = extractComponentNodes(document, {}, {})
+    expect(nodes).toHaveLength(1)
+    expect(nodes[0]!.node.key).toBe('hash-from-plugin')
+  })
+
+  it('fallback: node missing `.key` AND no Record entry → returns `node.id` (no Map<undefined> collapse)', () => {
+    // Defensive branch — should never happen on a well-formed Figma file but
+    // must produce a usable string rather than `undefined`.
+    const document = {
+      id: '0:0',
+      name: 'Document',
+      type: 'DOCUMENT',
+      children: [
+        {
+          id: '99:99',
+          name: 'Orphan',
+          type: 'COMPONENT',
+          componentPropertyDefinitions: {},
+          children: [],
+        } as unknown as FigmaComponentNode,
+      ],
+    }
+    const nodes = extractComponentNodes(document, {}, {})
+    expect(nodes).toHaveLength(1)
+    expect(nodes[0]!.node.key).toBe('99:99')
   })
 })
 
@@ -69,6 +223,53 @@ describe('buildComponentKeyToName (D4-09 step 4 / Pass 1 lookup, Pitfall 4 + 7)'
       expect(/^\d+:\d+$/.test(key)).toBe(false)
     }
     expect(lookup.size).toBeGreaterThanOrEqual(2) // at least the two variant children
+  })
+
+  it('rEST regression: components Record keyed by nodeId → lookup uses meta.key (hash), NOT outer nodeId (260515-cfa Bug A / Pitfall 7)', () => {
+    // REST shape: outer key is nodeId, inner `.key` is the hash. Lookup
+    // must surface the hash so downstream resolvers (instance-swap,
+    // slot.preferredComponents) match Figma's cross-file componentKey
+    // contract (Pitfall 7).
+    const response = {
+      name: 'REST Lookup Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        '69:647': { key: 'hash-c', name: 'Foo', description: '' },
+      },
+      componentSets: {
+        '37:74': { key: 'hash-cs', name: 'FooSet', description: '' },
+      },
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('hash-c')).toBe('Foo')
+    expect(lookup.get('hash-cs')).toBe('FooSet')
+    // REST nodeId must NOT appear as a key — that's the bug this regression catches.
+    expect(lookup.has('69:647')).toBe(false)
+    expect(lookup.has('37:74')).toBe(false)
+  })
+
+  it('plugin-parity: components Record with absent inner `.key` falls back to outer key (`meta.key ?? outerKey`)', () => {
+    // Pre-existing plugin shape: outer key IS the hash; inner `.key` may be
+    // absent (or also the hash — both reduce to identity via `??`).
+    const response = {
+      name: 'Plugin Lookup Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        // outer key IS the hash, inner `.key` absent → outerKey wins via `??`.
+        'hash-c': { name: 'Foo', description: '' },
+      },
+      componentSets: {},
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('hash-c')).toBe('Foo')
   })
 })
 

@@ -1,4 +1,4 @@
-import type { FigmaComponentNode, FigmaNodeBase, GetFileResponse } from '../client/types.ts'
+import type { FigmaComponentMeta, FigmaComponentNode, FigmaComponentSetMeta, FigmaNodeBase, GetFileResponse } from '../client/types.ts'
 
 /**
  * Document-tree walker (D4-16 Pass 1, Pitfalls 4 + 5).
@@ -11,6 +11,14 @@ import type { FigmaComponentNode, FigmaNodeBase, GetFileResponse } from '../clie
  * Per Pitfall 4: properties / fills / effects / children all live on the node
  * tree — NEVER on the top-level `response.components` Record (which is
  * metadata-only). This walker reads the node tree.
+ *
+ * REST↔plugin shape parity (260515-cfa Bug A): the Figma REST API omits
+ * `key` on COMPONENT / COMPONENT_SET nodes inside `document.children` — the
+ * cross-file-stable hash lives only on the top-level
+ * `response.components[nodeId].key` / `response.componentSets[nodeId].key`
+ * Records. The plugin path populates `node.key` directly. `resolveNodeKey`
+ * normalizes this at extract time so every downstream reader sees a
+ * populated `string` key regardless of source.
  */
 
 export interface ExtractedComponent {
@@ -19,35 +27,86 @@ export interface ExtractedComponent {
   parentSetKey?: string
 }
 
-export function extractComponentNodes(document: FigmaNodeBase): ExtractedComponent[] {
+/**
+ * Resolve a node's cross-file-stable componentKey across both Figma source
+ * shapes. Priority order (260515-cfa Bug A):
+ *
+ *   1. `node.key` populated on the tree — plugin path; first branch wins.
+ *   2. `components[node.id]?.key` — REST COMPONENT path.
+ *   3. `componentSets[node.id]?.key` — REST COMPONENT_SET path.
+ *   4. `node.id` — defensive fallback for malformed inputs (prevents
+ *      `Map<undefined, ...>` collapse downstream).
+ *
+ * Validity check on every branch is `typeof x === 'string' && x.length > 0`
+ * so both REST representations of "absent" (the field is omitted entirely
+ * AND the legacy CONTEXT note that some adapters write `null`) collapse to
+ * the next branch.
+ *
+ * Internal helper — not exported from the package surface; callers consume
+ * the resolved key via `extractComponentNodes`.
+ */
+function resolveNodeKey(
+  node: FigmaNodeBase,
+  components: Record<string, FigmaComponentMeta>,
+  componentSets: Record<string, FigmaComponentSetMeta>,
+): string {
+  const tree = (node as Partial<FigmaComponentNode>).key
+  if (typeof tree === 'string' && tree.length > 0)
+    return tree
+  const fromComp = components[node.id]?.key
+  if (typeof fromComp === 'string' && fromComp.length > 0)
+    return fromComp
+  const fromSet = componentSets[node.id]?.key
+  if (typeof fromSet === 'string' && fromSet.length > 0)
+    return fromSet
+  return node.id
+}
+
+export function extractComponentNodes(
+  document: FigmaNodeBase,
+  components: Record<string, FigmaComponentMeta>,
+  componentSets: Record<string, FigmaComponentSetMeta>,
+): ExtractedComponent[] {
   const out: ExtractedComponent[] = []
-  walk(document, undefined, out)
+  walk(document, undefined, components, componentSets, out)
   return out
 }
 
-function walk(node: FigmaNodeBase, parentSetKey: string | undefined, out: ExtractedComponent[]): void {
+function walk(
+  node: FigmaNodeBase,
+  parentSetKey: string | undefined,
+  components: Record<string, FigmaComponentMeta>,
+  componentSets: Record<string, FigmaComponentSetMeta>,
+  out: ExtractedComponent[],
+): void {
   if (node.type === 'COMPONENT_SET') {
     const setNode = node as FigmaComponentNode
-    out.push({ node: setNode })
-    // Recurse into children with parentSetKey set to this set's key
+    const resolvedKey = resolveNodeKey(setNode, components, componentSets)
+    // Shallow-spread with resolved key so downstream readers see a populated
+    // `string` regardless of plugin/REST source. parentSetKey threaded
+    // below uses `resolvedKey` (NOT `setNode.key`) so COMPONENT children
+    // record the same identity the helper indexes on (Pitfall 5).
+    out.push({ node: { ...setNode, key: resolvedKey } })
     if (Array.isArray(setNode.children)) {
-      for (const child of setNode.children) walk(child, setNode.key, out)
+      for (const child of setNode.children) walk(child, resolvedKey, components, componentSets, out)
     }
     return
   }
   if (node.type === 'COMPONENT') {
     const componentNode = node as FigmaComponentNode
-    out.push(parentSetKey ? { node: componentNode, parentSetKey } : { node: componentNode })
+    const resolvedKey = resolveNodeKey(componentNode, components, componentSets)
+    const spread: FigmaComponentNode = { ...componentNode, key: resolvedKey }
+    out.push(parentSetKey ? { node: spread, parentSetKey } : { node: spread })
     // COMPONENTs may also have children (the slot tree). Continue descending so nested
     // COMPONENT/COMPONENT_SET nodes (rare but legal) are not missed.
     if (Array.isArray(componentNode.children)) {
-      for (const child of componentNode.children) walk(child, parentSetKey, out)
+      for (const child of componentNode.children) walk(child, parentSetKey, components, componentSets, out)
     }
     return
   }
   // Non-component node — descend without changing parent context
   if (Array.isArray(node.children)) {
-    for (const child of node.children) walk(child, parentSetKey, out)
+    for (const child of node.children) walk(child, parentSetKey, components, componentSets, out)
   }
 }
 
@@ -106,16 +165,23 @@ function collectInstancesWalk(node: FigmaNodeBase, out: FigmaNodeBase[]): void {
  *
  * Per Pitfall 7: lookup keys are component KEYS (cross-file-stable), NOT node
  * ids. The `Record<key, FigmaComponentMeta>` matches this contract.
+ *
+ * Dual-shape contract (260515-cfa Bug A): on the plugin path, the outer
+ * Record key IS the cross-file hash and inner `.key` is either the same
+ * hash or absent. On the REST path, the outer key is the nodeId and the
+ * inner `.key` is the hash. `meta.key ?? outerKey` reduces to identity on
+ * plugin output and prefers the hash on REST, so the resulting Map is
+ * consistently keyed by the cross-file componentKey on both paths.
  */
 export function buildComponentKeyToName(response: GetFileResponse): Map<string, string> {
   const lookup = new Map<string, string>()
-  for (const [key, meta] of Object.entries(response.components ?? {})) {
-    lookup.set(key, meta.name)
+  for (const [outerKey, meta] of Object.entries(response.components ?? {})) {
+    lookup.set(meta.key ?? outerKey, meta.name)
   }
   // ComponentSets carry their own metadata Record; Phase 4's slot/instance-swap resolvers
   // resolve preferredValues against EITHER components OR componentSets, so include both.
-  for (const [key, meta] of Object.entries(response.componentSets ?? {})) {
-    lookup.set(key, meta.name)
+  for (const [outerKey, meta] of Object.entries(response.componentSets ?? {})) {
+    lookup.set(meta.key ?? outerKey, meta.name)
   }
   return lookup
 }

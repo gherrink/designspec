@@ -28,17 +28,17 @@ import { normalizeTokens } from './tokens.js'
  * Order (D4-09 7-step):
  *   1. normalizeTokens(varsResponse) → token IR + issues
  *   2. Build numericId → tokenName lookup over the variables Record
- *   3. extractComponentNodes(file.document) → list of {node, parentSetKey?}
+ *   3. extractComponentNodes(file.document, file.components, file.componentSets)
+ *      → list of {node, parentSetKey?}
  *   4. buildComponentKeyToName(file) → Map<componentKey, name> (Pass 1)
  *   5. Per-component normalization via normalizeComponent
  *   6. For each COMPONENT_SET, groupVariantsHelper with parentSetKey predicate
  *   7. Set Ir.source.pulledAt to a fresh ISO timestamp (D2-24 — emitters strip)
  *
- * Multi-axis variant sets (Open Question 2 RESOLVED in 04-RESEARCH.md):
- *   - One VARIANT property → use as axis.
- *   - Two-or-more VARIANT properties → emit `warn` Issue + use the FIRST
- *     VARIANT property only; the secondary axes are surfaced as plain notes
- *     on the merged Component (placeholder until v1.x ships multi-axis).
+ * Multi-axis variant sets (260515-cfa Task 3): All VARIANT axes thread
+ * through `variants.axes` in cpd insertion order. Multi-axis is the
+ * default behavior; no flatten-to-notes. Per-axis defaults validate
+ * independently via `applyAxisDefaults`.
  */
 
 /** Pinned designspec schema version surfaced on every IR via `source.designspecVersion`. */
@@ -68,7 +68,16 @@ export function defaultNormalizer(
   // Step 3 + 4: extract nodes + build componentKey → name lookup (Pass 1).
   // The lookup carries normalized names so groupVariants matching uses the
   // IR-shaped name across both leaf components and parent COMPONENT_SET nodes.
-  const extracted = extractComponentNodes(input.file.document)
+  //
+  // 260515-cfa Bug A: thread `components` + `componentSets` Records through
+  // so the extractor can resolve REST-path `node.key` (the field is absent
+  // on COMPONENT/COMPONENT_SET nodes inside `document.children` on REST; the
+  // hash lives only on the outer Records' inner `.key` field).
+  const extracted = extractComponentNodes(
+    input.file.document,
+    input.file.components ?? {},
+    input.file.componentSets ?? {},
+  )
   const componentKeyToName = buildComponentKeyToName(input.file)
   for (const e of extracted) {
     componentKeyToName.set(e.node.key, normalizeComponentName(e.node.name))
@@ -112,7 +121,9 @@ export function defaultNormalizer(
 
   for (const [setKey, setNode] of setNodesByKey) {
     const setName = normalizeComponentName(setNode.name)
-    const { axisName, axisKey, secondaryAxisNames, primaryDefaultValue } = pickVariantAxis(setNode, setName, log)
+    // 260515-cfa Task 3: pickVariantAxis returns ALL VARIANT axes; orchestrator
+    // threads them through groupVariantsHelper's `into.axes: AxisSpec[]`.
+    const { axes } = pickVariantAxis(setNode, setName, log)
 
     const { ir: nextIr, issues } = groupVariantsHelper(
       irShell(collections, components, input),
@@ -120,41 +131,37 @@ export function defaultNormalizer(
         match: c => componentToParentSet.get(c.source.figmaKey) === setKey,
         into: {
           name: setName,
-          axis: axisName,
-          // Extract this axis's value from the Figma child name. The child
-          // name is shaped `'Tone=Primary, Size=md'` for multi-axis sets;
-          // pull out the segment whose key matches our chosen axis. Single-
-          // axis sets reduce to the simple `'Tone=Primary'` → 'Primary' path.
-          valueFromName: c => extractAxisValueFromFigmaName(c.source.figmaName, axisKey),
+          // Per axis: pull the value from the Figma child name's `key=value`
+          // segment. Each AxisSpec carries its own axisKey so multi-axis
+          // sibling names like `'Variant=Primary, Size=md'` split correctly.
+          //
+          // `defaultValue` is intentionally NOT forwarded to the helper —
+          // the helper stays free of figma's per-axis-default validation
+          // logic per D8-05 (`applyAxisDefaults` post-mutates with full
+          // validation + warns below).
+          axes: axes.map(a => ({
+            name: a.name,
+            axisKey: a.axisKey,
+            valueFromName: (c: Component) => extractAxisValueFromFigmaName(c.source.figmaName, a.axisKey),
+          })),
         },
       },
     )
     for (const i of issues) routeIssue(i, log)
     components = nextIr.components
 
-    // Multi-axis: surface secondary axes on the merged Component's `notes`
-    // until v1.x ships true multi-axis grouping (Open Question 2 / Deferred).
-    if (secondaryAxisNames.length > 0) {
-      const note = `Multi-axis variant set; secondary axes flattened into notes (v1 single-axis): ${secondaryAxisNames.join(', ')}`
-      const merged = components.find(c => c.name === setName)
-      if (merged && !merged.notes.includes(note)) {
-        merged.notes.push(note)
-      }
-    }
-
-    // D8-05 (post-mutation per RESEARCH.md Pitfall 6): thread the primary
-    // axis's `defaultValue` into the merged Component's `variants.axes[0].default`.
+    // D8-05 (post-mutation per RESEARCH.md Pitfall 6): thread each axis's
+    // `componentPropertyDefinitions.<axis>.defaultValue` into the merged
+    // Component's `variants.axes[i].default`. Per-axis validation:
     //
-    //   - If Figma supplied a string AND it appears in axes[0].values: assign.
+    //   - If Figma supplied a string AND it appears in mergedAxis.values: assign.
     //   - Otherwise: omit `default` AND emit a warn Issue. No first-value
     //     synthesis (D8-05 explicit prohibition).
     //
-    // The validation reads the post-merge `axes[0].values` (which is what the
-    // helper synthesized from variant-sibling Figma names) so the check
-    // catches drift between the property-definition `variantOptions` and the
-    // child names that actually shipped (Figma's variant-set metadata can
-    // disagree with the property def in degenerate fixtures).
-    applyAxisDefault(components, setName, primaryDefaultValue, log)
+    // Positional index matching: mergedAxes are emitted in the same order
+    // as `opts.into.axes` (helper invariant), and `pickVariantAxis` returns
+    // axes in cpd insertion order. The two orders match by construction.
+    applyAxisDefaults(components, setName, axes, log)
   }
 
   // Step 7: assemble final IR with a fresh pulledAt timestamp.
@@ -189,39 +196,45 @@ function buildTokenIdLookup(response: GetLocalVariablesResponse): Map<string, st
 }
 
 /**
- * Pick the variant axis from a COMPONENT_SET's `componentPropertyDefinitions`.
+ * Pick all variant axes from a COMPONENT_SET's `componentPropertyDefinitions`
+ * (260515-cfa Task 3 — multi-axis is now the default).
  *
- * - Zero VARIANT entries → fall back to a generic axis named `'variant'`.
- * - Exactly one → return its name as both axis and key.
- * - Two-or-more → emit `warn` Issue (Open Question 2 RESOLVED) and pick the
- *   FIRST in iteration order; the rest are surfaced via `secondaryAxisNames`
- *   for the caller to attach to the merged Component's `notes`.
+ * Returns `{ axes }` in cpd insertion order:
+ *   - cpd has >= 1 VARIANT entry → map each entry to an AxisDescriptor;
+ *     no warn (multi-axis is the normal case).
+ *   - cpd has 0 VARIANT entries but child names yield inferred keys → map
+ *     all inferred keys to AxisDescriptors; KEEP the
+ *     "componentPropertyDefinitions missing; inferred axes from child names"
+ *     warn — it's the empty-cpd diagnostic and remains useful.
+ *   - No VARIANT entries AND no inferred keys → single-element fallback
+ *     `[{ name: 'variant', axisKey: 'variant' }]`.
  *
- * Also surfaces the raw `defaultValue` of the primary VARIANT property
- * definition (D8-05). The caller validates and post-mutates the merged
- * Component's `variants.axes[0].default` per RESEARCH.md Pitfall 6 — the
- * post-mutation pattern keeps `groupVariantsHelper`'s signature in
- * `@designspec/core` unchanged (zero cross-package surface drift). When the
- * primary VARIANT entry is absent (the `variantEntries.length === 0`
- * fallback), `primaryDefaultValue` is undefined.
+ * Per-axis `defaultValue` carries the raw Figma cpd defaultValue (when
+ * string-valued). The caller (`applyAxisDefaults`) validates against the
+ * merged axis values and post-mutates `merged.variants.axes[i].default`
+ * with the "omit + warn" branch on absent/invalid defaults (D8-05).
+ *
+ * Order-preservation invariant: the returned axes order MUST match the
+ * index ordering of `mergedAxes` produced by `groupVariantsHelper` so
+ * `applyAxisDefaults` can positionally index-match.
  */
+interface AxisDescriptor {
+  name: string
+  axisKey: string
+  defaultValue?: string
+}
+
 function pickVariantAxis(
   setNode: FigmaComponentNode,
   setName: string,
   log: Logger,
-): {
-  axisName: string
-  axisKey: string
-  secondaryAxisNames: string[]
-  primaryDefaultValue: string | undefined
-} {
+): { axes: AxisDescriptor[] } {
   const cpd = setNode.componentPropertyDefinitions ?? {}
   const variantEntries = Object.entries(cpd).filter(([, def]) => def.type === 'VARIANT')
   if (variantEntries.length === 0) {
-    // Attempt to infer axes from COMPONENT child names (Bug 2 fix).
-    // When componentPropertyDefinitions has no VARIANT entries but the children carry
-    // multi-segment `k=v, k=v` names, we extract the ordered set of axis keys from
-    // those names (first-seen-across-all-children order, left-to-right per child).
+    // Attempt to infer axes from COMPONENT child names (Bug 2 fix — shipped
+    // in quick-260515-b29; retained here verbatim with the multi-axis
+    // return shape).
     const children = (setNode.children ?? []).filter(child => child.type === 'COMPONENT')
     const seenKeys = new Set<string>()
     const inferredKeys: string[] = []
@@ -242,8 +255,6 @@ function pickVariantAxis(
       }
     }
     if (inferredKeys.length >= 1) {
-      const primaryKey = inferredKeys[0]!
-      const secondary = inferredKeys.slice(1)
       routeIssue(
         warn(
           `variant set '${setName}': componentPropertyDefinitions missing; inferred axes from child names: [${inferredKeys.join(', ')}]`,
@@ -252,44 +263,27 @@ function pickVariantAxis(
         log,
       )
       return {
-        axisName: primaryKey.toLowerCase(),
-        axisKey: primaryKey,
-        secondaryAxisNames: secondary,
-        primaryDefaultValue: undefined,
+        axes: inferredKeys.map(key => ({ name: key.toLowerCase(), axisKey: key })),
       }
     }
-    // No k=v segments in any child — fall through to legacy single-axis stub.
+    // No k=v segments in any child — single-element fallback.
+    return { axes: [{ name: 'variant', axisKey: 'variant' }] }
+  }
+  // Map every VARIANT entry to an AxisDescriptor in cpd insertion order. No
+  // warn for the multi-axis case — it's the normal shape now.
+  const axes: AxisDescriptor[] = variantEntries.map(([name, def]) => {
+    // D8-05: VARIANT defaults are always string-valued in the Figma OpenAPI
+    // contract (variant option names are strings). Coerce-to-string would
+    // mask the type-mismatch warn case downstream; preserve undefined for
+    // the post-mutation validator to drive the "omit + warn" branch.
+    const rawDefault = def?.defaultValue
     return {
-      axisName: 'variant',
-      axisKey: 'variant',
-      secondaryAxisNames: [],
-      primaryDefaultValue: undefined,
+      name: name.toLowerCase(),
+      axisKey: name,
+      defaultValue: typeof rawDefault === 'string' ? rawDefault : undefined,
     }
-  }
-  const [primaryName, primaryDef] = variantEntries[0]!
-  const primary = primaryName.toLowerCase()
-  const secondary = variantEntries.slice(1).map(([n]) => n)
-  if (secondary.length > 0) {
-    routeIssue(
-      warn(
-        `multi-axis variant set '${setName}' grouped on axis '${primary}' only; secondary axes (${secondary.join(', ')}) flattened into notes`,
-        { componentName: setName },
-      ),
-      log,
-    )
-  }
-  // D8-05: VARIANT defaults are always string-valued in the Figma OpenAPI
-  // contract (variant option names are strings). Coerce-to-string would mask
-  // the type-mismatch warn case downstream; preserve undefined for the
-  // post-mutation validator to drive the "omit + warn" branch.
-  const rawDefault = primaryDef?.defaultValue
-  const primaryDefaultValue = typeof rawDefault === 'string' ? rawDefault : undefined
-  return {
-    axisName: primary,
-    axisKey: primaryName,
-    secondaryAxisNames: secondary,
-    primaryDefaultValue,
-  }
+  })
+  return { axes }
 }
 
 /**
@@ -321,20 +315,25 @@ function extractAxisValueFromFigmaName(figmaName: string, axisKey: string): stri
 }
 
 /**
- * Apply the figma `componentPropertyDefinitions.<axis>.defaultValue` onto
- * the merged Component's `variants.axes[0].default` (D8-05, post-mutation
- * pattern per RESEARCH.md Pitfall 6).
+ * Apply each axis's figma `componentPropertyDefinitions.<axis>.defaultValue`
+ * onto the merged Component's `variants.axes[i].default` (D8-05,
+ * post-mutation pattern per RESEARCH.md Pitfall 6; 260515-cfa Task 3 —
+ * extended to all axes).
  *
- * Validation rules:
- *   - If `defaultValue` is absent (undefined): omit `default` and emit warn.
- *   - If `defaultValue` is present but NOT in `axes[0].values`: omit `default`
- *     and emit warn referencing the invalid value (so users can diagnose
- *     drift between Figma's property def and child names).
- *   - If `defaultValue` is present AND in `axes[0].values`: assign.
+ * Iterates `axes` and validates per-axis independently:
+ *   - If `axes[i].defaultValue` is absent: omit `default` and emit warn.
+ *   - If `axes[i].defaultValue` is present but NOT in `mergedAxis.values`:
+ *     omit `default` and emit warn referencing the invalid value.
+ *   - If `axes[i].defaultValue` is present AND in `mergedAxis.values`: assign.
  *
  * Per D8-05 there is NO first-value-synthesis fallback — absent / invalid
- * defaults stay absent so downstream emitters (Phase 8 Plan 03+) can render
- * the "no default" surface honestly.
+ * defaults stay absent so downstream emitters can render the "no default"
+ * surface honestly.
+ *
+ * Positional index matching: relies on `mergedAxes[i].name === axes[i].name`
+ * (the helper produces axes in the same order as `opts.into.axes`, and
+ * `pickVariantAxis` returns axes in cpd insertion order). Both orders
+ * match by construction.
  *
  * This post-mutation site is the chosen pattern (over extending
  * `groupVariantsHelper`'s signature in `@designspec/core`) because the
@@ -344,10 +343,10 @@ function extractAxisValueFromFigmaName(figmaName: string, axisKey: string): stri
  * through. The figma-side post-mutation is single-package, additive, and
  * preserves the public-surface drift test for `@designspec/core`.
  */
-function applyAxisDefault(
+function applyAxisDefaults(
   components: Component[],
   setName: string,
-  primaryDefaultValue: string | undefined,
+  axes: AxisDescriptor[],
   log: Logger,
 ): void {
   const merged = components.find(c => c.name === setName)
@@ -356,31 +355,36 @@ function applyAxisDefault(
     // unchanged IR + info Issue) or no axes to mutate. Nothing to do.
     return
   }
-  const primaryAxis = merged.variants.axes[0]!
-  if (primaryDefaultValue === undefined) {
-    routeIssue(
-      warn(
-        `variant set '${setName}': source defaultValue is missing on the primary axis '${primaryAxis.name}'; omitting default`,
-        { componentName: setName },
-      ),
-      log,
-    )
-    return
+  for (let i = 0; i < axes.length; i++) {
+    const spec = axes[i]!
+    const mergedAxis = merged.variants.axes[i]
+    if (!mergedAxis)
+      continue
+    if (spec.defaultValue === undefined) {
+      routeIssue(
+        warn(
+          `variant set '${setName}': source defaultValue is missing on axis '${mergedAxis.name}'; omitting default`,
+          { componentName: setName },
+        ),
+        log,
+      )
+      continue
+    }
+    if (!mergedAxis.values.includes(spec.defaultValue)) {
+      routeIssue(
+        warn(
+          `variant axis '${mergedAxis.name}' on '${setName}': source defaultValue '${spec.defaultValue}' is not one of [${mergedAxis.values.join(', ')}]; omitting default`,
+          { componentName: setName },
+        ),
+        log,
+      )
+      continue
+    }
+    // Valid — set the per-axis default. This mutates the merged Component
+    // in place; the IR is re-assembled in Step 7 from the same `components`
+    // array.
+    mergedAxis.default = spec.defaultValue
   }
-  if (!primaryAxis.values.includes(primaryDefaultValue)) {
-    routeIssue(
-      warn(
-        `variant axis '${primaryAxis.name}' on '${setName}': source defaultValue '${primaryDefaultValue}' is not one of [${primaryAxis.values.join(', ')}]; omitting default`,
-        { componentName: setName },
-      ),
-      log,
-    )
-    return
-  }
-  // Valid — set the per-axis default. This mutates the merged Component in
-  // place; the IR is then re-assembled in Step 7 from the same `components`
-  // array.
-  primaryAxis.default = primaryDefaultValue
 }
 
 /**

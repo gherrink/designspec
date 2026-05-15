@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { stripForEmit } from '../src/frontmatter/stripForEmit.js'
 import { renderComponent } from '../src/render.js'
 import { headerMobile } from './fixtures/ir/header-mobile.js'
+import { multiAxisButton } from './fixtures/ir/multi-axis-button.js'
 import { singleButtonWithoutNotes } from './fixtures/ir/single-button-without-notes.js'
 import { singleButton } from './fixtures/ir/single-button.js'
 
@@ -257,5 +258,88 @@ describe('renderComponent (D5-10, D5-11, D8-31)', () => {
     // attribute-bearing form.
     expect(r.fileContent).not.toMatch(/<Logo [^/]/)
     expect(r.fileContent).not.toMatch(/<IconButton [^/]/)
+  })
+})
+
+/**
+ * 260515-cfa Task 4: multi-axis MDX render regression. The Phase 8 MDX
+ * emitter already loops `Component.variants.axes` end-to-end (schematic,
+ * tables, frontmatter) per RESEARCH.md §4 — this fixture is the canonical
+ * proof that no flatten-to-notes happens at the emitter layer.
+ */
+describe('multi-axis component render (260515-cfa Task 4)', () => {
+  const strippedMulti = stripForEmit(multiAxisButton)
+  const multiButtonComponent = strippedMulti.components.find(c => c.name === 'Button')!
+
+  it('schematic renders all three axes as pipe-joined attributes on the root tag in axes order (D8-21 / D8-22)', () => {
+    const r = renderComponent({
+      component: multiButtonComponent,
+      source: strippedMulti.source,
+      schemaVersion: 1,
+    })
+    // D8-22 rule 3: `name="a|b|c"` for variant axes with >= 2 values.
+    expect(r.fileContent).toContain('variant="primary|secondary|tertiary|gradient"')
+    expect(r.fileContent).toContain('size="s|m|l"')
+    expect(r.fileContent).toContain('state="default|hover|focus"')
+    // D8-21 axis order: variant → size → state (figma cpd order preserved).
+    const variantIdx = r.fileContent.indexOf('variant="')
+    const sizeIdx = r.fileContent.indexOf('size="')
+    const stateIdx = r.fileContent.indexOf('state="')
+    expect(variantIdx).toBeGreaterThan(-1)
+    expect(variantIdx).toBeLessThan(sizeIdx)
+    expect(sizeIdx).toBeLessThan(stateIdx)
+    // No empty children → self-closing root tag.
+    expect(r.fileContent).toMatch(/<Button [^>]+ \/>/)
+  })
+
+  it('variants table renders one row per axis with per-axis defaults (D8-13)', () => {
+    const r = renderComponent({
+      component: multiButtonComponent,
+      source: strippedMulti.source,
+      schemaVersion: 1,
+    })
+    // D8-13: `| axis | values | default |` header + one row per axis.
+    expect(r.fileContent).toMatch(/^## Variants$/m)
+    expect(r.fileContent).toContain('| axis | values | default |')
+    // Variant row — values comma-joined, default `primary`.
+    expect(r.fileContent).toMatch(/\| variant \| primary, secondary, tertiary, gradient \| primary \|/)
+    // Size row — default `m`.
+    expect(r.fileContent).toMatch(/\| size \| s, m, l \| m \|/)
+    // State row — default `default`.
+    expect(r.fileContent).toMatch(/\| state \| default, hover, focus \| default \|/)
+  })
+
+  it('frontmatter `variants:` block serializes all three axes with per-axis `default` keys (D8-09)', () => {
+    const r = renderComponent({
+      component: multiButtonComponent,
+      source: strippedMulti.source,
+      schemaVersion: 1,
+    })
+    const fm = isolateFrontmatter(r.fileContent)
+    // YAML emits each axis as a `- name: ...` entry under `variants:`.
+    expect(fm).toMatch(/^\s*variants:/m)
+    expect(fm).toMatch(/-\s+name:\s+variant\b/)
+    expect(fm).toMatch(/-\s+name:\s+size\b/)
+    expect(fm).toMatch(/-\s+name:\s+state\b/)
+    // Per-axis `default` keys (D8-09) emitted because every axis carries a default.
+    const variantsBlock = (fm.match(/variants:[\s\S]+?(?=\n\w|$)/) ?? [''])[0]
+    expect(variantsBlock).toMatch(/default:\s+primary/)
+    expect(variantsBlock).toMatch(/default:\s+m\b/)
+    expect(variantsBlock).toMatch(/default:\s+default\b/)
+  })
+
+  it('rendered output does not contain the legacy multi-axis flatten note anywhere', () => {
+    const r = renderComponent({
+      component: multiButtonComponent,
+      source: strippedMulti.source,
+      schemaVersion: 1,
+    })
+    // The pre-fix figma normalizer pushed a synthesized "Multi-axis variant
+    // set ... v1 single-axis" note onto the merged Component. The MDX
+    // emitter would have rendered that under `## Notes`. Multi-axis is now
+    // silent on success — no such note exists in the IR, so the MDX
+    // rendering MUST NOT contain the legacy substring.
+    expect(/multi-axis variant set/i.test(r.fileContent)).toBe(false)
+    expect(/v1 single-axis/i.test(r.fileContent)).toBe(false)
   })
 })

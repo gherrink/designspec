@@ -8,7 +8,7 @@ import { loadFixture } from '../helpers/loadFixture.js'
 describe('extractProps (D4-09 step 5)', () => {
   it('test 1: BOOLEAN → Prop { kind: "boolean", default }', () => {
     const fixture = loadFixture<GetFileResponse>('components/boolean-prop.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const issues: Omit<Issue, 'source'>[] = []
     const props = extractProps(node, buildComponentKeyToName(fixture), issues)
     const bool = props.find(p => p.kind === 'boolean')
@@ -19,7 +19,7 @@ describe('extractProps (D4-09 step 5)', () => {
 
   it('test 2: TEXT → Prop { kind: "text", default? }', () => {
     const fixture = loadFixture<GetFileResponse>('components/text-prop.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const issues: Omit<Issue, 'source'>[] = []
     const props = extractProps(node, buildComponentKeyToName(fixture), issues)
     const text = props.find(p => p.kind === 'text')
@@ -30,7 +30,7 @@ describe('extractProps (D4-09 step 5)', () => {
 
   it('test 3: INSTANCE_SWAP → resolves preferredValues to Component.name via lookup', () => {
     const fixture = loadFixture<GetFileResponse>('components/instance-swap-prop.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const issues: Omit<Issue, 'source'>[] = []
     const props = extractProps(node, buildComponentKeyToName(fixture), issues)
     const swap = props.find(p => p.kind === 'instanceSwap')

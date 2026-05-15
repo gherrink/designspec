@@ -9,7 +9,7 @@ import { silentLogger } from '../helpers/silentLogger.js'
 describe('normalizeComponent (D4-09 step 5 composition)', () => {
   it('test 1: produces Component with id=key, source populated, variants=null, notes=[]', () => {
     const fixture = loadFixture<GetFileResponse>('components/traversal.json')
-    const extracted = extractComponentNodes(fixture.document)
+    const extracted = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {})
     const cardEntry = extracted.find(e => e.node.type === 'COMPONENT')!
     const { logger } = silentLogger()
     const { component } = normalizeComponent(
@@ -31,7 +31,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
 
   it('test 2: name normalized via normalizeComponentName (strips trailing =…)', () => {
     const fixture = loadFixture<GetFileResponse>('components/traversal.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     // Mutate a copy: simulate a variant-child-style name
     const mutated = { ...node, name: 'Card=Primary' } as typeof node
     const { logger } = silentLogger()
@@ -49,7 +49,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
 
   it('test 3: description read VERBATIM from response.components metadata', () => {
     const fixture = loadFixture<GetFileResponse>('components/traversal.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const { logger } = silentLogger()
     const { component } = normalizeComponent(
       node,
@@ -64,7 +64,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
 
   it('test 4: empty description omitted via conditional spread (no `description: ""`)', () => {
     const fixture = loadFixture<GetFileResponse>('components/boolean-prop.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     // Force the metadata description to empty string
     const metaWithEmpty = { ...fixture.components }
     for (const key of Object.keys(metaWithEmpty)) {
@@ -84,7 +84,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
 
   it('test 5: composes props + slots + tokensUsed', () => {
     const fixture = loadFixture<GetFileResponse>('components/slot-with-defaults.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const { logger } = silentLogger()
     const { component } = normalizeComponent(
       node,
@@ -102,7 +102,7 @@ describe('normalizeComponent (D4-09 step 5 composition)', () => {
 
   it('test 6: token refs resolved via idLookup', () => {
     const fixture = loadFixture<GetFileResponse>('components/bound-color.json')
-    const node = extractComponentNodes(fixture.document).find(n => n.node.type === 'COMPONENT')!.node
+    const node = extractComponentNodes(fixture.document, fixture.components ?? {}, fixture.componentSets ?? {}).find(n => n.node.type === 'COMPONENT')!.node
     const idLookup = new Map<string, string>([['VariableID:1:1', 'color.brand.primary']])
     const { logger } = silentLogger()
     const { component } = normalizeComponent(
