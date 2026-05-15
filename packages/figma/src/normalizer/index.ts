@@ -218,6 +218,47 @@ function pickVariantAxis(
   const cpd = setNode.componentPropertyDefinitions ?? {}
   const variantEntries = Object.entries(cpd).filter(([, def]) => def.type === 'VARIANT')
   if (variantEntries.length === 0) {
+    // Attempt to infer axes from COMPONENT child names (Bug 2 fix).
+    // When componentPropertyDefinitions has no VARIANT entries but the children carry
+    // multi-segment `k=v, k=v` names, we extract the ordered set of axis keys from
+    // those names (first-seen-across-all-children order, left-to-right per child).
+    const children = (setNode.children ?? []).filter(child => child.type === 'COMPONENT')
+    const seenKeys = new Set<string>()
+    const inferredKeys: string[] = []
+    for (const child of children) {
+      const segments = child.name.split(',').map(s => s.trim())
+      for (const seg of segments) {
+        const eq = seg.indexOf('=')
+        if (eq === -1)
+          continue
+        const key = seg.slice(0, eq).trim()
+        const value = seg.slice(eq + 1).trim()
+        if (key.length === 0 || value.length === 0)
+          continue
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key)
+          inferredKeys.push(key)
+        }
+      }
+    }
+    if (inferredKeys.length >= 1) {
+      const primaryKey = inferredKeys[0]!
+      const secondary = inferredKeys.slice(1)
+      routeIssue(
+        warn(
+          `variant set '${setName}': componentPropertyDefinitions missing; inferred axes from child names: [${inferredKeys.join(', ')}]`,
+          { componentName: setName },
+        ),
+        log,
+      )
+      return {
+        axisName: primaryKey.toLowerCase(),
+        axisKey: primaryKey,
+        secondaryAxisNames: secondary,
+        primaryDefaultValue: undefined,
+      }
+    }
+    // No k=v segments in any child — fall through to legacy single-axis stub.
     return {
       axisName: 'variant',
       axisKey: 'variant',
