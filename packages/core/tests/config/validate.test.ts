@@ -86,3 +86,45 @@ describe('validateConfig — invalid paths', () => {
     expect(() => validateConfig({ ...validConfig, pipeline: [42] })).toThrow(/pipeline/)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Config.tree — TreeNormalizerOptions (Phase 08.2 / ADR-0010 D-18)
+// ---------------------------------------------------------------------------
+
+describe('validateConfig — Config.tree (D-18)', () => {
+  it('accepts a config with an empty tree object (all knobs default-applied at adapter boundary)', () => {
+    const result = validateConfig({ ...validConfig, tree: {} })
+    expect(result.tree).toEqual({})
+  })
+
+  it('accepts a fully-populated TreeNormalizerOptions block', () => {
+    const result = validateConfig({
+      ...validConfig,
+      tree: {
+        collapseSingleChildWrappers: false,
+        keepNamedFrames: false,
+        minMeaningfulStyles: 2,
+        shouldKeep: () => false,
+      },
+    })
+    expect(result.tree?.collapseSingleChildWrappers).toBe(false)
+    expect(result.tree?.minMeaningfulStyles).toBe(2)
+    expect(typeof result.tree?.shouldKeep).toBe('function')
+  })
+
+  it('rejects tree.shouldKeep when it is not a function', () => {
+    expect(() => validateConfig({ ...validConfig, tree: { shouldKeep: 'not a function' } as unknown as Config['tree'] })).toThrow(/tree.shouldKeep|tree/)
+  })
+
+  it('rejects negative tree.minMeaningfulStyles (z.int().nonnegative())', () => {
+    expect(() => validateConfig({ ...validConfig, tree: { minMeaningfulStyles: -1 } })).toThrow(/tree/)
+  })
+
+  it('rejects non-integer tree.minMeaningfulStyles', () => {
+    expect(() => validateConfig({ ...validConfig, tree: { minMeaningfulStyles: 1.5 } })).toThrow(/tree/)
+  })
+
+  it('rejects non-boolean tree.collapseSingleChildWrappers', () => {
+    expect(() => validateConfig({ ...validConfig, tree: { collapseSingleChildWrappers: 'yes' as unknown as boolean } })).toThrow(/tree/)
+  })
+})

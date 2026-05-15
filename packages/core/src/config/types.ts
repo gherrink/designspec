@@ -2,6 +2,38 @@ import type { Emitter, SourceAdapter } from '../interfaces/index.ts'
 import type { Transform } from '../pipeline/types.ts'
 
 /**
+ * Tree-normalizer collapse-pass options (Phase 08.2 / ADR-0010 D10-05, D-18).
+ *
+ * Defaults are applied at the figma source-adapter boundary (D-19), NOT at
+ * config-resolve time, so `@designspec/core` stays free of source-adapter
+ * specifics.
+ *
+ * Default values when omitted (D-16):
+ *   - `collapseSingleChildWrappers`: `true`
+ *   - `keepNamedFrames`: `true`
+ *   - `minMeaningfulStyles`: `1`
+ *   - `shouldKeep`: `undefined` (no predicate)
+ *
+ * `shouldKeep` is **veto-only** per D-14: returning `true` FORCES keep;
+ * returning `false` defers to the declarative collapse rules.
+ */
+export interface TreeNormalizerOptions {
+  /** Collapse single-child auto-named wrappers when their `NodeStyle` is empty (D-14). */
+  collapseSingleChildWrappers?: boolean
+  /** Treat designer-named frames as "named" and never collapse them (D-14, D-11). */
+  keepNamedFrames?: boolean
+  /** Floor on the number of meaningful `NodeStyle` keys before a node is considered collapsible. */
+  minMeaningfulStyles?: number
+  /**
+   * Per-node escape-hatch predicate. The `node` parameter is typed as `unknown`
+   * to avoid a `core/config → core/ir` type-only import cycle; callers in the
+   * adapter layer narrow to `TreeNode` at the point of use. The `ctx` block
+   * carries the host component's name so user predicates can scope decisions.
+   */
+  shouldKeep?: (node: unknown, ctx: { componentName: string }) => boolean
+}
+
+/**
  * User-authored configuration shape — what `defineConfig({...})` accepts and what
  * `validateConfig(input)` returns.
  *
@@ -29,6 +61,17 @@ export interface Config {
    * MAY be a relative path in `Config`; absolute in `ResolvedConfig`.
    */
   outDir?: string
+  /**
+   * Tree-normalizer collapse-pass options (Phase 08.2 / ADR-0010 D-18).
+   *
+   * Consumed by the figma source adapter's `defaultNormalizer` after the
+   * variant-grouping step (D-12, D-13). Defaults applied at the adapter
+   * boundary (D-19) — see {@link TreeNormalizerOptions} for default values.
+   *
+   * Optional: when omitted, the adapter applies all defaults (collapse on,
+   * keep-named-frames on, `minMeaningfulStyles: 1`, no predicate).
+   */
+  tree?: TreeNormalizerOptions
 }
 
 /**

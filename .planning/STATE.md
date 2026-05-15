@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 08.2 context gathered (assumptions mode)
-last_updated: "2026-05-15T17:32:30.821Z"
-last_activity: 2026-05-15 -- Phase 08.2 planning complete
+last_updated: "2026-05-15T17:34:32.366Z"
+last_activity: 2026-05-15 -- Phase 08.2 execution started
 progress:
   total_phases: 11
   completed_phases: 9
@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 
 ## Current Position
 
-Phase: 08.2
+Phase: 08.2 (Tree-shaped component IR & structural emitter rewrite (ADR-0010)) — EXECUTING
 Plan: 1 of 8
-Status: Ready to execute
-Last activity: 2026-05-15 -- Phase 08.2 planning complete
+Status: Executing Phase 08.2
+Last activity: 2026-05-15 -- Phase 08.2 execution started
 
 Progress: [██████████] 100%
 
