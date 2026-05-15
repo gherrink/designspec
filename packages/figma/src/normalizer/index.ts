@@ -45,6 +45,21 @@ import { collapseTree } from './tree.js'
 /** Pinned designspec schema version surfaced on every IR via `source.designspecVersion`. */
 const DESIGNSPEC_VERSION = '0.3.0'
 
+/**
+ * WR-03 (08.2-REVIEW): the merged Component produced by `groupVariantsHelper`
+ * has its `id` computed via `slugify(opts.into.name)` (see
+ * `packages/core/src/transforms/groupVariants.ts:53-54`); looking it up by
+ * `name === setName` would return the FIRST sibling sharing that name in the
+ * components array (e.g. an atomic top-level `Button` COMPONENT inserted in
+ * step 5 would shadow the merged `Button` COMPONENT_SET). Mirror the
+ * helper's slugify formula here so the lookup keys on the deterministic id
+ * the helper actually assigns. Kept in sync with `groupVariants.ts`'s
+ * private `slugify` — both produce `cmp-{lowercase-dashed-name}`.
+ */
+function mergedComponentId(setName: string): string {
+  return `cmp-${setName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`
+}
+
 export interface DefaultNormalizerInput {
   file: GetFileResponse
   variables: GetLocalVariablesResponse
@@ -167,8 +182,11 @@ export function defaultNormalizer(
 
     // Step 6.5 — collapseTree (D-12, D-13). Operates on the merged Component
     // post-grouping so it sees the variant-union node-set view (D-13).
-    // The merged Component is the one whose name === setName.
-    const merged = components.find(c => c.name === setName)
+    // WR-03 (08.2-REVIEW): look up by deterministic id (the formula
+    // `groupVariantsHelper` uses internally, mirrored in `mergedComponentId`)
+    // rather than by name — names are not guaranteed unique across the IR
+    // (an atomic `Button` COMPONENT would shadow a `Button` COMPONENT_SET).
+    const merged = components.find(c => c.id === mergedComponentId(setName))
     if (merged) {
       const result = collapseTree(merged, treeOpts)
       Object.assign(merged, result.component)
@@ -372,7 +390,10 @@ function applyAxisDefaults(
   axes: AxisDescriptor[],
   log: Logger,
 ): void {
-  const merged = components.find(c => c.name === setName)
+  // WR-03 (08.2-REVIEW): look up by deterministic id (matching
+  // `groupVariantsHelper`'s slugify formula); name lookups are unsafe when
+  // multiple components share a normalized name across the IR.
+  const merged = components.find(c => c.id === mergedComponentId(setName))
   if (!merged || !merged.variants || merged.variants.axes.length === 0) {
     // No merged Component (e.g. fewer than 2 variant siblings — helper returned
     // unchanged IR + info Issue) or no axes to mutate. Nothing to do.
