@@ -22,6 +22,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] **Phase 8: Rewrite MDX emitter for new spec format** — XML-shaped schematic, new frontmatter, ordered body sections, scope contract (ADR-0008). (completed 2026-05-11)
 - [ ] **Phase 8.1: Figma plugin & on-disk source artifacts** *(INSERTED)* — ship `@designspec/figma-plugin` (sixth package), add `file.json`/`variables.json`/`source.meta.json` artifact model to `@designspec/figma` with explicit per-artifact source resolution, extend `init` flow; amends v1-scope (ADR-0009).
 - [ ] **Phase 8.2: Tree-shaped component IR & structural emitter rewrite** *(INSERTED)* — replace flat schematic with `tree: TreeNode` on `Component`; rewrite `packages/mdx/src/body/schematic.ts` as a tree walker; add normalizer collapse rules; attach token refs to nodes; supersedes ADR-0008 schematic grammar (ADR-0010).
+- [ ] **Phase 8.3: Instance & layer bindings — close the `componentPropertyReferences` loop** *(INSERTED)* — close seven related extractor gaps in `@designspec/figma` + `@designspec/mdx`: (A) pull `componentPropertyDefinitions` from the parent COMPONENT_SET so variant components surface their TEXT/BOOLEAN/INSTANCE_SWAP props; (B) populate `InstanceNode.overrides` from `componentProperties` (verbose — all VARIANT/TEXT/BOOLEAN/INSTANCE_SWAP, booleans as `"true"`/`"false"` literals, INSTANCE_SWAP resolved to readable path); (C) drop resolved `tokens` from instance tags in the parent schematic; (D) index `componentKeyToName` by node id too so in-file INSTANCEs resolve to their actual component name (`icon/chevron-right`, not the layer name); (E) add `NodeBase.visibleBoundProp?: string` and extract from `componentPropertyReferences.visible` → `visible-when="…"` attr; (F) extract `componentPropertyReferences.mainComponent` → `InstanceNode.boundProp` → `main-component={…}` attr; (G) close the Phase 8.2 deferral at `tree.ts:224-227` — extract `componentPropertyReferences.characters` → `TextNode.boundProp` → `characters={…}` attr. Schematic attr naming uses Figma source terminology (kebab-cased), literals as `attr="value"`, prop bindings as `attr={propName}`.
 - [ ] **Phase 9: Documentation & worked example** — README quickstart, MDX format reference, configuration reference, designer guidelines, end-to-end example at `examples/basic` (Epic H).
 
 ## Phase Details
@@ -209,6 +210,71 @@ Plans:
 - [x] 08.2-06-PLAN.md — Wave 4: CLI e2e fixture tree-field sweep — add minimal tree to every component in 4 figma-*.json fixtures per Pitfall 3 + D-40
 - [x] 08.2-07-PLAN.md — Wave 5 (checkpoint): docs alignment (ADR-0008 supersession marker D-44 + docs/examples regen D-46 + technical-spec inline D-47 + REQ-mdx-emit sub-bullet D-48) + sandbox smoketest reverify (D-41 — checkpoint:human-verify)
 - [x] 08.2-08-PLAN.md — Wave 6: phase close — bundled MAJOR changeset for all 6 fixed-versioned packages (D-43) + full phase gate + ROADMAP/STATE update
+
+### Phase 08.3: Instance & layer bindings — close the `componentPropertyReferences` loop (INSERTED)
+
+**Goal:** Close seven interconnected gaps in the `@designspec/figma` extractor and `@designspec/mdx` schematic emitter that all trace to the same root: the producer side of `componentPropertyDefinitions` (on COMPONENT_SETs) and `componentPropertyReferences` (on layers inside variant trees) was never wired through to the IR after Phase 8.2's tree rewrite. As a result, `button.mdx` is missing its TEXT/BOOLEAN/INSTANCE_SWAP props entirely; Button's schematic shows `<icon-leading />` (the layer name) instead of the actual default-rendered component `icon/chevron-right`; the conditional-rendering bindings (BOOLEAN-prop-controls-visibility) disappear; `<Text>Button Label</Text>` shows the literal default with no indication that it's bound to a `label` prop; and `<Button />` instances in parent components like `section-dark-cta-card` carry their resolved tokens as attrs while the actual authored componentProperties (`variant="primary" size="s" label="…"`) are dropped. The IR shape already supports most of this surface (`InstanceNode.overrides`, `InstanceNode.boundProp`, `TextNode.boundProp`); this phase wires the producer + emitter and adds ONE new field (`NodeBase.visibleBoundProp?: string`) for the BOOLEAN visibility binding which has no IR home today.
+
+**Depends on:** Phase 8.2 (tree-shaped IR + structural emitter; this phase populates Phase 8.2's IR fields, closes one explicit deferral at `tree.ts:224-227`, and exercises the emitter paths Phase 8.2 wired). Single core IR shape extension: one optional field on `NodeBase`; no shape change to any of the four node-kind interfaces.
+
+**Requirements:** REQ-component-extract (extended — extractor reads parent-set definitions and `componentPropertyReferences` on layers), REQ-mdx-emit (schematic grammar gains four new attr-shapes: `visible-when`, `component-name`, `main-component`, `characters`; instance-level resolved tokens are dropped from parent schematics; verbose VARIANT-axis emission policy).
+
+**Adjusts:** Phase 9 documentation must document the new schematic attr grammar (literal `attr="value"` vs prop-binding `attr={propName}`), the verbose-axis policy, and the `visible-when` conditional-rendering convention. The 3 NEW fixture pairs introduced in Phase 8.2 Plan 05 (`section-dark-cta-card`, `distribution-card`, `avatar`) need their goldens regenerated. MDX format reference / designer guidelines re-anchored to the new examples.
+
+**Decisions captured before planning** (locked in via discussion 2026-05-15, see `08.3-CONTEXT.md`):
+  - D8.3-01: **Verbose VARIANT-axis serialization** — emit every VARIANT axis selection on every instance, including values that match the child's defaults. Rationale: removes the cross-reference round-trip from `section-dark-cta-card.mdx` → `button.mdx` to see which variant is used.
+  - D8.3-02: **BOOLEAN encoding = string literal** — `icon-leading="false"`. No IR shape change (overrides value type remains `string | { prop }`).
+  - D8.3-03: **INSTANCE_SWAP resolves to readable component path** via `componentKeyToName`; fallback = normalized figma name + info-tagged Issue (mirrors `tree.ts:144-149` policy for `componentName` resolution).
+  - D8.3-04: **Strict instance-tokens policy** — InstanceNode's resolved `tokens` array is NOT rendered as attrs on its tag in the parent schematic. Resolved tokens belong in the child component's own spec.
+  - D8.3-05: **COMPONENT_SET prop pull-through** — when `normalizeComponent` receives a non-undefined `parentSetKey`, pass the parent COMPONENT_SET's `componentPropertyDefinitions` to `extractProps`.
+  - D8.3-06: **`componentKeyToName` indexes by node id too.** `buildComponentKeyToName` currently maps `meta.key → meta.name` only. Add a secondary index `meta.id (= response.components outerKey) → meta.name` so in-file INSTANCEs (REST payload carries `componentId = nodeId`, never `componentKey`) resolve to the actual component name instead of falling back to the layer name. Cross-file componentKey branch preserved; node-id branch is the second-priority lookup.
+  - D8.3-07: **New IR field `NodeBase.visibleBoundProp?: string`** — extracted from `componentPropertyReferences.visible`. Applies to all four node kinds (`TextNode`, `InstanceNode`, `ElementNode`, `SlotNode`) since any layer can carry a Figma BOOLEAN-prop visibility binding. Schema extension is single-field, optional, additive (no breaking change to the Zod schema or `validateIr`). Empty/absent → undefined.
+  - D8.3-08: **`componentPropertyReferences.mainComponent` populates `InstanceNode.boundProp`** — the existing IR field, docstring "Prop binding for an instanceSwap prop on the host Component", is wired exactly for this case. No shape change.
+  - D8.3-09: **`componentPropertyReferences.characters` populates `TextNode.boundProp`** — closes the explicit Phase 8.2 deferral at `packages/figma/src/extractor/tree.ts:224-227`. No shape change.
+  - D8.3-10: **Schematic attribute naming uses Figma source terminology, kebab-cased.** Map:
+    - `NodeBase.visibleBoundProp` → `visible-when="<propName>"` (string literal)
+    - `InstanceNode.componentName` → `component-name="<resolvedName>"` (string literal) — emitted ONLY on InstanceNodes that have a `main-component` binding OR whose default-rendered component differs from the layer name (avoids redundant `component-name="icon-leading"` on a layer literally named `icon-leading`); plan-phase to refine the exact emission rule.
+    - `InstanceNode.boundProp` → `main-component={<propName>}` (curly-brace prop ref)
+    - `TextNode.boundProp` → `characters={<propName>}` (curly-brace prop ref); coexists with `TextNode.content` rendered as element body.
+    - `InstanceNode.overrides` literals → `<key>="<value>"` (string literal, kebab-case as authored in Figma; existing `renderInstanceOverrideAttrs` behaviour at `packages/mdx/src/body/schematic.ts:275-278`)
+    - `InstanceNode.overrides` forwards → `<key>={<propName>}` (curly-brace prop ref; existing behaviour at `packages/mdx/src/body/schematic.ts:279-282`)
+
+**Success Criteria** (what must be TRUE):
+  1. **`button.mdx` props table** surfaces the 5 missing rows: `label#39:0` (text, default `Button Label`), `icon-leading#39:37` (boolean, default `false`), `icon-trailing#39:74` (boolean, default `false`), `icon-leading-instance#39:111` (instanceSwap, default resolves to `icon/chevron-right`), `icon-trailing-instance#39:148` (instanceSwap, default resolves to `icon/chevron-right`).
+  2. **`button.mdx` schematic** emits the bound shape (whitespace + attr-order indicative, alpha-sort within attr groups applies):
+     ```xml
+     <variant background="action.primary.background">
+       <icon-leading
+         visible-when="icon-leading"
+         component-name="icon/chevron-right"
+         main-component={icon-leading-instance}
+       />
+       <Text characters={label}>Button Label</Text>
+       <icon-trailing
+         visible-when="icon-trailing"
+         component-name="icon/chevron-right"
+         main-component={icon-trailing-instance}
+       />
+     </variant>
+     ```
+  3. **`section-dark-cta-card.mdx` schematic** emits the `<Button>` instance with all VARIANT axes + TEXT/BOOLEAN/INSTANCE_SWAP overrides; the `background="action.primary.background"` attr is no longer on the instance tag (D8.3-04):
+     ```xml
+     <Button
+       variant="primary"
+       size="s"
+       state="default"
+       label="Jetzt Strategie festlegen"
+       icon-leading="false"
+       icon-trailing="true"
+       icon-trailing-instance="icon/chevron-right"
+     />
+     ```
+  4. **Extractor unit tests** in `packages/figma/tests/`: (a) `extractProps` reads parent-set definitions for variant children + a standalone component + a node without `componentPropertyDefinitions`; (b) `tree.ts` INSTANCE branch projects `componentProperties` into `overrides` for all 4 prop kinds; (c) `tree.ts` resolves in-file INSTANCEs via node-id lookup (D8.3-06); (d) `tree.ts` populates `visibleBoundProp`, `InstanceNode.boundProp`, `TextNode.boundProp` from `componentPropertyReferences`. All counts toward v1 acceptance criterion #7.
+  5. **Core IR drift test** updates: `NodeBase.visibleBoundProp?: string` is exported and validated by the Zod schema; `public-surface` drift count adjusts; bundled MINOR changeset (IR-shape additive, no breaking surface).
+  6. **Determinism preserved**: byte-identical output across two runs on the same IR (CON-mdx-stability-rules unchanged — alpha-sort applies; the new attr categories slot into the existing attr-ordering scheme defined in plan-phase).
+  7. **Smoketest re-pull**: running `designspec pull` against `sandbox/smoketest` produces the expected `button.mdx` and `section-dark-cta-card.mdx` outputs above; the diff against the current outputs is reviewed by the user (checkpoint:human-verify) before phase close. Identify any OTHER smoketest components affected (any component with a variant-driven child or a `componentPropertyReferences`-bound layer) during plan-phase and include their goldens in the sweep.
+
+**Plans**: TBD
 
 ### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
