@@ -197,9 +197,10 @@ type Component = {
   };
   props: Prop[];
   slots: Slot[];
-  tokensUsed: TokenReference[];
+  tokensUsed: TokenReference[];   // flat roll-up; derived from tree at emit time, materialized for the `## Tokens` table
   variants: VariantMatrix | null;
   notes: string[];             // human-readable annotations that belong in the emitted spec (rendered into MDX body); see "notes vs. report" below
+  tree: TreeNode;              // REQUIRED tree-shape representation introduced by ADR-0010 (D10-01); drives the schematic walker
 };
 
 type Prop =
@@ -220,6 +221,7 @@ type Slot = {
 type TokenReference = {
   property: string;            // e.g. "background", "padding.x", "typography.heading"
   tokenName: string;           // dot-path matching TokenVariable.name, e.g. "color.brand.primary"
+  nodeName?: string;           // optional disambiguator for the `## Tokens` table when multiple nodes bind the same property
 };
 
 type VariantMatrix = {
@@ -227,9 +229,53 @@ type VariantMatrix = {
   // Entries are sparse: only present when distinct from the default
   entries: Record<string /* "size=md,tone=primary" */, Partial<Component>>;
 };
+
+// Tree IR (introduced by ADR-0010 D10-01; see § MDX Output Format ↳ Schematic Grammar
+// for the walker contract). The tree walker is the single source of truth for the
+// schematic block; the flat `Component.tokensUsed[]` is a derived view of the tree.
+type TreeNode = ElementNode | TextNode | InstanceNode | SlotNode;
+
+interface NodeBase {
+  id: string;                       // Figma node ID, file-local form e.g. "180:1"
+  name: string;                     // normalized Figma name (post sanitization)
+  style?: NodeStyle;                // 7-key layout vocabulary (D10-06)
+  tokens?: NodeTokenReference[];    // tokens bound to THIS node (flat roll-up is at component level)
+}
+
+interface ElementNode extends NodeBase { kind: 'element'; children: TreeNode[]; }
+interface TextNode extends NodeBase {
+  kind: 'text';
+  content?: string;                 // literal content when not bound to a prop
+  boundProp?: string;               // matches a Prop.name with kind === 'text'; emitter renders `{name}`
+}
+interface InstanceNode extends NodeBase {
+  kind: 'instance';
+  componentName: string;            // resolved Component.name of the sub-component
+  overrides?: Record<string, string | { prop: string }>;
+  boundProp?: string;               // set when this instance is swappable via a parent instanceSwap prop
+}
+interface SlotNode extends NodeBase { kind: 'slot'; slotName: string; }
+
+interface NodeStyle {
+  flow?: 'row' | 'column' | 'wrap';
+  gap?: TokenOrLiteral;
+  padding?: { top?: TokenOrLiteral; right?: TokenOrLiteral; bottom?: TokenOrLiteral; left?: TokenOrLiteral };
+  align?: 'start' | 'center' | 'end' | 'stretch' | 'baseline';
+  justify?: 'start' | 'center' | 'end' | 'between' | 'around' | 'evenly';
+  radius?: TokenOrLiteral;
+  size?: { width?: TokenOrLiteral | 'fill' | 'hug'; height?: TokenOrLiteral | 'fill' | 'hug' };
+}
+
+type TokenOrLiteral = { token: string } | { value: number | string };
+
+// Per-node token reference — no `nodeName` here; tree position disambiguates.
+// The component-level TokenReference keeps `nodeName` for the flat `## Tokens` table roll-up.
+interface NodeTokenReference { property: string; tokenName: string; }
 ```
 
 The IR is **not** trying to capture everything in Figma. It captures what the spec needs. Information not represented in the IR is, by design, lost.
+
+`Component.composition` is no longer carried as a separate IR field; it is **derived** at emit time by walking `Component.tree` and collecting `InstanceNode.componentName` values (deduplicated, alpha-sorted). The frontmatter `composition:` array continues to appear, unchanged. ADR-0010 (D-32) records the migration.
 
 ### `Component.notes` vs. `ctx.report` — when to use which
 
@@ -401,85 +447,135 @@ The body's generated portion is delimited by `<!-- designspec:reference:start --
 
 ### Schematic Grammar
 
-The schematic is a small XML-shaped DSL. It is **not** XML in the strict sense (it has its own attribute disambiguation rules) and it is **not** code in any framework. Render inside a fenced block with the `xml` language tag.
+> **Format change recorded in [ADR-0010](./adr/0010-tree-shaped-component-ir.md) (Accepted 2026-05-15).**
+> The grammar below supersedes the v1 flat-XML grammar from [ADR-0008](./adr/0008-component-spec-format.md) (D8-20..D8-26 + WR-03 / CR-02 grammar notes).
+> This subsection is the canonical implementer reference; the ADR carries the rationale, alternatives, and consequences.
 
-#### Allowed elements
+The schematic is a tree-shape diagram emitted by walking `Component.tree` (a `TreeNode` discriminated union — see § IR ↳ Components for the type). Each node renders as a tag; tag attributes carry layout style and token bindings; child nodes nest under open/close tags. It is **not** XML in the strict sense and **not** code in any framework. Render inside a fenced block with the `xml` language tag.
 
-Exactly four element kinds. Anything else is invalid output.
+#### IR shape (D10-01)
 
-| Element | Form | Purpose |
+`Component.tree: TreeNode` is REQUIRED. The discriminated union has four `kind` values:
+
+| `kind` | Type | Renders as |
 |---|---|---|
-| `<ComponentName>` | open + close, or self-closing | The component itself (root) or an instance of another design-system component (child) |
-| `<Slot>` | self-closing only | A named insertion point on the component |
-| `<Region>` | open + close only | A semantic grouping (Figma auto-layout frame with a meaningful name) |
-| `<Text>` | open + close only, content = literal | Designer-authored hard-coded text that is *not* a text prop |
+| `'element'` | `ElementNode` | A Figma frame / group / shape that survived the collapse pass |
+| `'text'` | `TextNode` | A designer-placed text node, optionally bound to a `Prop.kind === 'text'` |
+| `'instance'` | `InstanceNode` | A reference to another design-system component (`componentName`) |
+| `'slot'` | `SlotNode` | A named insertion point matching `Component.slots[].name` |
 
-No HTML tags. No `<div>`, `<span>`, `<section>`, `<flex>`, `<grid>`. No JSX-isms (`<>...</>`, `<Fragment>`). No XML comments.
+Every `TreeNode` carries `id` (Figma node ID), `name` (normalized Figma name), optional `style: NodeStyle`, and optional `tokens: NodeTokenReference[]`. The flat `Component.tokensUsed[]` is derived at emit time by walking the tree (still feeds the `## Tokens` table). The `composition: string[]` field is **derived from the tree** by walking and collecting `InstanceNode.componentName` values; it is no longer carried as a separate IR field.
 
-#### Attribute grammar — root component tag
+#### Element-name rules (D10-02)
 
-Disambiguation rules, evaluated **in order**, first match wins:
+- A surviving `ElementNode` renders with its **normalized Figma name** as the tag (e.g. `<HeroBlock>`, `<ItemList>`, `<CardBody>`). Component names and element names share the same normalization function.
+- Auto-generated Figma names (`Frame 123`, `Group 456`, `Rectangle 789`, etc., per the regex `/^(?:Frame|Group|Rectangle|Ellipse|Line|Vector|Star|Polygon|Slice|Boolean Operation)\s+\d+$/`) render as `<Region />` when they survive collapse via `shouldKeep`.
+- Sibling-name collisions within a single parent's children: keep the first as-is, suffix subsequent occurrences with `-2`, `-3`, … (e.g. three sibling `Item` elements render as `<Item>`, `<Item-2>`, `<Item-3>`). Collisions emit `info`-tagged Issues with `source: 'emitter'`.
 
-| # | Pattern | Meaning | Example |
-|---|---|---|---|
-| 1 | `name?` (no `=`, name ends with `?`) | Boolean prop | `disabled?` |
-| 2 | `name="<Comp>"` or `name="<CompA\|CompB>"` (value wrapped in `<...>`) | Instance-swap prop with allowed components | `leadingIcon="<Icon>"` |
-| 3 | `name="a\|b\|c"` (value contains `\|`, not in angle brackets) | Variant axis with N values | `tone="primary\|secondary\|danger"` |
-| 4 | `name="value"` (any other value, including empty `""`) | Text prop, value = inline default hint | `label="Click me"`, `subtitle=""` |
+#### Text-node syntax (D10-03)
 
-**Defaults are not encoded in the schematic** for variants or boolean props — the reference tables are canonical. Text props show their default inline when safe (rule 4); when the default contains `|`, `<`, `>`, or `&`, the schematic emits `name=""` and the Props table holds the real default. A text default containing `"` is XML-escaped as `&quot;`.
+Three `TextNode` shapes, walker-rendered:
 
-A "variant axis" with only one value is degenerate and is filtered at the IR level — it cannot appear in the schematic.
+- Bound to a `Prop.kind === 'text'` named `<propName>`: `<Text>{propName}</Text>` — the prop name appears unquoted between curly braces.
+- Literal content: `<Text>literal</Text>` — verbatim with the escape rules below.
+- Empty / undefined: `<Text></Text>`.
 
-**Attribute order on the root tag:**
+Escape order in text-content position (ampersand-FIRST to avoid double-escape):
 
-1. Variant axes — in Figma's variant-property order.
-2. Boolean props — alphabetical by name (excluding the `?`).
-3. Text props — alphabetical.
-4. Instance-swap props — alphabetical.
+| Source | Escape |
+|---|---|
+| `&` | `&amp;` (FIRST) |
+| `<` | `&lt;` |
+| `>` | `&gt;` |
+| `{` | `&#123;` (avoids prop-binding ambiguity) |
+| `}` | `&#125;` |
 
-#### `<Slot>` attributes
+Pipe (`|`) is intentionally **not** escaped in text-content position. Multi-line literal content collapses to a single line via `.replace(/\s+/g, ' ').trim()`; the Props table stays canonical for the original value.
+
+#### Token-on-node attachment (D10-04)
+
+Each `TreeNode` carries an optional `tokens: NodeTokenReference[]` (`{ property, tokenName }` — no `nodeName`; the position in the tree disambiguates). The walker renders them as attributes on the node tag:
+
+```xml
+<HeroBlock background="background.section.dark">
+  <Text color="text.inverse">{title}</Text>
+</HeroBlock>
+```
+
+The flat `Component.tokensUsed[]` (with `nodeName`) is derived from the tree at emit time and continues to feed the `## Tokens` table. **The walker is the single source of truth; the flat roll-up is a view.**
+
+#### Attribute order (D10-04 + D10-06)
+
+Per node tag, fixed for determinism:
+
+1. **Layout attributes** in the D10-06 key order (see § NodeStyle vocabulary below): `flow`, `gap`, `padding`, `align`, `justify`, `radius`, `size`. Composite `padding` emits shorthand (`padding="lg"`) when all four sides resolve to the same single token; expanded per-edge attrs (`padding-bottom="md" padding-left="sm" padding-right="sm" padding-top="md"` in alpha edge order) otherwise. Composite `size` always emits per-axis (no shorthand), in alpha order (`height`, `width`).
+2. **Token-bound attributes** alphabetical by `property` name (`background="..."`, `border="..."`, `color="..."` — these come from `tokens[]`, never from `style`).
+3. **Prop-bound override literals** alphabetical by override key (`text="..."`, `icon="..."` on instance nodes).
+4. **Instance forwards** alphabetical by parent-prop name (`text={parentTitle}` style).
+
+#### NodeStyle vocabulary (D10-06)
+
+`NodeStyle` is **exactly** seven keys:
+
+```ts
+interface NodeStyle {
+  flow?: 'row' | 'column' | 'wrap'
+  gap?: TokenOrLiteral
+  padding?: { top?: TokenOrLiteral; right?: TokenOrLiteral; bottom?: TokenOrLiteral; left?: TokenOrLiteral }
+  align?: 'start' | 'center' | 'end' | 'stretch' | 'baseline'
+  justify?: 'start' | 'center' | 'end' | 'between' | 'around' | 'evenly'
+  radius?: TokenOrLiteral
+  size?: { width?: TokenOrLiteral | 'fill' | 'hug'; height?: TokenOrLiteral | 'fill' | 'hug' }
+}
+
+type TokenOrLiteral = { token: string } | { value: number | string }
+```
+
+`background`, `border`, and `color` are **not** `NodeStyle` keys — they always route through `tokens: NodeTokenReference[]`. Literal (non-tokenized) `background`/`border`/`color` (a Figma fill/stroke without `boundVariables`) emits an `info`-tagged Issue (`source: 'source'`) and is **dropped from the schematic** — the spec describes intent, not pixel-accurate visual.
+
+A `NodeStyle` key is emitted only when its value differs from Figma's inherited default (the meaning filter — "default values are not noise, they are silence"). The vocabulary is intentionally narrow: new keys land via ADR-0010 amendment, not ad-hoc extension.
+
+#### Walker output rules (D10-08)
+
+- Indent: `2 * depth` spaces (depth = nesting level from the root, root is depth 0).
+- Self-closing form `<Foo ... />` when the node has no children.
+- Open/close form `<Foo ...>\n{children}\n{indent}</Foo>` when the node has children.
+- Trailing newline inside the fence: exactly one.
+- Atomic component (root node with no children) renders as a single self-closing root tag — single-tag form is preserved for components that have nothing structural to add.
+
+#### `<Slot>` rendering
+
+A `SlotNode` whose `slotName` matches a `Component.slots[]` entry renders as the existing self-closing `<Slot ... />` form (preserved from v1):
 
 | Attribute | Required | Form | Meaning |
 |---|---|---|---|
-| `name` | yes | `name="title"` | Slot name (sanitized; trailing `#0:N` IDs stripped) |
-| `preferred` | no | `preferred="Icon"` or `preferred="Icon\|IconLg"` | Allowed/preferred component types |
+| `name` | yes | `name="title"` | Slot name (sanitized) |
+| `preferred` | no | `preferred="Icon"` or `preferred="Icon\|IconLg"` | Allowed/preferred component types (pipe-joined) |
 | `default` | no | bare flag `default` | Figma ships default content (`hasDefaultContent: true`) |
 
 Always self-closing. Attribute order: `name`, `preferred`, `default`.
 
-#### `<Region>` attributes
+#### Variant deferral (D10-07)
 
-| Attribute | Required | Form | Meaning |
-|---|---|---|---|
-| `name` | yes | `name="actions"` | Semantic name from the Figma frame name |
+The default variant's tree is the one stored on `Component.tree` and the one rendered. Per-variant cells in `VariantMatrix.entries` that would require structural tree diffs (cell tree differs in node-ID set from the default tree) emit a `warn`-tagged Issue with `source: 'emitter'` and the message `variant cell '{cellKey}' on '{componentName}' requires structural tree diff; rendering as default tree with attribute-only overrides (ADR-0011 not yet implemented)`. Cells fall back to attribute-only overrides on the default tree. Per-variant tree diffs are tracked by [ADR-0011](./adr/0011-tree-shaped-variant-diffs.md) (stub).
 
-Region names are **semantic** ("actions", "header", "footer", "meta"), never positional ("left", "top-right"). Has children, otherwise omit the Region entirely.
+#### Determinism contract
 
-#### `<Text>` content
-
-`<Text>literal</Text>`. Used only when the designer placed a text node that is *not* a text prop (rare in well-structured files). XML-escape `&`, `<`, `>` in the content.
-
-#### Nested component instances
-
-`<ChildComponent />` inside the root. **No attributes are allowed on nested instances in v1** — instance overrides are not flattened (see [v1 scope](./v1-scope.md)). The composed component's full surface lives in *its own* MDX file.
-
-#### Reserved for v2
-
-- `<Repeat name="..." of="..." count="N" />` — variable-count collections. Held until Figma exposes a native concept; same rationale as native-Slots-only.
-- Attributes on nested `<ComponentName />` — for instance-override flattening when v2 lifts the no-flatten rule.
+Pure function of inputs. No FS, no `Date.now()`, no `process.env`, no `console.*`. Two runs over the same IR produce byte-identical bytes. Issues are emitted in DFS pre-order (D-33 warns first, then collision info Issues per parent-scope).
 
 #### Formatting & whitespace
 
 | Rule | Value |
 |---|---|
-| Indent | 2 spaces |
+| Indent | 2 spaces per level |
 | Self-closing form | ` />` (space before slash) |
 | Code-fence language tag | `xml` |
 | Trailing newline inside fence | exactly one |
 | Attribute quoting | always double quotes |
-| Empty element with no attrs/children | `<Name />` |
+| Empty element with no attrs/children | `<Name />` (atomic) |
 | Children order | Figma's natural reading order (top-to-bottom in auto-layout, left-to-right within a row) |
+
+See [ADR-0010](./adr/0010-tree-shaped-component-ir.md) for design rationale and worked examples beyond what is reproduced inline above.
 
 ### Scope contract
 
@@ -509,43 +605,51 @@ Within a group, sort alphabetically by `property`. The frontmatter `tokensUsed` 
 
 ### Worked examples
 
-**Atomic:**
+These examples are reproduced from [ADR-0010 § D10-09](./adr/0010-tree-shaped-component-ir.md#d10-09--worked-examples). Variant axes and prop names appear in the `## Variants` and `## Props` tables (per ADR-0008's body shape, unchanged); the schematic itself emits only what the tree walker produces (layout + tokens + structure).
+
+**Composing leaf — `Section-Dark-CTA-Card`** (root + 2 Texts + 1 Instance):
 
 ```xml
-<Spinner size="sm|md|lg" tone="neutral|brand" />
+<Section-Dark-CTA-Card flow="column" gap="lg" padding="xl" background="background.section.dark">
+  <Text>{title}</Text>
+  <Text>{subtitle}</Text>
+  <Button background="action.primary.background" icon="chevron-left" text="Jetzt Strategie festlegen" />
+</Section-Dark-CTA-Card>
 ```
 
-**Leaf with slots and props:**
+**Nested structure — `Distribution-Card`** (HeroBlock + ItemList with sibling-collision suffixing):
 
 ```xml
-<Button tone="primary|secondary|danger" size="sm|md|lg" disabled? loading? leadingIcon="<Icon>">
-  <Slot name="label" />
-</Button>
+<Distribution-Card flow="column" gap="md" padding="lg" background="background.section.dark">
+  <HeroBlock flow="column" gap="xs">
+    <Text>{title}</Text>
+    <Text>{value}</Text>
+    <Text>{date}</Text>
+  </HeroBlock>
+  <ItemList flow="column" gap="sm">
+    <Item flow="row" justify="between">
+      <Text>{item-1-name}</Text>
+      <Text>{item-1-amount}</Text>
+    </Item>
+    <Item-2 flow="row" justify="between">
+      <Text>{item-2-name}</Text>
+      <Text>{item-2-amount}</Text>
+    </Item-2>
+    <Item-3 flow="row" justify="between">
+      <Text>{item-3-name}</Text>
+      <Text>{item-3-amount}</Text>
+    </Item-3>
+  </ItemList>
+</Distribution-Card>
 ```
 
-**Slot-rich:**
+**Atomic — `Avatar`** (no children, no structure to add):
 
 ```xml
-<Card elevation="low|mid|high">
-  <Slot name="image" preferred="Image" />
-  <Slot name="title" default />
-  <Slot name="body" />
-  <Slot name="actions" preferred="Button" />
-</Card>
+<Avatar />
 ```
 
-**Composing other components:**
-
-```xml
-<HeaderMobile sidebar="open|close" size="s|l" state="default|hover">
-  <LogoWrapperMobile />
-  <Slot name="title" />
-  <Region name="actions">
-    <IconButton />
-    <IconButton />
-  </Region>
-</HeaderMobile>
-```
+The atomic form is a single self-closing root tag carrying whatever layout / tokens the tree's root node has (none in this Avatar example). Variant axes (`size="sm|md|lg"`) and prop attributes (`alt`, `src`) live in the `## Variants` and `## Props` tables — not on the schematic root in the tree-walker model. See the canonical [`docs/examples/component-spec.mdx`](./examples/component-spec.mdx) (regenerated from the `Section-Dark-CTA-Card` walker output) for a full self-contained spec file.
 
 ### Determinism rules
 
