@@ -112,9 +112,17 @@ export function defaultNormalizer(
     }
     if (e.node.type !== 'COMPONENT')
       continue
+    // D8.3-05 — Look up the parent COMPONENT_SET node so `normalizeComponent`
+    // can merge its `componentPropertyDefinitions` (the non-VARIANT defs:
+    // TEXT / BOOLEAN / INSTANCE_SWAP) with the variant child's own. The
+    // `setNodesByKey` Map was populated in the COMPONENT_SET branch above
+    // (lines 109-111), so the lookup is O(1). Standalone components return
+    // `undefined` here; the merge collapses cleanly inside `normalizeComponent`.
+    const parentSetNode = e.parentSetKey ? setNodesByKey.get(e.parentSetKey) : undefined
     const { component, issues } = normalizeComponent(
       e.node,
       e.parentSetKey,
+      parentSetNode,
       componentKeyToName,
       tokenIdLookup,
       input.file.components,

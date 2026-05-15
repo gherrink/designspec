@@ -119,18 +119,41 @@ function walk(
  * IR-shaped name; for slot/instance-swap resolution, the raw Figma name is
  * sufficient because preferredValues match by `key`, not by name).
  *
- * Per Pitfall 7: lookup keys are component KEYS (cross-file-stable), NOT node
- * ids. The `Record<key, FigmaComponentMeta>` matches this contract.
+ * **Dual-index (D8.3-06):** the Map is keyed by BOTH the outer Record key
+ * (the Figma node-id, e.g. `'38:4'`) AND the inner `meta.key` (the
+ * cross-file-stable hash, e.g. `'354286abc'`). Both branches point at
+ * `meta.name`. The cross-file hash branch writes LAST so it wins on
+ * collision — though in practice no collision is possible (Figma
+ * componentKeys are 40-char hex hashes; node-ids are `\d+:\d+`; the
+ * character sets are disjoint).
+ *
+ * **Rationale:** Per RESEARCH §D8.3-06, **0 of 1089 INSTANCE nodes in the
+ * smoketest carry `componentKey`** — every one carries only `componentId =
+ * nodeId`. Indexing by hash alone misses 100% of in-file INSTANCE
+ * references; the node-id branch resolves those.
  *
  * Dual-shape contract (260515-cfa Bug A): on the plugin path, the outer
  * Record key IS the cross-file hash and inner `.key` is either the same
  * hash or absent. On the REST path, the outer key is the nodeId and the
- * inner `.key` is the hash. `meta.key ?? outerKey` reduces to identity on
- * plugin output and prefers the hash on REST, so the resulting Map is
- * consistently keyed by the cross-file componentKey on both paths.
+ * inner `.key` is the hash. The dual-loop pattern below covers both:
+ * the hash branch (`meta.key ?? outerKey`) reduces to identity on plugin
+ * output and prefers the hash on REST.
  */
 export function buildComponentKeyToName(response: GetFileResponse): Map<string, string> {
   const lookup = new Map<string, string>()
+  // Priority 2 (node-id branch — runs first so the hash branch below
+  // overwrites on collision per dual-shape priority discipline; mirrors
+  // `resolveNodeKey`'s priority order in the same file).
+  for (const [outerKey, meta] of Object.entries(response.components ?? {})) {
+    lookup.set(outerKey, meta.name)
+  }
+  for (const [outerKey, meta] of Object.entries(response.componentSets ?? {})) {
+    lookup.set(outerKey, meta.name)
+  }
+  // Priority 1 (cross-file componentKey hash branch — preserved at highest
+  // priority; `meta.key ?? outerKey` falls back to outerKey on the plugin
+  // path where `.key` may be absent, so the two passes converge on the
+  // same value for those entries).
   for (const [outerKey, meta] of Object.entries(response.components ?? {})) {
     lookup.set(meta.key ?? outerKey, meta.name)
   }

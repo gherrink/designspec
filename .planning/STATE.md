@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 08.3 context gathered (assumptions mode)
-last_updated: "2026-05-15T22:10:28.293Z"
-last_activity: 2026-05-15 -- Phase 08.3 planning complete
+last_updated: "2026-05-15T22:12:03.894Z"
+last_activity: 2026-05-15 -- Phase 08.3 execution started
 progress:
   total_phases: 12
   completed_phases: 10
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-06)
 
 **Core value:** Capture design intent as structured, diff-friendly specs that AI coding agents can act on — and stop one step short of code generation.
-**Current focus:** Phase 08.2 — Tree-shaped component IR & structural emitter rewrite (ADR-0010)
+**Current focus:** Phase 08.3 — Instance & layer bindings — close the componentPropertyReferences loop
 
 ## Current Position
 
-Phase: 08.2 (Tree-shaped component IR & structural emitter rewrite (ADR-0010)) — EXECUTING
-Plan: 1 of 8
-Status: Ready to execute
-Last activity: 2026-05-15 -- Phase 08.3 planning complete
+Phase: 08.3 (Instance & layer bindings — close the componentPropertyReferences loop) — EXECUTING
+Plan: 1 of 6
+Status: Executing Phase 08.3
+Last activity: 2026-05-15 -- Phase 08.3 execution started
 
 Progress: [██████████] 100%
 
