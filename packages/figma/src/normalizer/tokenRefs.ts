@@ -46,7 +46,7 @@
  * Per D4-20 Open Question 1: v1 emits ONLY color bindings on effects.
  * Non-color shadow bindings (radius/spread/offsetX/offsetY) are skipped silently.
  */
-import type { Issue, TokenReference } from '@designspec/core'
+import type { Issue, NodeTokenReference, TokenReference, TreeNode } from '@designspec/core'
 import type {
   FigmaEffect,
   FigmaNodeBase,
@@ -71,16 +71,40 @@ const TYPE_BV_FIELDS = [
   'paragraphIndent',
 ] as const
 
+/**
+ * Phase 08.2 Plan 02 Task 2.3 (D-10 + Pitfall 4): when the optional `tree`
+ * argument is provided, the walker ALSO stamps `NodeTokenReference[]` onto
+ * matching `TreeNode.tokens` via in-place mutation. The flat `TokenReference[]`
+ * roll-up returned by the function is UNCHANGED — it is the existing 3-tuple
+ * (property, tokenName, nodeName) dedup'd shape.
+ *
+ * Per-node dedup is 2-tuple (property, tokenName) per D-05 — distinct from
+ * the flat roll-up's 3-tuple by design. The two outputs are intentionally
+ * different: the flat roll-up uses `nodeName` to disambiguate same-property
+ * bindings across siblings (e.g. button outer `border` vs descendant `shape`
+ * strokes both labeled `border`); the per-node form does not need it because
+ * the tree position itself disambiguates (D-05 commentary at ADR-0010 lines
+ * 93-95).
+ *
+ * Single-writer contract (D-10): only this function mutates `treeNode.tokens`.
+ * `extractor/tree.ts` produces tree shape only (no `.tokens` writes); `mdx/`
+ * READS `.tokens` at emit time. The split keeps the source-of-truth boundary
+ * crisp.
+ */
 export function extractTokenRefs(
   node: FigmaNodeBase,
   idLookup: Map<string, string>,
   issues: Omit<Issue, 'source'>[],
+  tree?: TreeNode,
 ): TokenReference[] {
   const refs: TokenReference[] = []
+  // Build node-id → TreeNode lookup for per-node stamping (D-10). Memoized
+  // single-pass DFS at the entry point.
+  const nodeIdToTreeNode = tree !== undefined ? buildNodeIdToTreeNode(tree) : undefined
   // OUTER call: entry node is the COMPONENT root — its bindings carry NO
   // nodeName (quick-260515-lzw / LOCKED). Recursive descent into children
   // stamps `child.name`.
-  walkNodeForRefs(node, idLookup, refs, issues, undefined)
+  walkNodeForRefs(node, idLookup, refs, issues, undefined, nodeIdToTreeNode)
   // Dedup by (property, tokenName, nodeName) tuple, preserving first-seen
   // order. Same `\x00` separator and 3-tuple shape as
   // `core/src/transforms/groupVariants.ts:127-138` so the in-extractor and
@@ -97,18 +121,61 @@ export function extractTokenRefs(
   return deduped
 }
 
+/**
+ * Build a `Map<figmaNodeId, TreeNode>` for per-node stamping. DFS pre-order;
+ * single pass. Per D-07 the TreeNode.id IS the verbatim Figma node.id, so the
+ * mapping is direct (no transformation).
+ *
+ * Boundary stops mirror `extractor/tree.ts` walker: INSTANCE / SLOT do NOT
+ * carry `children` on the IR side; ElementNode is the only kind that recurses.
+ */
+function buildNodeIdToTreeNode(tree: TreeNode): Map<string, TreeNode> {
+  const out = new Map<string, TreeNode>()
+  walk(tree)
+  function walk(node: TreeNode): void {
+    out.set(node.id, node)
+    if (node.kind === 'element') {
+      for (const c of node.children) walk(c)
+    }
+  }
+  return out
+}
+
+/**
+ * Per-node 2-tuple dedup helper. Mutates `treeNode.tokens` in place. Per D-05
+ * the per-node `NodeTokenReference` carries NO `nodeName` (tree position
+ * disambiguates). If the (property, tokenName) tuple already exists, no-op.
+ */
+function stampNodeToken(
+  treeNode: TreeNode,
+  property: string,
+  tokenName: string,
+): void {
+  treeNode.tokens ??= []
+  const exists = treeNode.tokens.some(t => t.property === property && t.tokenName === tokenName)
+  if (exists)
+    return
+  const ref: NodeTokenReference = { property, tokenName }
+  treeNode.tokens.push(ref)
+}
+
 function walkNodeForRefs(
   node: FigmaNodeBase,
   idLookup: Map<string, string>,
   refs: TokenReference[],
   issues: Omit<Issue, 'source'>[],
   nodeName: string | undefined,
+  nodeIdToTreeNode: Map<string, TreeNode> | undefined,
 ): void {
   // quick-260515-lzw: every refs.push uses the spread-conditional pattern so
   // root-level refs LITERALLY lack a `nodeName` key (readers can use
   // `'nodeName' in ref` semantics). `nodeName` is `undefined` for the OUTER
   // call (entry node = COMPONENT root); recursive descent passes
   // `child.name`.
+  //
+  // Phase 08.2 D-10: when `nodeIdToTreeNode` is provided, ALSO stamp the
+  // matching TreeNode.tokens via `stampNodeToken` (2-tuple dedup; D-05).
+  const treeNode = nodeIdToTreeNode?.get(node.id)
 
   // Fills (D4-17)
   if (Array.isArray(node.fills)) {
@@ -120,6 +187,8 @@ function walkNodeForRefs(
           ? (node.type === 'TEXT' ? 'color' : 'background')
           : `fills[${i}].color`
         refs.push({ property, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
+        if (treeNode !== undefined)
+          stampNodeToken(treeNode, property, tokenName)
       }
     }
   }
@@ -132,6 +201,8 @@ function walkNodeForRefs(
       if (tokenName !== undefined) {
         const property = i === 0 ? 'border' : `strokes[${i}].color`
         refs.push({ property, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
+        if (treeNode !== undefined)
+          stampNodeToken(treeNode, property, tokenName)
       }
     }
   }
@@ -142,14 +213,17 @@ function walkNodeForRefs(
       const effect = node.effects[i]!
       const tokenName = resolveEffectBoundColor(effect, idLookup, issues)
       if (tokenName !== undefined) {
-        refs.push({ property: `effects[${i}].color`, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
+        const property = `effects[${i}].color`
+        refs.push({ property, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
+        if (treeNode !== undefined)
+          stampNodeToken(treeNode, property, tokenName)
       }
     }
   }
 
   // Typography — D4-18 (boundVariables NESTED under style; TEXT nodes only)
   if (node.type === 'TEXT' && node.style) {
-    extractTypographyRefs(node.style, idLookup, refs, issues, nodeName, 'typography')
+    extractTypographyRefs(node.style, idLookup, refs, issues, nodeName, 'typography', treeNode)
 
     // styleOverrideTable — D4-19 (Record, iterate via Object.entries)
     if (node.styleOverrideTable) {
@@ -161,6 +235,7 @@ function walkNodeForRefs(
           issues,
           nodeName,
           `typography.overrides[${overrideKey}]`,
+          treeNode,
         )
       }
     }
@@ -179,7 +254,7 @@ function walkNodeForRefs(
         continue
       // quick-260515-lzw: recursive descent stamps the originating
       // descendant's `name` on every ref it emits.
-      walkNodeForRefs(child, idLookup, refs, issues, child.name)
+      walkNodeForRefs(child, idLookup, refs, issues, child.name, nodeIdToTreeNode)
     }
   }
 }
@@ -191,6 +266,7 @@ function extractTypographyRefs(
   issues: Omit<Issue, 'source'>[],
   nodeName: string | undefined,
   propertyPrefix: string,
+  treeNode: TreeNode | undefined,
 ): void {
   const bv = style.boundVariables
   if (!bv)
@@ -201,7 +277,10 @@ function extractTypographyRefs(
       continue
     const tokenName = lookupAliasName(alias.id, idLookup, issues)
     if (tokenName !== undefined) {
-      refs.push({ property: `${propertyPrefix}.${field}`, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
+      const property = `${propertyPrefix}.${field}`
+      refs.push({ property, tokenName, ...(nodeName !== undefined ? { nodeName } : {}) })
+      if (treeNode !== undefined)
+        stampNodeToken(treeNode, property, tokenName)
     }
   }
 }

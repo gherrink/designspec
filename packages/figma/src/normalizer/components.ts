@@ -54,10 +54,12 @@ export function normalizeComponent(
   const tree = extractTree(componentNode, componentKeyToName, issues)
 
   // Compose tokensUsed (D4-17, D4-18, D4-19, D4-20). The flat
-  // Component.tokensUsed[] roll-up is unchanged; per D-10 / Pitfall 4 the
-  // walker also stamps NodeTokenReference[] onto matching TreeNode.tokens
-  // (Task 2.3 wires the 4th `tree` argument).
-  const tokensUsed = extractTokenRefs(componentNode, tokenIdLookup, issues)
+  // Component.tokensUsed[] roll-up is unchanged (3-tuple dedup with optional
+  // nodeName per quick-260515-lzw); per D-10 / Pitfall 4 the walker ALSO
+  // stamps NodeTokenReference[] onto matching TreeNode.tokens via the 4th
+  // `tree` argument (single-writer principle — tokenRefs is the only
+  // mutator of `tree.tokens`).
+  const tokensUsed = extractTokenRefs(componentNode, tokenIdLookup, issues, tree)
 
   // Per Phase 08.2 D-01: standalone extractComposition (D8-04) is REMOVED.
   // The flat Component.composition: string[] field is no longer on the IR;
