@@ -54,7 +54,7 @@ function makeSlot(overrides: Partial<SerializableSlot> = {}): SerializableSlot {
   }
 }
 
-/** Minimal ElementNode constructor for nested-shape tests. */
+/** Minimal ElementNode constructor for nested-shape tests. Accepts all optional NodeBase fields (style, tokens, visibleBoundProp) via extras. */
 function elem(
   name: string,
   children: TreeNode[] = [],
@@ -63,12 +63,12 @@ function elem(
   return { kind: 'element', id: extras.id ?? `e:${name}`, name, children, ...extras }
 }
 
-/** Minimal TextNode constructor. */
+/** Minimal TextNode constructor. Accepts content / boundProp / visibleBoundProp via extras. */
 function text(extras: Partial<Omit<TextNode, 'kind'>> = {}): TextNode {
   return { kind: 'text', id: extras.id ?? 't:1', name: extras.name ?? 'Label', ...extras }
 }
 
-/** Minimal InstanceNode constructor. */
+/** Minimal InstanceNode constructor. Accepts overrides / boundProp / visibleBoundProp / tokens / name via extras. */
 function inst(
   componentName: string,
   extras: Partial<Omit<InstanceNode, 'kind' | 'componentName'>> = {},
@@ -82,7 +82,7 @@ function inst(
   }
 }
 
-/** Minimal SlotNode constructor. */
+/** Minimal SlotNode constructor. Accepts visibleBoundProp via extras. */
 function slotNode(slotName: string, extras: Partial<Omit<SlotNode, 'kind' | 'slotName'>> = {}): SlotNode {
   return {
     kind: 'slot',
@@ -152,14 +152,14 @@ describe('renderSchematic — tree walker (D-22..D-30, D-33, D-45)', () => {
   // D-25 — TextNode rendering (bound / literal / empty)
   // ──────────────────────────────────────────────────────────────────────
 
-  it('test 4 (D-25 text node — bound prop): TextNode with boundProp renders `<Text>{title}</Text>`', () => {
+  it('test 4 (D-25 text node — bound prop): TextNode with boundProp renders `<Text characters={title}></Text>` (Phase 08.3 / D8.3-09 attr form supersedes legacy `<Text>{prop}</Text>` child-placeholder)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Heading',
         tree: elem('Heading', [text({ boundProp: 'title' })]),
       }),
     )
-    expect(xml).toContain('  <Text>{title}</Text>')
+    expect(xml).toContain('  <Text characters={title}></Text>')
   })
 
   it('test 5 (D-25 text node — literal content): TextNode with content renders `<Text>Hello world</Text>`', () => {
@@ -494,5 +494,235 @@ describe('renderSchematic — tree walker (D-22..D-30, D-33, D-45)', () => {
     expect(xml).toMatch(/icon=\{parentIcon\}/)
     // Self-closing form for a leaf instance.
     expect(xml).toContain(' />')
+  })
+})
+
+// ════════════════════════════════════════════════════════════════════════════
+// Phase 08.3 — schematic emitter extensions
+// ════════════════════════════════════════════════════════════════════════════
+//
+// Plan 08.3-04 (RED → GREEN gate sequence) — lands the four new schematic attr
+// categories (`visible-when`, `component-name`, `main-component`, `characters`),
+// cross-category attr ordering per RESEARCH Q3, the InstanceNode tag-name rule
+// per RESEARCH Q1, D8.3-04 strict instance-tokens drop, removes the WR-02 warn
+// per RESEARCH A4 / R6, and confirms D8.3-01 verbose VARIANT-axis serialization
+// slots into the existing literal-overrides bucket without code change.
+//
+describe('phase 08.3 — schematic emitter extensions', () => {
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.3-07 — visibility category (visible-when on all four node kinds)
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test 1 (D8.3-07 — ElementNode visible-when): ElementNode with visibleBoundProp emits `visible-when="..."`', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Row',
+        tree: elem('Row', [], { visibleBoundProp: 'show-row' }),
+      }),
+    )
+    expect(xml).toMatch(/<Row visible-when="show-row" \/>/)
+  })
+
+  it('test 2 (D8.3-07 — TextNode visible-when): TextNode with visibleBoundProp + content emits both', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Heading',
+        tree: elem('Heading', [text({ visibleBoundProp: 'show-label', content: 'Hello' })]),
+      }),
+    )
+    expect(xml).toMatch(/<Text visible-when="show-label">Hello<\/Text>/)
+  })
+
+  it('test 3 (D8.3-07 — SlotNode visible-when FIRST): SlotNode with visibleBoundProp emits it as the FIRST attr (before name)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        slots: [makeSlot({ name: 'content', preferredComponents: [], hasDefaultContent: false })],
+        tree: elem('Card', [slotNode('content', { visibleBoundProp: 'show-slot' })]),
+      }),
+    )
+    expect(xml).toMatch(/<Slot visible-when="show-slot"/)
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.3-10 / Q1 — identity (component-name) + InstanceNode tag-name rule
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test 4 (Q1 — divergent names): InstanceNode with name !== componentName uses layer name as tag, emits component-name attr', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Button',
+        tree: elem('Button', [
+          inst('icon/chevron-right', { name: 'icon-leading' }),
+        ]),
+      }),
+    )
+    expect(xml).toMatch(/<icon-leading[^>]*component-name="icon\/chevron-right"/)
+  })
+
+  it('test 5 (Q1 — matching names): InstanceNode with name === componentName uses componentName as tag, omits component-name attr', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('Button', { name: 'Button' }),
+        ]),
+      }),
+    )
+    // Tag is <Button …>, NO component-name attr.
+    expect(xml).toMatch(/<Button \/>/)
+    expect(xml).not.toContain('component-name')
+  })
+
+  it('test 6 (Q1 — boundProp present forces layer-name): InstanceNode with name === componentName but boundProp set uses layer name + emits component-name', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Button',
+        tree: elem('Button', [
+          inst('icon/chevron-right', {
+            name: 'icon-leading',
+            boundProp: 'icon-leading-instance',
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toMatch(
+      /<icon-leading[^>]*component-name="icon\/chevron-right"[^>]*main-component=\{icon-leading-instance\}/,
+    )
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.3-08 — main-component={prop} (InstanceNode binding)
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test 7 (D8.3-08): InstanceNode with only boundProp renders `main-component={prop}` curly-brace binding', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Host',
+        tree: elem('Host', [
+          inst('icon/star', { name: 'main-icon-layer', boundProp: 'main-icon' }),
+        ]),
+      }),
+    )
+    expect(xml).toMatch(/main-component=\{main-icon\}/)
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.3-09 / A3 — characters={prop} (TextNode attribute form coexists with body)
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test 8 (D8.3-09): TextNode with boundProp AND content renders `<Text characters={prop}>content</Text>`', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Heading',
+        tree: elem('Heading', [text({ boundProp: 'label', content: 'Button Label' })]),
+      }),
+    )
+    expect(xml).toMatch(/<Text characters=\{label\}>Button Label<\/Text>/)
+  })
+
+  it('test 9 (D8.3-09): TextNode with boundProp and no content renders attr-only `<Text characters={prop}>…</Text>`', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Heading',
+        tree: elem('Heading', [text({ boundProp: 'label' })]),
+      }),
+    )
+    expect(xml).toMatch(/<Text characters=\{label\}/)
+  })
+
+  it('test 10 (A4 / R6 — WR-02 removed): TextNode with both boundProp AND content does NOT emit warn Issue', () => {
+    const { issues } = renderSchematic(
+      makeComponent({
+        name: 'Heading',
+        tree: elem('Heading', [text({ boundProp: 'label', content: 'Hi' })]),
+      }),
+    )
+    const wr02 = issues.find(i => i.severity === 'warn' && /has both content and boundProp/.test(i.message))
+    expect(wr02).toBeUndefined()
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.3-04 — strict instance-tokens drop
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test 11 (D8.3-04 — strict tokens drop on instance): InstanceNode tokens do NOT render as attrs on the instance tag', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Host',
+        tree: elem('Host', [
+          inst('Button', {
+            name: 'Button',
+            tokens: [{ property: 'background', tokenName: 'action.primary.background' }],
+          }),
+        ]),
+      }),
+    )
+    expect(xml.includes('background="action.primary.background"')).toBe(false)
+  })
+
+  it('test 12 (Element tokens regression): ElementNode tokens STILL render — only InstanceNode tokens are dropped', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'host',
+        tree: elem('host', [], {
+          tokens: [{ property: 'background', tokenName: 'surface.default' }],
+        }),
+      }),
+    )
+    expect(xml).toMatch(/<host[^>]*background="surface\.default"/)
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.3-10 / Q3 — cross-category attr ordering on InstanceNode
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test 13 (Q3 — cross-category attr ordering): visibility → identity → bindings (main-component first, then forwards alpha) → literal overrides alpha; tokens DROPPED', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Host',
+        tree: elem('Host', [
+          inst('icon/chevron-right', {
+            name: 'icon-leading',
+            visibleBoundProp: 'show-it',
+            boundProp: 'main-icon-prop',
+            overrides: {
+              'variant': 'primary',
+              'icon-trail': { prop: 'parentTrail' },
+            },
+            tokens: [{ property: 'background', tokenName: 'x' }],
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toMatch(
+      /visible-when="show-it" component-name="icon\/chevron-right" main-component=\{main-icon-prop\} icon-trail=\{parentTrail\} variant="primary"/,
+    )
+    // D8.3-04 — tokens MUST be absent from the instance tag.
+    expect(xml.includes('background="x"')).toBe(false)
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.3-01 — verbose VARIANT-axis serialization slots into literal-overrides
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test 14 (D8.3-01): InstanceNode with mixed VARIANT + TEXT literal overrides emits ALL in alpha order', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Host',
+        tree: elem('Host', [
+          inst('Button', {
+            name: 'Button',
+            overrides: {
+              variant: 'primary',
+              size: 's',
+              state: 'default',
+              label: 'Save',
+            },
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toMatch(/label="Save" size="s" state="default" variant="primary"/)
   })
 })
