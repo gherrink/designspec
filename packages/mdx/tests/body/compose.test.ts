@@ -257,6 +257,26 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
       expect(r.issues.some(i => /token.*reserved delimiter/.test(i.message))).toBe(true)
     })
 
+    it('test 20b — variants.entries[*].tokensUsed property / tokenName containing DELIMITER_END surfaces warn (quick-260515-h0l)', () => {
+      // WR-04 extension: per-cell entries[*].tokensUsed is a NEW
+      // token-bearing site introduced by quick-260515-h0l. The delimiter
+      // scan must walk it the same way as top-level tokensUsed; otherwise
+      // a delimiter inside an entries cell silently corrupts the splice
+      // on re-emit (Pitfall 4 of RESEARCH.md).
+      const c = makeComponentWithField('variants', {
+        axes: [{ name: 'tone', values: ['primary', 'secondary'] }],
+        entries: {
+          'tone=primary': {
+            tokensUsed: [
+              { property: 'background', tokenName: `tok${DELIMITER_END}` },
+            ],
+          },
+        },
+      })
+      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
+      expect(r.issues.some(i => /token.*reserved delimiter/.test(i.message))).toBe(true)
+    })
+
     it('test 21 — composition leaf containing DELIMITER_END surfaces warn', () => {
       const c = makeComponentWithField('composition', [`Leaf${DELIMITER_END}`])
       const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
