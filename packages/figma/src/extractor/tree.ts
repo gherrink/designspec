@@ -130,7 +130,24 @@ function walkNode(
           : typeof raw.componentId === 'string'
             ? raw.componentId
             : ''
-      const componentName = ctx.componentKeyToName.get(compKey) ?? node.name
+      // WR-04 (08.2-REVIEW): when the lookup misses, the prior implementation
+      // dropped the raw, un-normalized Figma `node.name` directly into
+      // `InstanceNode.componentName`. Per `core/src/ir/types.ts:171` that
+      // field is documented to "Match a `Component.name`" — a normalized
+      // value. The phase-08.2 SUMMARY for Plan 02 deliberately removed the
+      // D8-04 extractComposition warn for unresolved keys but did NOT replace
+      // it with a runtime check on the resolution. Restore an info-tagged
+      // Issue (D-50: composer stamps source) and pass the fallback through
+      // `normalizeComponentName` so a designer-typed `'My Custom Btn=Primary'`
+      // becomes `'My Custom Btn'` instead of landing verbatim in the schematic.
+      const resolved = ctx.componentKeyToName.get(compKey)
+      if (resolved === undefined) {
+        ctx.issues.push(info(
+          `INSTANCE references unresolved componentKey '${compKey}' on node '${node.name}' in component '${ctx.componentName}' — using normalized figma name as fallback`,
+          { componentName: ctx.componentName },
+        ))
+      }
+      const componentName = resolved ?? normalizeComponentName(node.name)
       const instance: InstanceNode = {
         kind: 'instance',
         id: node.id,
