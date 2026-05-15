@@ -284,6 +284,83 @@ function renderInstanceOverrideAttrs(
 }
 
 /**
+ * Phase 08.3 / Plan 04 (D8.3-07, D8.3-10) — visibility category attr renderer.
+ *
+ * Applies to ALL four node kinds (Element/Text/Instance/Slot) via the shared
+ * `NodeBase.visibleBoundProp` field (Plan 01). When set, emits a single
+ * `visible-when="<propName>"` attribute as the FIRST attr (cross-category
+ * ordering rule per RESEARCH Q3). Empty result → omission, not empty attr.
+ *
+ * The cast through `{ visibleBoundProp?: string }` reads the NodeBase field
+ * uniformly across the union without narrowing on `kind`. `escapeAttr` is
+ * defensive — propName values are identifiers so the escape chars cannot
+ * legally appear; the wrap centralizes the discipline per § Security Domain.
+ */
+function renderVisibilityAttrs(node: TreeNode): string[] {
+  const v = (node as { visibleBoundProp?: string }).visibleBoundProp
+  if (v === undefined)
+    return []
+  return [`visible-when="${escapeAttr(v)}"`]
+}
+
+/**
+ * Phase 08.3 / Plan 04 (D8.3-10 / RESEARCH Q1) — identity (component-name)
+ * attr renderer for InstanceNode.
+ *
+ * Q1 emission rule: emit `component-name="..."` when either (a) the instance
+ * has a `boundProp` (designer wired a `mainComponent` prop so the layer name
+ * carries semantic intent that survives swaps), or (b) the layer `name`
+ * diverges from the resolved `componentName` (a renamed instance). When
+ * neither holds, the tag IS the componentName and the attr would be
+ * redundant noise (`<Button component-name="Button" />`).
+ *
+ * Tag-name selection is computed elsewhere (in `renderInstanceNode`) but
+ * follows the SAME predicate — keeps the rule symmetric.
+ */
+function renderIdentityAttrs(node: InstanceNode): string[] {
+  const shouldEmit = node.boundProp !== undefined || node.componentName !== node.name
+  if (!shouldEmit)
+    return []
+  return [`component-name="${escapeAttr(node.componentName)}"`]
+}
+
+/**
+ * Phase 08.3 / Plan 04 (D8.3-08) — InstanceNode binding attr renderer.
+ *
+ * Emits `main-component={<propName>}` curly-brace prop reference (mirrors the
+ * forwards-overrides idiom in `renderInstanceOverrideAttrs`) when the
+ * InstanceNode carries `boundProp` (Figma `componentPropertyReferences.mainComponent`).
+ *
+ * `escapeAttr` is defensive — propName values are identifiers and cannot
+ * legally carry the escapable chars; the helper centralizes the discipline
+ * per § Security Domain.
+ */
+function renderInstanceBindingAttrs(node: InstanceNode): string[] {
+  if (node.boundProp === undefined)
+    return []
+  return [`main-component={${escapeAttr(node.boundProp)}}`]
+}
+
+/**
+ * Phase 08.3 / Plan 04 (D8.3-09 / RESEARCH A3) — TextNode binding attr renderer.
+ *
+ * Emits `characters={<propName>}` curly-brace prop reference (mirrors the
+ * forwards-overrides idiom). The attribute form COEXISTS with literal body
+ * content per A3 — `<Text characters={label}>Button Label</Text>` is the
+ * canonical shape when both `boundProp` AND `content` are set on a TextNode
+ * (Plan 03 populates them simultaneously from Figma's
+ * `componentPropertyReferences.characters` + node text).
+ *
+ * The legacy `<Text>{boundProp}</Text>` child-placeholder form is GONE
+ * (Phase 08.2 D-25 superseded by Phase 08.3 D8.3-09).
+ */
+function renderTextBindingAttrs(node: TextNode): string[] {
+  if (node.boundProp === undefined)
+    return []
+  return [`characters={${escapeAttr(node.boundProp)}}`]
+}
+
+/**
  * Collision-suffix tracker — D-28. Threaded through the recursion via a
  * `Map<string, number>` keyed on the bare normalized name; the first
  * occurrence keeps the bare name, subsequent occurrences receive the
@@ -355,10 +432,12 @@ function renderElementNode(
   parentCollisions: Map<string, number>,
 ): string {
   const tagName = resolveTagName(node.name, component.name, parentCollisions, issues)
+  const visibilityAttrs = renderVisibilityAttrs(node)
   const layoutAttrs = renderLayoutAttrs(node.style)
   const tokenAttrs = renderTokenAttrs(node.tokens)
-  // Elements have no overrides — they're not instances. Order: layout → tokens.
-  const attrs = [...layoutAttrs, ...tokenAttrs]
+  // Phase 08.3 / RESEARCH Q3 order: visibility → layout → tokens.
+  // Elements have no overrides — they're not instances.
+  const attrs = [...visibilityAttrs, ...layoutAttrs, ...tokenAttrs]
   const attrSpace = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
 
   if (node.children.length === 0) {
@@ -377,34 +456,32 @@ function renderElementNode(
 function renderTextNode(
   node: TextNode,
   indent: string,
-  issues: Array<Omit<Issue, 'source'>>,
-  componentName: string,
+  _issues: Array<Omit<Issue, 'source'>>,
+  _componentName: string,
 ): string {
-  // D-25 — three branches.
-  // WR-02 (08.2-REVIEW): TextNodeSchema accepts both `content` and `boundProp`
-  // simultaneously (see core/tests/ir/schema.test.ts test 'textNode accepts
-  // content and boundProp'). Historically renderTextNode silently dropped
-  // `content` when `boundProp` was set (the boundProp branch returns first).
-  // Surface the conflict via a warn-Issue so a designer who legitimately has
-  // both a literal default AND a prop binding notices the silent data loss.
-  if (node.boundProp !== undefined && node.content !== undefined) {
-    issues.push(warn(
-      `text node '${node.name}' on '${componentName}' has both content and boundProp; rendering boundProp (content ignored)`,
-      { componentName },
-    ))
-  }
-  if (node.boundProp !== undefined) {
-    // WR-01 (08.2-REVIEW): boundProp is interpolated raw into the delimited
-    // region — a value containing the literal `<!-- designspec:reference:end -->`
-    // delimiter substring would corrupt the splice on re-emit. escapeAttr
-    // mangles `<` / `>` / `&` / `"` so the delimiter literal cannot survive.
-    // Well-formed boundProp values (identifiers like `title`, `iconName`) are
-    // unaffected — they contain none of those characters.
-    return `${indent}<Text>{${escapeAttr(node.boundProp)}}</Text>`
-  }
-  if (node.content !== undefined)
-    return `${indent}<Text>${escapeTextContent(collapseMultiLine(node.content))}</Text>`
-  return `${indent}<Text></Text>`
+  // Phase 08.3 / Plan 04 (D8.3-09 / RESEARCH A3, A4 / R6) — single-branch attr+body form.
+  //
+  // The legacy three-branch shape (`<Text>{boundProp}</Text>` OR `<Text>literal</Text>` OR
+  // `<Text></Text>`, plus a WR-02 warn when both were present) is superseded:
+  //   - `characters={prop}` becomes an ATTR (renderTextBindingAttrs).
+  //   - Literal body content COEXISTS with the attr per A3.
+  //   - WR-02 warn is REMOVED per A4 / R6 — the combination is now the normal path.
+  //
+  // RESEARCH Q3 order on TextNode: visibility → characters binding → body.
+  // `_issues` / `_componentName` are kept in the signature for API stability —
+  // future visibility-conflict warns or characters-content reconciliation could
+  // re-use them without touching the dispatch site.
+  const visibilityAttrs = renderVisibilityAttrs(node)
+  const bindingAttrs = renderTextBindingAttrs(node)
+  const attrs = [...visibilityAttrs, ...bindingAttrs]
+  const attrSpace = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
+  // Body content: escape + multi-line collapse per D-26 when content is set;
+  // empty body otherwise. The `characters={prop}` attr is NOT a body — both
+  // can coexist (per A3 — e.g. <Text characters={label}>Button Label</Text>).
+  const body = node.content !== undefined
+    ? escapeTextContent(collapseMultiLine(node.content))
+    : ''
+  return `${indent}<Text${attrSpace}>${body}</Text>`
 }
 
 function renderInstanceNode(
@@ -414,17 +491,49 @@ function renderInstanceNode(
   _issues: Array<Omit<Issue, 'source'>>,
   _parentCollisions: Map<string, number>,
 ): string {
-  // Instances are leaves (D-08 / D-30). Tag name is the resolved Component
-  // reference (`componentName`); collision tracking is intentionally NOT
-  // applied — instances are referred to by their canonical Component name
-  // and may legitimately recur across siblings.
-  const tagName = node.componentName
-  const tokenAttrs = renderTokenAttrs(node.tokens)
+  // Instances are leaves (D-08 / D-30). Collision tracking is intentionally
+  // NOT applied — instances may legitimately recur across siblings.
+  //
+  // Phase 08.3 / Plan 04 — three structural changes vs Phase 08.2:
+  //
+  // (1) D8.3-10 / RESEARCH Q1 tag-name rule: when the instance has a boundProp
+  //     (designer wired a `mainComponent` prop) OR the layer name diverges
+  //     from the resolved componentName (renamed instance), the TAG is the
+  //     LAYER name (`node.name`) and the `component-name="..."` identity attr
+  //     disambiguates. Otherwise the tag IS the componentName and the attr
+  //     would be redundant noise.
+  //
+  // (2) D8.3-04 strict instance-tokens drop: `node.tokens` is NO LONGER
+  //     rendered on the instance tag. Resolved tokens belong on the referenced
+  //     component (ElementNode / TextNode / SlotNode) — they were noise on the
+  //     instance tag where Figma already binds them via component-property
+  //     paths. The `node.tokens` field stays in the IR (extractor still
+  //     populates it for other consumers); only the schematic emitter drops
+  //     it here. Note: ElementNode tokens are unchanged (see renderElementNode).
+  //
+  // (3) D8.3-10 / RESEARCH Q3 cross-category attr ordering:
+  //     visibility → identity → bindings (main-component first, then override
+  //     forwards alpha) → literal overrides alpha. The existing
+  //     renderInstanceOverrideAttrs helper produces `forwards` + `propBound`
+  //     unchanged; D8.3-01 verbose VARIANT-axis serialization slots into
+  //     `propBound` automatically (Plan 03 emits VARIANT entries as string
+  //     literals).
+  const tagName = node.boundProp !== undefined || node.componentName !== node.name
+    ? node.name
+    : node.componentName
+  const visibilityAttrs = renderVisibilityAttrs(node)
+  const identityAttrs = renderIdentityAttrs(node)
+  const bindingAttrs = renderInstanceBindingAttrs(node)
   const { propBound, forwards } = renderInstanceOverrideAttrs(node.overrides)
-  // D-24 attribute order on instances: tokens (alpha) → prop-bound (alpha) → forwards (alpha).
-  // Layout block is omitted — instances delegate to their referenced
-  // component for layout (per D10-04).
-  const attrs = [...tokenAttrs, ...propBound, ...forwards]
+  // RESEARCH Q3 order: visibility → identity → main-component (first binding)
+  // → override forwards (alpha) → literal overrides (alpha).
+  const attrs = [
+    ...visibilityAttrs,
+    ...identityAttrs,
+    ...bindingAttrs,
+    ...forwards,
+    ...propBound,
+  ]
   const attrSpace = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
   return `${indent}<${escapeAttr(tagName)}${attrSpace} />`
 }
@@ -442,20 +551,33 @@ function renderSlotNode(
   indent: string,
   component: SerializableComponent,
 ): string {
+  // Phase 08.3 / Plan 04 (D8.3-07 / RESEARCH Q3) — visibility prepends to the
+  // existing slot attr block (name → preferred → default). The visibility
+  // attr lives in front per RESEARCH Q3 cross-category ordering.
+  const visibilityAttrs = renderVisibilityAttrs(node)
   const slot = component.slots.find(s => s.name === node.slotName)
   if (slot === undefined) {
-    return `${indent}<Slot name="${escapeAttr(node.slotName)}" />`
+    const attrs = [...visibilityAttrs, `name="${escapeAttr(node.slotName)}"`]
+    return `${indent}<Slot ${attrs.join(' ')} />`
   }
-  return renderSlotLine(slot, indent)
+  return renderSlotLine(slot, indent, visibilityAttrs)
 }
 
 /**
  * D-27 / D8-25 — `<Slot>` attribute order: name → preferred → default.
  * Always self-closing. Preserved verbatim from the legacy implementation;
  * indent becomes depth-aware (was hard-coded `  ` two spaces).
+ *
+ * Phase 08.3 / Plan 04 (D8.3-07 / RESEARCH Q3) — accepts a leading
+ * `visibilityAttrs` slot that prepends to the existing `name → preferred →
+ * default` order. Empty array → no change vs Phase 08.2 output.
  */
-function renderSlotLine(slot: SerializableSlot, indent: string): string {
-  const parts: string[] = [`name="${escapeAttr(slot.name)}"`]
+function renderSlotLine(
+  slot: SerializableSlot,
+  indent: string,
+  visibilityAttrs: string[] = [],
+): string {
+  const parts: string[] = [...visibilityAttrs, `name="${escapeAttr(slot.name)}"`]
   if (slot.preferredComponents.length > 0)
     parts.push(`preferred="${slot.preferredComponents.map(escapePipeValue).join('|')}"`)
   if (slot.hasDefaultContent)

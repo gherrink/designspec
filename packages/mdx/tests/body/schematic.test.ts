@@ -152,14 +152,14 @@ describe('renderSchematic — tree walker (D-22..D-30, D-33, D-45)', () => {
   // D-25 — TextNode rendering (bound / literal / empty)
   // ──────────────────────────────────────────────────────────────────────
 
-  it('test 4 (D-25 text node — bound prop): TextNode with boundProp renders `<Text>{title}</Text>`', () => {
+  it('test 4 (D-25 text node — bound prop): TextNode with boundProp renders `<Text characters={title}></Text>` (Phase 08.3 / D8.3-09 attr form supersedes legacy `<Text>{prop}</Text>` child-placeholder)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Heading',
         tree: elem('Heading', [text({ boundProp: 'title' })]),
       }),
     )
-    expect(xml).toContain('  <Text>{title}</Text>')
+    expect(xml).toContain('  <Text characters={title}></Text>')
   })
 
   it('test 5 (D-25 text node — literal content): TextNode with content renders `<Text>Hello world</Text>`', () => {

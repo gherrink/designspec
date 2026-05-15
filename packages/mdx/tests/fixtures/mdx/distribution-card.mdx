@@ -40,22 +40,22 @@ component:
 ```xml
 <Distribution-Card flow="column" gap="md" padding="lg" background="background.section.dark">
   <HeroBlock flow="column" gap="xs">
-    <Text>{title}</Text>
-    <Text>{value}</Text>
-    <Text>{date}</Text>
+    <Text characters={title}></Text>
+    <Text characters={value}></Text>
+    <Text characters={date}></Text>
   </HeroBlock>
   <ItemList flow="column" gap="sm">
     <Item flow="row" justify="between">
-      <Text>{item-1-name}</Text>
-      <Text>{item-1-amount}</Text>
+      <Text characters={item-1-name}></Text>
+      <Text characters={item-1-amount}></Text>
     </Item>
     <Item-2 flow="row" justify="between">
-      <Text>{item-2-name}</Text>
-      <Text>{item-2-amount}</Text>
+      <Text characters={item-2-name}></Text>
+      <Text characters={item-2-amount}></Text>
     </Item-2>
     <Item-3 flow="row" justify="between">
-      <Text>{item-3-name}</Text>
-      <Text>{item-3-amount}</Text>
+      <Text characters={item-3-name}></Text>
+      <Text characters={item-3-amount}></Text>
     </Item-3>
   </ItemList>
 </Distribution-Card>
