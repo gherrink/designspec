@@ -14,9 +14,18 @@
  *   - Pre-sorts `Component.props` and `Component.slots` by name (ASCII).
  *   - Pre-sorts `Component.tokensUsed` by (property, tokenName, nodeName)
  *     ASCII tuple (nodeName ?? '' as tertiary key; quick-260515-lzw).
- *   - Pre-sorts `Component.composition` by name (ASCII) (D8-04 strip side).
  *   - DOES NOT sort `VariantMatrix.axes[].values` (Figma order preserved).
  *   - DOES NOT sort `Component.notes` (transform-author order preserved).
+ *
+ * Phase 08.2 / Plan 04 D-32: the legacy `Component.composition: string[]`
+ * roll-up is REMOVED from the IR; this strip layer no longer carries a
+ * `composition` field and no longer pre-sorts one. The frontmatter
+ * `composition:` array is derived in `render.ts` `buildFrontmatterValue`
+ * by walking `component.tree` and collecting `InstanceNode.componentName`
+ * values (alpha sort AFTER dedup; D-32 / RESEARCH Pitfall 5). The
+ * `tree: TreeNode` field on Component (REQUIRED per Plan 01 D-01)
+ * propagates through `Omit<Component, 'slots'>` automatically — no
+ * additional shape work is needed here.
  *
  * Returns NEW objects/arrays — input ir is not mutated.
  */
@@ -37,12 +46,13 @@ export interface SerializableSlot {
   // nodeId intentionally absent (T-5-01 / D2-23 invariant)
 }
 
-export interface SerializableComponent extends Omit<Component, 'slots' | 'composition'> {
+export interface SerializableComponent extends Omit<Component, 'slots'> {
   slots: SerializableSlot[]
-  // D8-04 strip side: composition is ALWAYS present after strip (sorted; possibly empty);
-  // the omit-empty-arrays rule for frontmatter output (D8-08) happens downstream in
-  // buildFrontmatterValue (Plan 06). Strip stays type-stable.
-  composition: string[]
+  // Plan 04 D-32: composition is REMOVED from this strip view. The
+  // frontmatter `composition:` array is derived at render time in
+  // `render.ts` `buildFrontmatterValue` by walking `tree` (REQUIRED on
+  // Component per Plan 01 D-01) and collecting `InstanceNode.componentName`
+  // entries — dedup + alpha sort AFTER dedup (RESEARCH Pitfall 5).
 }
 
 export interface SerializableIr {
@@ -82,11 +92,10 @@ export function stripForEmit(ir: Ir): SerializableIr {
           return tc
         return cmpStr(a.nodeName ?? '', b.nodeName ?? '')
       }),
-      // D8-04 (strip side): sort composition alphabetically; default to []
-      // for legacy fixtures that omit the field. The omit-empty rule for
-      // frontmatter output is handled downstream in buildFrontmatterValue
-      // (D8-08 / Plan 06) — strip stays type-stable.
-      composition: [...(c.composition ?? [])].sort(cmpStr),
+      // Plan 04 D-32: composition pre-sort REMOVED. The frontmatter
+      // `composition:` array is derived from `tree` at render time
+      // (alpha sort AFTER dedup); the strip view no longer materializes
+      // a separate `composition` field at all.
       // variants & notes intentionally preserved verbatim
     })),
   }
