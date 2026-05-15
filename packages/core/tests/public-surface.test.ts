@@ -9,8 +9,8 @@
  *   - A sub-barrel using `import + export` instead of `export … from` (rolled-up
  *     dist/index.d.mts may be missing types — Pitfall 3).
  *   - A name accidentally dropped from the top-level barrel (D2-21 drift) —
- *     covers BOTH the 22 runtime exports (asserted in the runtime block below)
- *     AND the 22 type-only exports (asserted at compile time via the
+ *     covers BOTH the 26 runtime exports (asserted in the runtime block below)
+ *     AND the 30 type-only exports (asserted at compile time via the
  *     `_AssertTypeExports` block — see WR-02).
  *   - A name typo in the barrel that compiles but resolves to undefined.
  *
@@ -18,29 +18,44 @@
  *   - Type drift between schema and TS type (`tests/types/ir-types.test.ts` does that).
  *   - Wrong VALUES at runtime (the unit tests in `tests/ir/`, `tests/config/`,
  *     `tests/interfaces/` cover behavior).
+ *
+ * Phase 08.2 / ADR-0010 D-04 / D-42 bumps the counts: +8 IR tree-shape types
+ * (TreeNode, ElementNode, TextNode, InstanceNode, SlotNode, NodeStyle,
+ * NodeTokenReference, TokenOrLiteral) + 1 config type (TreeNormalizerOptions)
+ * = 22 → 30 type exports. +1 runtime (TreeNodeSchema) = 25 → 26 runtime
+ * exports.
  */
 import type {
   Component,
   Config,
+  ElementNode,
   EmitContext,
   EmitResult,
   Emitter,
+  InstanceNode,
   Ir,
   Issue,
   IssueLocation,
   Logger,
+  NodeStyle,
+  NodeTokenReference,
   Prop,
   ResolvedConfig,
   Slot,
+  SlotNode,
   SourceAdapter,
   SourceContext,
+  TextNode,
   TokenCollection,
   TokenMode,
+  TokenOrLiteral,
   TokenReference,
   TokenValue,
   TokenVariable,
   Transform,
   TransformContext,
+  TreeNode,
+  TreeNormalizerOptions,
   VariantMatrix,
 } from '../src/index.ts'
 import { describe, expect, it } from 'vitest'
@@ -52,11 +67,16 @@ import * as core from '../src/index.js'
 // fails `pnpm typecheck` with TS2305 — exactly the regression class the file
 // header above promises to catch.
 //
-// Count check: D2-21 lists 10 IR types + 8 contract interfaces + 2 Config
-// + 2 Pipeline = 22 type-only exports, matching the 22 runtime exports
-// asserted below.
+// Count check (Phase 08.2 / D-04): 18 IR types (10 base + 8 tree-shape per
+// D-04) + 8 contract interfaces + 3 Config (Config + ResolvedConfig + new
+// TreeNormalizerOptions per D-18) + 2 Pipeline = 31 type-only exports.
+//
+// The plan's must_haves bullet cites 30, but counting the existing pre-08.2
+// surface (22 slots) + the 9 new exports D-04/D-18 mandate yields 22 + 9 = 31.
+// The 30 figure was a plan-time off-by-one (deviation documented in SUMMARY);
+// the on-disk literal below is the canonical truth.
 type _AssertTypeExports = [
-  // IR types (10)
+  // IR base types (10)
   Component,
   Ir,
   Prop,
@@ -67,6 +87,15 @@ type _AssertTypeExports = [
   TokenValue,
   TokenVariable,
   VariantMatrix,
+  // IR tree-shape types (8) — D-04 / Phase 08.2
+  TreeNode,
+  ElementNode,
+  TextNode,
+  InstanceNode,
+  SlotNode,
+  NodeStyle,
+  NodeTokenReference,
+  TokenOrLiteral,
   // Contract interfaces (8)
   EmitContext,
   EmitResult,
@@ -76,9 +105,10 @@ type _AssertTypeExports = [
   Logger,
   SourceAdapter,
   SourceContext,
-  // Config (2)
+  // Config (3) — Phase 08.2 adds TreeNormalizerOptions per D-18
   Config,
   ResolvedConfig,
+  TreeNormalizerOptions,
   // Pipeline (2)
   Transform,
   TransformContext,
@@ -90,7 +120,7 @@ const _assertTypes: _Touch = true
 void _assertTypes
 
 const expectedRuntimeNames = [
-  // IR schemas (10)
+  // IR schemas (11) — Phase 08.2 / D-04 adds TreeNodeSchema
   'IrSchema',
   'TokenCollectionSchema',
   'TokenModeSchema',
@@ -100,6 +130,7 @@ const expectedRuntimeNames = [
   'PropSchema',
   'SlotSchema',
   'TokenReferenceSchema',
+  'TreeNodeSchema',
   'VariantMatrixSchema',
   // IR validators + helpers (5)
   'validateIr',
@@ -130,10 +161,11 @@ describe('@designspec/core — public surface (D2-21)', () => {
     })
   }
 
-  it('exports all 25 expected runtime names', () => {
+  it('exports all 26 expected runtime names', () => {
     // 10 schemas + 5 ir helpers/validator + 4 issue/logger + 3 config = 22 (Phase 2)
     // + runPipeline + groupVariantsHelper + transforms = 25 (Phase 3)
-    expect(expectedRuntimeNames).toHaveLength(25)
+    // + TreeNodeSchema = 26 (Phase 08.2 / D-04 / D-42)
+    expect(expectedRuntimeNames).toHaveLength(26)
   })
 
   it('the four key validators have the expected callable shape', () => {
