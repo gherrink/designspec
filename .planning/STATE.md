@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: completed
 stopped_at: Phase 8.1 context gathered (assumptions mode)
-last_updated: "2026-05-15T05:57:54.591Z"
-last_activity: 2026-05-15 -- Completed quick task 260515-b29: fix variant-axis dedup and multi-axis silent fallback (smoketest Button 48 → 4 values)
+last_updated: "2026-05-15T08:00:00.000Z"
+last_activity: 2026-05-15 -- Completed quick task 260515-cfa (--full): REST node.key collapse fix + ship multi-axis variant grouping (D3-19 → v1.x, bundled MAJOR across 6 packages)
 progress:
   total_phases: 10
   completed_phases: 9
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 Phase: 08.1 — COMPLETE
 Plan: 1 of 8
 Status: Phase 08.1 complete
-Last activity: 2026-05-15 -- Completed quick task 260515-b29: fix variant-axis dedup and multi-axis silent fallback (smoketest Button 48 → 4 values)
+Last activity: 2026-05-15 -- Completed quick task 260515-cfa (--full): REST node.key collapse fix + ship multi-axis variant grouping (D3-19 → v1.x, bundled MAJOR across 6 packages)
 
 Progress: [██████████] 100%
 
@@ -110,6 +110,7 @@ None yet.
 | 2026-05-13 | [cli-init-folder-mismatch-unify-designspe](quick/260513-kfm-cli-init-folder-mismatch-unify-designspe/260513-kfm-SUMMARY.md) | Unify designspec INPUT (Figma plugin artifacts) + OUTPUT (specs/tokens/manifest) under a single `.designspec/` root — `DEFAULT_ARTIFACTS_DIR` flipped from `designspec/figma` to `.designspec/figma`; `init` now creates `.designspec/figma/.gitkeep` or appends `.designspec/figma/` to `.gitignore`; codebase-wide path-string sweep (tests, docs, README, ADR-0009, sandbox) + breaking-change changeset |
 | 2026-05-13 | [cli-init-should-ask-for-the-figma-file-i](quick/260513-l2q-cli-init-should-ask-for-the-figma-file-i/260513-l2q-SUMMARY.md) | `designspec init` now prompts for the Figma file id (accepts bare id OR Figma URL via `parseFigmaUrl`); resolved id is baked as a literal into the scaffolded `designspec.config.ts` (removing `process.env.FIGMA_FILE_ID!`); non-TTY callers must pass `--file-id <id\|url>` alongside the existing required triple; guidance block updated to reference `FIGMA_TOKEN` instead of `FIGMA_FILE_ID` |
 | 2026-05-15 | [fix-variant-axis-dedup-and-multi-axis-si](quick/260515-b29-fix-variant-axis-dedup-and-multi-axis-si/260515-b29-SUMMARY.md) | Fix two compounding variant-axis bugs surfaced by smoketest Button (48 siblings → 12 dupes per value): (1) `groupVariantsHelper` now dedupes axis values with `Array.from(new Set(...))` preserving first-seen order; (2) figma `pickVariantAxis` now infers axes from child names like `"variant=primary, size=l, state=default"` when `componentPropertyDefinitions` is empty/missing — primary axis surfaces, secondary axes land in notes via existing index.ts:137-143 path. 5 atomic commits (RED-GREEN-RED-GREEN-sweep) + lockfile restore. 877 tests pass. Manual reverify: re-run `designspec pull` from `sandbox/smoketest/` to confirm `button.mdx` shrinks from 48 → 4 variant values. |
+| 2026-05-15 | [fix-rest-node-key-null-collapse-and-ship](quick/260515-cfa-fix-rest-node-key-null-collapse-and-ship/260515-cfa-SUMMARY.md) | **`--full`** · _Verified (live reverify pending)_. Two cross-package bugs surfaced after switching smoketest `source.file` to `'rest'`: (A) REST file artifact omits `key` on every COMPONENT/COMPONENT_SET tree node → `componentToParentSet` collapsed 225 components into one Header-Mobile-named mega-merge with axis `"sidebar-state"` and 225 garbage values; (B) `groupVariantsHelper` was D3-19 single-axis only — even after fixing (A), Button would show `variant="primary\|secondary\|tertiary"` but lose `size`/`state` to notes. Fixes: (A) `resolveNodeKey(node, components, componentSets)` walker at `packages/figma/src/extractor/components.ts` resolves the cross-file hash from the top-level `response.components[nodeId].key` / `response.componentSets[nodeId].key` records; `buildComponentKeyToName` reads `meta.key ?? outerKey` so plugin and REST converge. (B) `GroupVariantsOpts.into.axes: AxisSpec[]` replaces the legacy `axis + valueFromName` shape (BREAKING) — multi-axis now produces one `Axis` per VARIANT property with per-axis dedup + per-axis defaults; `pickVariantAxis` returns `{ axes: AxisDescriptor[] }`; `applyAxisDefault` → `applyAxisDefaults` validates each axis independently; "secondary axes flattened into notes" inject + warn DELETED. MDX runtime already iterated `axes` correctly — fixture-only test additions (`packages/mdx/tests/fixtures/ir/multi-axis-button.ts`). 4 atomic commits, 914/914 tests across 94 files. Bundled MAJOR changeset across all 6 fixed-versioned packages (`.changeset/multi-axis-variants.md`). Manual reverify: `cd sandbox/smoketest && designspec pull` — expect Button MDX with `variant="..." size="..." state="..."` and zero duplicate values. |
 
 ## Deferred Items
 
