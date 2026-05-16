@@ -29,8 +29,10 @@ const TOP_LEVEL_ORDER: Record<string, number> = {
 }
 const DESIGNSPEC_ORDER: Record<string, number> = {
   schemaVersion: 0,
-  source: 1,
+  generator: 1,
+  source: 2,
 }
+// D8.5-01: variants/props/slots/tokensUsed/composition no longer emitted in frontmatter; COMPONENT_ORDER ranks kept inert.
 const COMPONENT_ORDER: Record<string, number> = {
   name: 0,
   variants: 1,
