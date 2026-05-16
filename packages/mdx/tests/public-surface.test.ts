@@ -57,4 +57,12 @@ describe('@designspec/mdx — public surface (D5-23)', () => {
   it('placeholder export from Phase 1 is GONE (D5-03)', () => {
     expect((mdx as Record<string, unknown>).__designspec_mdx_placeholder).toBeUndefined()
   })
+
+  it('parseBody helper is NOT exported (D8.5-17, test-only)', () => {
+    // The Phase 08.5 round-trip parser helper lives at tests/helpers/parse-body.ts
+    // and MUST NOT leak through src/index.ts. The toHaveLength(1) count check
+    // above is the primary lock; this assertion guards against the specific
+    // test-only-name leak and surfaces a clearer failure message if drift occurs.
+    expect((mdx as Record<string, unknown>).parseBody).toBeUndefined()
+  })
 })
