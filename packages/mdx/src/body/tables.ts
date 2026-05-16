@@ -64,34 +64,83 @@ export function renderVariantsTable(variants: VariantMatrix | null): string {
 export function renderPropsTable(props: Prop[]): string {
   if (props.length === 0)
     return ''
-  const lines = ['| name | kind | default | allowed |', '| --- | --- | --- | --- |']
+  /*
+   * D8.5-14 whitespace lock — DO NOT DRIFT.
+   *
+   * Locked at Wave 5 fixture-snapshot time (Phase 08.5 Plan 05, RED test 16
+   * exact-string assertion). The Props-table output shape is:
+   *
+   *   (a) Sub-bullet shape: `- allowed: a, b` — literal hyphen, space, the
+   *       word `allowed`, colon, single space, comma-space (`, `) separator
+   *       between allowedComponents items. No leading indent. No trailing
+   *       whitespace.
+   *
+   *   (b) Blank-line padding: one blank line BEFORE and AFTER each
+   *       sub-bullet. Provided automatically by the `blocks.join('\n\n')`
+   *       inter-block separator: each `block` (sub-table OR sub-bullet) is
+   *       its own string with no trailing newline, and they are joined with
+   *       `\n\n` (one blank line between any two blocks).
+   *
+   *   (c) Fresh `| name | kind | default |` / `| --- | --- | --- |` header
+   *       for every sub-table after a sub-bullet break. Each sub-table block
+   *       prepends HEADER before its row group via the `flush()` helper.
+   *
+   *   (d) Trailing newline: the final return adds exactly ONE `\n` after the
+   *       last block (single trailing newline to match the variants/slots
+   *       table convention at line 61 and line 114).
+   */
+  const HEADER = '| name | kind | default |\n| --- | --- | --- |'
+  const blocks: string[] = []
+  let currentRows: string[] = []
+  const flush = (): void => {
+    if (currentRows.length === 0)
+      return
+    blocks.push([HEADER, ...currentRows].join('\n'))
+    currentRows = []
+  }
   for (const p of props) {
-    let defaultCell: string
-    let allowedCell: string
-    if (p.kind === 'boolean') {
-      defaultCell = String(p.default)
-      allowedCell = EM_DASH
-    }
-    else if (p.kind === 'text') {
-      defaultCell = escapeCell(p.default ?? '')
-      allowedCell = EM_DASH
-    }
-    else {
-      // instanceSwap — D8.4-08 mirrors the variants-table conditional
-      // (line 56): emit the resolved component name when the IR carries
-      // `Prop.instanceSwap.default`; else fall back to em-dash.
-      defaultCell = p.default !== undefined ? escapeCell(p.default) : EM_DASH
-      allowedCell = p.allowedComponents.length > 0
-        ? p.allowedComponents.map(c => escapeCell(c)).join(', ')
-        : EM_DASH
-    }
+    // D8.5-16 Cosmetic-B — strict triple-conjunction; skip uninformative
+    // instanceSwap rows. Phase 08.4 INSTANCE_SWAP-resolved defaults
+    // (D8.4-08) and rows with non-empty allowedComponents are NOT skipped.
+    if (p.kind === 'instanceSwap' && p.allowedComponents.length === 0 && p.default === undefined)
+      continue
     // D8.5-07 / D8.5-13: #nodeId stripped from rendered body; IR retains suffix
     // (Determinism Invariant #8 — idempotent on already-bare names; IR JSON
     // sidecar still carries the suffix for downstream tooling).
     const bareName = p.name.replace(/#.*$/, '')
-    lines.push(`| ${escapeCell(bareName)} | ${p.kind} | ${defaultCell} | ${allowedCell} |`)
+    let defaultCell: string
+    if (p.kind === 'boolean') {
+      defaultCell = String(p.default)
+    }
+    else if (p.kind === 'text') {
+      // D8.5-16 Cosmetic-A — trimEnd BEFORE escapeCell. Strips trailing
+      // whitespace like `"3.150€ "` → `"3.150€"` on text-prop default cells.
+      defaultCell = escapeCell((p.default ?? '').trimEnd())
+    }
+    else {
+      // instanceSwap — D8.4-08 mirrors the variants-table conditional
+      // (line 56): emit the resolved component name when the IR carries
+      // `Prop.instanceSwap.default`; else fall back to em-dash. Cosmetic-B
+      // has already filtered the (no default, no allowedComponents) case.
+      defaultCell = p.default !== undefined ? escapeCell(p.default) : EM_DASH
+    }
+    currentRows.push(`| ${escapeCell(bareName)} | ${p.kind} | ${defaultCell} |`)
+    // D8.5-14 interleaved sub-bullet — break the table after this row,
+    // emit `- allowed: foo, bar` on its own line, then resume with a fresh
+    // HEADER on the next iteration that pushes into currentRows.
+    if (p.kind === 'instanceSwap' && p.allowedComponents.length > 0) {
+      flush()
+      blocks.push(`- allowed: ${p.allowedComponents.join(', ')}`)
+    }
   }
-  return `${lines.join('\n')}\n`
+  flush()
+  // Cosmetic-B may filter every row out (e.g. a Prop[] of uninformative
+  // instanceSwap rows). Return '' to match the props.length === 0 short
+  // circuit; otherwise the unconditional trailing newline would leak a
+  // bare `\n` into the body composer and produce a stray blank line.
+  if (blocks.length === 0)
+    return ''
+  return `${blocks.join('\n\n')}\n`
 }
 
 export function renderSlotsTable(slots: SerializableSlot[]): string {
