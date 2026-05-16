@@ -856,3 +856,183 @@ describe('phase 08.3 — schematic emitter extensions', () => {
     }
   })
 })
+
+// ════════════════════════════════════════════════════════════════════════════
+// Phase 08.4 — paired-instance suppression (D8.4-07)
+// ════════════════════════════════════════════════════════════════════════════
+//
+// Plan 08.4-02 (RED → GREEN) — `renderInstanceOverrideAttrs` gains a
+// suppression-filter step PREPENDED to the existing literal/forward partition
+// loop. When both `<base>` (BOOLEAN, literal value "false") AND
+// `<base>-instance` (INSTANCE_SWAP) are present in `InstanceNode.overrides`,
+// the `<base>-instance` entry is suppressed in the emitted schematic. The
+// `<base>` BOOLEAN attr itself is preserved.
+//
+// Pairing detection: strip the `-instance` suffix; if the bare key is the
+// literal STRING "false", suppress. Forward-bound BOOLEAN values (`{ prop }`)
+// never trigger suppression — runtime decides truthiness. Forward-bound
+// `-instance` entries (`{ prop }` on the `-instance` side) ARE subject to
+// suppression iff the paired BOOLEAN is literal "false" (D8.4-07
+// second-half clarification — M6 locks this).
+//
+// CRITICAL: strict equality `=== 'false'` (never falsy/truthy check) — would
+// otherwise catch any non-empty string (Pitfall 6).
+//
+describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
+  it('D8.4-07: paired BOOLEAN="false" suppresses corresponding -instance override (M1)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('Button', {
+            name: 'Button',
+            overrides: {
+              'icon-leading': 'false',
+              'icon-leading-instance': 'icon/chevron-right',
+              'icon-trailing': 'true',
+              'icon-trailing-instance': 'icon/chevron-right',
+            },
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toContain('icon-leading="false"')
+    expect(xml).toContain('icon-trailing="true"')
+    expect(xml).toContain('icon-trailing-instance="icon/chevron-right"')
+    expect(xml.includes('icon-leading-instance')).toBe(false)
+  })
+
+  it('D8.4-07: paired BOOLEAN="true" does NOT suppress -instance (Pitfall 6) (M2)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('Button', {
+            name: 'Button',
+            overrides: {
+              foo: 'true',
+              'foo-instance': 'comp/x',
+            },
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toContain('foo="true"')
+    expect(xml).toContain('foo-instance="comp/x"')
+  })
+
+  it('D8.4-07: forward-bound BOOLEAN does NOT suppress -instance (conservative — Pitfall 2) (M3)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('Button', {
+            name: 'Button',
+            overrides: {
+              foo: { prop: 'p' },
+              'foo-instance': 'comp/x',
+            },
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toContain('foo={p}')
+    expect(xml).toContain('foo-instance="comp/x"')
+  })
+
+  it('D8.4-07: -instance without paired BOOLEAN renders as-is (M4)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('Button', {
+            name: 'Button',
+            overrides: {
+              'foo-instance': 'comp/x',
+            },
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toContain('foo-instance="comp/x"')
+  })
+
+  it('D8.4-07: BOOLEAN="false" without -instance pair does nothing (M5)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('Button', {
+            name: 'Button',
+            overrides: {
+              foo: 'false',
+            },
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toContain('foo="false"')
+  })
+
+  it('D8.4-07: forward-bound -instance with paired BOOLEAN="false" IS suppressed (M6)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('Button', {
+            name: 'Button',
+            overrides: {
+              foo: 'false',
+              'foo-instance': { prop: 'p' },
+            },
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toContain('foo="false"')
+    expect(xml.includes('foo-instance')).toBe(false)
+  })
+
+  it('D8.4-07: two independent pair prefixes within one instance both suppress correctly (M7)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('Button', {
+            name: 'Button',
+            overrides: {
+              a: 'false',
+              'a-instance': 'x',
+              b: 'false',
+              'b-instance': 'y',
+            },
+          }),
+        ]),
+      }),
+    )
+    expect(xml).toContain('a="false"')
+    expect(xml).toContain('b="false"')
+    expect(xml.includes('a-instance')).toBe(false)
+    expect(xml.includes('b-instance')).toBe(false)
+  })
+
+  it('D8.4-07: determinism — two consecutive renders produce byte-identical output (M8)', () => {
+    const input: Parameters<typeof renderSchematic>[0] = makeComponent({
+      name: 'Card',
+      tree: elem('Card', [
+        inst('Button', {
+          name: 'Button',
+          overrides: {
+            'icon-leading': 'false',
+            'icon-leading-instance': 'icon/chevron-right',
+            'icon-trailing': 'true',
+            'icon-trailing-instance': 'icon/chevron-right',
+          },
+        }),
+      ]),
+    })
+    const a = renderSchematic(input)
+    const b = renderSchematic(input)
+    expect(a.xml).toBe(b.xml)
+  })
+})
