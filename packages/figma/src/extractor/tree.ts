@@ -172,17 +172,26 @@ function walkNode(
           : typeof raw.componentId === 'string'
             ? raw.componentId
             : ''
-      // Q5 wording (Phase 08.3 RESEARCH): after D8.3-06's dual-priority lookup
-      // (componentKey-hash OR node-id) the legacy "unresolved componentKey"
-      // wording was misleading — in practice 100 % of in-file INSTANCEs in
-      // REST data carry only `componentId` (= node-id), not a componentKey.
-      // The new wording cites the actual lookup value and uses the generic
-      // "unresolvable component" phrasing so the diagnostic doesn't presume
-      // which identifier kind missed.
+      // Q5 wording (Phase 08.3 RESEARCH + WR-05 follow-up): after D8.3-06's
+      // dual-priority lookup (componentKey-hash OR componentId/node-id), the
+      // legacy `componentKey='${compKey}'` label was misleading because in
+      // practice 100 % of in-file INSTANCEs in REST data carry only
+      // `componentId` (= node-id) — the diagnostic would surface e.g.
+      // `componentKey='38:4'` even though that value is a node-id, not a
+      // Figma cross-file hash. The label now matches whichever branch of
+      // the dual-priority lookup produced the value (`componentKey` vs
+      // `componentId`), with a `value` fallback when both fields were
+      // absent. This mirrors `resolveSwapValue`'s `(value='${value}')` form.
+      const labelKey
+        = typeof raw.componentKey === 'string' && raw.componentKey.length > 0
+          ? 'componentKey'
+          : typeof raw.componentId === 'string' && raw.componentId.length > 0
+            ? 'componentId'
+            : 'value'
       const resolved = ctx.componentKeyToName.get(compKey)
       if (resolved === undefined) {
         ctx.issues.push(info(
-          `INSTANCE on node '${node.name}' in component '${ctx.componentName}' references unresolvable component (componentKey='${compKey}'); using normalized figma name '${normalizeComponentName(node.name)}' as fallback`,
+          `INSTANCE on node '${node.name}' in component '${ctx.componentName}' references unresolvable component (${labelKey}='${compKey}'); using normalized figma name '${normalizeComponentName(node.name)}' as fallback`,
           { componentName: ctx.componentName },
         ))
       }

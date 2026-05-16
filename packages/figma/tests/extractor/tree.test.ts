@@ -661,7 +661,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     expect(child.boundProp).toBe('label')
   })
 
-  it('test 14 (Q5 unresolved-component-reference rewording): INSTANCE with miss emits Issue citing the actual lookup value (not "unresolved componentKey")', () => {
+  it('test 14 (Q5 unresolved-component-reference rewording + WR-05): INSTANCE with miss emits Issue citing the actual lookup label/value', () => {
     // Stamps `componentId` to a value that misses BOTH branches of the dual-index lookup.
     const instance: FigmaNodeBase = {
       id: 'i:14',
@@ -672,18 +672,23 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
     extractTree(node, new Map(), issues)
-    // Plan-Q5 requires the Issue to: (a) cite the actual lookup value, (b) avoid the
-    // misleading "unresolved componentKey" phrasing, (c) describe the reference as
-    // "unresolvable component". Single regex captures the canonical wording.
+    // Plan-Q5 + WR-05: the label tracks WHICH field of the dual-priority lookup
+    // produced the value. Since `componentKey` is absent here and we fell back
+    // to `componentId='unknown-id'`, the label is `componentId=`.
     const found = issues.find(
       i =>
         i.severity === 'info'
-        && /references unresolvable component \(componentKey='unknown-id'\)/.test(i.message),
+        && /references unresolvable component \(componentId='unknown-id'\)/.test(i.message),
     )
     expect(found).toBeDefined()
-    // Anti-regression: old "unresolved componentKey" wording is gone.
+    // Anti-regression: old "unresolved componentKey" wording is gone, and
+    // WR-05's misleading `componentKey='<node-id>'` label is gone.
     const oldWordingHit = issues.find(i => /unresolved componentKey/.test(i.message))
     expect(oldWordingHit).toBeUndefined()
+    const misleadingLabel = issues.find(i =>
+      /references unresolvable component \(componentKey='unknown-id'\)/.test(i.message),
+    )
+    expect(misleadingLabel).toBeUndefined()
   })
 
   it('test 15 (WR-01 — componentProperties: null guard): INSTANCE with `componentProperties: null` does not throw', () => {
@@ -708,5 +713,44 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     expect(child.kind).toBe('instance')
     // `overrides` field is conditional-spread; with no entries it is omitted.
     expect(child.overrides).toBeUndefined()
+  })
+
+  it('test 16 (WR-05 label tracks componentKey branch): INSTANCE with componentKey miss emits `componentKey=` label', () => {
+    // Stamps a `componentKey` hash that misses the lookup — label should be
+    // `componentKey=`, not `componentId=`.
+    const instance: FigmaNodeBase = {
+      id: 'i:16',
+      name: 'Phantom',
+      type: 'INSTANCE',
+    }
+    ;(instance as unknown as { componentKey: string }).componentKey = 'unknown-hash-abc'
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    extractTree(node, new Map(), issues)
+    const found = issues.find(
+      i =>
+        i.severity === 'info'
+        && /references unresolvable component \(componentKey='unknown-hash-abc'\)/.test(i.message),
+    )
+    expect(found).toBeDefined()
+  })
+
+  it('test 17 (WR-05 label fallback when neither field set): emits `value=` label', () => {
+    // Neither componentKey nor componentId set — extracts an empty `compKey`
+    // and surfaces the `value=''` fallback label.
+    const instance: FigmaNodeBase = {
+      id: 'i:17',
+      name: 'Phantom',
+      type: 'INSTANCE',
+    }
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    extractTree(node, new Map(), issues)
+    const found = issues.find(
+      i =>
+        i.severity === 'info'
+        && /references unresolvable component \(value=''\)/.test(i.message),
+    )
+    expect(found).toBeDefined()
   })
 })
