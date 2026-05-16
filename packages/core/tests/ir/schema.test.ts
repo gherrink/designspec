@@ -23,7 +23,7 @@
  */
 import type { Component, ElementNode, Ir, TreeNode, VariantMatrix } from '../../src/ir/types.ts'
 import { describe, expect, it } from 'vitest'
-import { ComponentSchema, TreeNodeSchema, VariantMatrixSchema } from '../../src/ir/schema.js'
+import { ComponentSchema, PropSchema, TreeNodeSchema, VariantMatrixSchema } from '../../src/ir/schema.js'
 import { validateIr } from '../../src/ir/validate.js'
 
 // ---------------------------------------------------------------------------
@@ -560,5 +560,51 @@ describe('visibleBoundProp — optional NodeBase field (D8.3-07)', () => {
     const child = parsedRoot?.children[0] as TreeNode | undefined
     expect(child?.kind).toBe('text')
     expect(readVisibleBoundProp(child)).toBe('show-label')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Prop.instanceSwap.default — optional additive field (D8.4-08)
+//
+// Phase 08.4 adds a single additive optional field to the `Prop.instanceSwap`
+// variant of the discriminated `PropSchema`: `default?: string`. The field
+// carries the resolved component name of the Figma `defaultValue` for an
+// INSTANCE_SWAP component property — populated by `extractProps` via the
+// `componentKeyToName` lookup (D8.4-04 / D8.4-08).
+//
+// The shape mirrors the existing `text` variant's `default?: string` slot.
+// Field-key order in the schema MUST be `kind → name → default → allowedComponents`
+// (the discriminated-union variant order; rendered key order is enforced by
+// the YAML keyOrder comparator at emit time, not by the schema definition).
+// ---------------------------------------------------------------------------
+
+describe('prop.instanceSwap.default — optional additive field (D8.4-08)', () => {
+  it('d8.4-08: PropSchema accepts instanceSwap with default', () => {
+    const result = PropSchema.safeParse({
+      kind: 'instanceSwap',
+      name: 'icon-leading-instance#39:111',
+      default: 'icon/chevron-right',
+      allowedComponents: [],
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('d8.4-08: PropSchema accepts instanceSwap without default (existing IR shape)', () => {
+    const result = PropSchema.safeParse({
+      kind: 'instanceSwap',
+      name: 'icon',
+      allowedComponents: [],
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('d8.4-08: PropSchema rejects instanceSwap with non-string default', () => {
+    const result = PropSchema.safeParse({
+      kind: 'instanceSwap',
+      name: 'icon',
+      default: 42,
+      allowedComponents: [],
+    })
+    expect(result.success).toBe(false)
   })
 })
