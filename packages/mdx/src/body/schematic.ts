@@ -52,13 +52,15 @@
  * collision-free siblings (D-09). Unnamed survivors matching AUTO_NAME_RE
  * render as `<Region />` per D-29 (NOT collision-tracked).
  *
- * JSX-safe tag-name sanitisation (CR-01): the splice point in
- * `<{tagName} />` requires JSX-safe characters; raw Figma names can
- * contain `/` (e.g. `icon/chevron-right`) which JSX/MDX parsers would
- * mis-tokenise. `sanitizeTagName` replaces structural characters with
- * `-` before splicing; `emitTagNameIssueIfMutated` surfaces an info
- * Issue when the sanitiser actually fires so designers can rename the
- * layer upstream.
+ * JSX-safe tag-name sanitisation (CR-01 + iter-2 WR-06): the splice point
+ * in `<{tagName} />` requires JSX-safe characters; raw Figma names can
+ * contain `/` (e.g. `icon/chevron-right`), parentheses (the Figma default
+ * `Frame (1)`), brackets, braces, `=`, quote marks, and other ASCII
+ * punctuation that JSX/MDX parsers would mis-tokenise. `sanitizeTagName`
+ * collapses anything outside the JSXIdentifier-safe set `[a-zA-Z0-9._-]`
+ * to `-` before splicing (allowlist, not denylist); `emitTagNameIssueIfMutated`
+ * surfaces an info Issue when the sanitiser actually fires so designers
+ * can rename the layer upstream.
  *
  * Text-content escape (D-26 — extends the existing escapeAttr ampersand-first
  * ordering):
@@ -124,26 +126,36 @@ function escapeAttr(value: string): string {
 }
 
 /**
- * Phase 08.3 / Plan 04 (CR-01) — JSX-safe tag-name sanitiser.
+ * Phase 08.3 / Plan 04 (CR-01 + WR-06) — JSX-safe tag-name sanitiser.
  *
- * JSX/MDX tag-name grammar excludes `/`, whitespace, and other structural
- * punctuation; splicing a raw Figma `name` like `icon/chevron-right` into the
- * angle-bracket position produces `<icon/chevron-right />` which parsers
- * tokenise as the open tag `<icon` followed by `/chevron-right />` — broken
- * output. `escapeAttr` is the wrong tool here (it handles `& " < >` via
- * entity references which are themselves not valid JSX tag-name chars).
+ * JSX/MDX tag-name grammar (the JSXIdentifier production) excludes any char
+ * outside `[a-zA-Z0-9_$-]` plus `.` in member-expression position. Splicing a
+ * raw Figma `name` like `icon/chevron-right`, `Frame (1)`, `My-Component {v2}`,
+ * or `foo[bar]` into the angle-bracket position would produce broken output
+ * that JSX/MDX parsers mis-tokenise at the first non-identifier char
+ * (`<icon` followed by `/chevron-right />`, `<Frame` followed by `(1) />`,
+ * etc.). `escapeAttr` is the wrong tool here (it handles `& " < >` via entity
+ * references which are themselves not valid JSX tag-name chars).
  *
- * Replaces structural / whitespace / quote characters that JSX cannot accept
- * inside a tag-name token with `-`. Hot path on legal kebab/PascalCase names
- * is a no-op. The cross-file `componentKeyToName` map carries names BEFORE
- * normalisation per `extractor/components.ts:117-121`, so this defends the
- * InstanceNode tag path where the raw Figma name survives.
+ * Iteration 2 widens the implementation from the original CR-01 denylist
+ * (`/\s<>&"`) — which covered only six chars — to an ALLOWLIST of the
+ * JSX-safe identifier set. Anything outside `[a-zA-Z0-9._-]` (ASCII letters,
+ * digits, hyphens, dots, underscores) collapses to `-`. This is robust
+ * against the full ASCII-punctuation surface that Figma layer names can
+ * carry (`(`, `)`, `[`, `]`, `{`, `}`, `=`, `'`, etc.) plus unicode quote
+ * marks and emoji that designers occasionally introduce — without further
+ * regex edits when a new edge case surfaces. The cost is identical (single
+ * regex pass); legal kebab/PascalCase names remain a no-op on the hot path.
+ *
+ * The cross-file `componentKeyToName` map carries names BEFORE normalisation
+ * per `extractor/components.ts:117-121`, so this defends the InstanceNode
+ * tag path where the raw Figma name survives.
  *
  * Belt-and-braces: callers should pair this with `emitTagNameIssueIfMutated`
  * so the designer gets a surfaced hint when sanitisation actually fires.
  */
 function sanitizeTagName(raw: string): string {
-  return raw.replace(/[/\s<>&"]+/g, '-')
+  return raw.replace(/[^\w.-]+/g, '-')
 }
 
 /**

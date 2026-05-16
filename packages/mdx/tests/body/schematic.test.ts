@@ -810,4 +810,49 @@ describe('phase 08.3 — schematic emitter extensions', () => {
     const tagIssues = issues.filter(i => /JSX-unsafe/.test(i.message))
     expect(tagIssues).toEqual([])
   })
+
+  it('test 19 (WR-06 — broader JSX-unsafe set: parens, brackets, braces, `=`, quotes all sanitise)', () => {
+    // Iteration-2 WR-06 widens `sanitizeTagName` from the original CR-01
+    // denylist (`/\s<>&"`) to the JSXIdentifier-safe allowlist
+    // `[a-zA-Z0-9._-]`. Real Figma defaults like `Frame (1)` and designer
+    // habits like `icon[primary]` / `icon=primary` / `icon{x}` / `icon's`
+    // all need to collapse to safe tag names. Element branch is used here
+    // (covers the `node.name` post-`normalizeComponentName` surface);
+    // InstanceNode and ElementNode share the same sanitiser so one path
+    // exercises both call sites.
+    const cases: Array<{ raw: string, expectTag: string }> = [
+      // Figma default for inserted frames — exercises `(` and `)`.
+      { raw: 'Frame (1)', expectTag: 'Frame-1-' },
+      // Bracketed sub-namespace — exercises `[` and `]`.
+      { raw: 'icon[primary]', expectTag: 'icon-primary-' },
+      // Designer attribute-style suffix — exercises `=`.
+      { raw: 'icon=primary', expectTag: 'icon-primary' },
+      // JSX-expression-shaped name — exercises `{` and `}`.
+      { raw: 'icon{x}', expectTag: 'icon-x-' },
+      // Apostrophe in possessive layer name — exercises `'`.
+      { raw: 'icon\'s', expectTag: 'icon-s' },
+    ]
+
+    for (const { raw, expectTag } of cases) {
+      const { xml, issues } = renderSchematic(
+        makeComponent({
+          name: 'Card',
+          tree: elem('Card', [elem(raw, [])]),
+        }),
+      )
+      // The sanitised tag is present and self-closes.
+      expect(xml).toContain(`  <${expectTag} />`)
+      // No raw structural chars survive in the tag-name position. The
+      // outer `<Card>` element is JSX-safe; only the inner sanitised tag
+      // should appear. The raw layer name itself must be entirely absent
+      // from the rendered XML's tag-name region (it CAN appear in the
+      // info-Issue message, but that lives in `issues`, not `xml`).
+      expect(xml).not.toContain(`<${raw}`)
+      // Info Issue surfaces with the raw name preserved in the message.
+      const issue = issues.find(i =>
+        i.severity === 'info' && i.message.includes(raw) && /JSX-unsafe/.test(i.message),
+      )
+      expect(issue, `expected JSX-unsafe Issue for raw name '${raw}'`).toBeDefined()
+    }
+  })
 })
