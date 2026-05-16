@@ -399,5 +399,5 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 8.2. Tree-shaped component IR & structural emitter rewrite (ADR-0010) *(INSERTED)* | 0/8 | Planned | - |
 | 8.3. Instance & layer bindings — close the `componentPropertyReferences` loop *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
 | 8.4. Instance-resolution divergences — close Phase 08.3 human-verify deferred items *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
-| 8.5. Lean MDX output — frontmatter as provenance, body as contract (ADR-0012) *(INSERTED)* | 0/TBD | Discuss-ready | - |
+| 8.5. Lean MDX output — frontmatter as provenance, body as contract (ADR-0012) *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
 | 9. Documentation & worked example | 0/TBD | Not started | - |
