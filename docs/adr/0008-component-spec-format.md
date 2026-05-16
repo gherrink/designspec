@@ -59,6 +59,8 @@ A **scope contract** (below) is added: a component spec describes the surface of
 
 ### Frontmatter — machine contract
 
+**Superseded by ADR-0012 (frontmatter is provenance, body is contract).**
+
 ```yaml
 ---
 designspec:
@@ -95,6 +97,8 @@ component:
 `source.pulledAt` is **never** written to the file (technical-spec.md: emitters MUST strip it).
 
 ### Body shape
+
+**Superseded by ADR-0012 (frontmatter is provenance, body is contract).**
 
 ```md
 # {Component.name}
