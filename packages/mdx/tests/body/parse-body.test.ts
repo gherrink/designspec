@@ -141,25 +141,24 @@ function normalizeProps(props: Component['props']): Component['props'] {
 }
 
 /**
- * Plan 08.5-04 sub-commit B / D8.5-15b — per-fixture parse-format selection.
+ * Plan 08.5-05 (D8.5-08 / D8.5-14 / D8.5-16) — Plan 05 LANDS the lean-flip
+ * for atomic-path Props + variant-set Tokens. After Plan 05 every unit
+ * fixture renders the 3-col Props table with interleaved `- allowed:`
+ * sub-bullets, so the parser MUST be invoked with `format: 'lean'` for
+ * every Component in the round-trip loop (atomic AND variant-set).
  *
- * Fixtures that hit the variant-set path with populated per-cell
- * `tokensUsed` MAY render `*Tokens do not vary by \`A\`.*` notes (Plan 04
- * Task 2 / no-info-axis suppression). The parser only broadcasts those
- * notes on the `'lean'` branch — so any such fixture must use
- * `format: 'lean'`. Atomic-path / empty-entries fixtures keep `'legacy'`
- * until Plan 05 lands the full lean-flip for Props/atomic-Tokens.
+ * The function is retained (rather than inlining `'lean'`) so the malformed
+ * error-path tests below can still demonstrate `'legacy'` parse calls
+ * against hand-built fixtures that intentionally exercise the old 4-col
+ * shape — those tests pass an explicit `{ format: 'legacy' }`.
  *
- * Predicate mirrors `compose.ts:renderTokensSection`'s `hasNestedEntries`:
- *   `variants !== null && axes.length > 0 && entries[*].tokensUsed has any populated`.
+ * History: Plan 08.5-04 sub-commit B / D8.5-15b introduced this helper to
+ * branch variant-set vs. atomic; Plan 08.5-05 unconditionally returns
+ * `'lean'` after the atomic-path Props/Tokens both moved to the lean
+ * shape via `tables.ts` (Plan 05) + `compose.ts` (Plan 04).
  */
-function selectParseFormat(c: Component): 'legacy' | 'lean' {
-  if (c.variants === null || c.variants.axes.length === 0)
-    return 'legacy'
-  const hasNestedTokens = Object.values(c.variants.entries).some(
-    e => (e.tokensUsed?.length ?? 0) > 0,
-  )
-  return hasNestedTokens ? 'lean' : 'legacy'
+function selectParseFormat(_c: Component): 'legacy' | 'lean' {
+  return 'lean'
 }
 
 describe('round-trip body parser (D8.5-17 / D8.5-18 / ROADMAP #6)', () => {
@@ -255,8 +254,10 @@ describe('round-trip body parser (D8.5-17 / D8.5-18 / ROADMAP #6)', () => {
       source: stripped.source,
       schemaVersion: 1,
     })
-    const a = parseBody(rendered.fileContent, { format: 'legacy' })
-    const b = parseBody(rendered.fileContent, { format: 'legacy' })
+    // Plan 08.5-05: unit fixtures now render in lean shape (3-col Props
+    // + interleaved sub-bullets); parse with `'lean'` to match.
+    const a = parseBody(rendered.fileContent, { format: 'lean' })
+    const b = parseBody(rendered.fileContent, { format: 'lean' })
     expect(a).toEqual(b)
   })
 })
