@@ -725,4 +725,89 @@ describe('phase 08.3 — schematic emitter extensions', () => {
     )
     expect(xml).toMatch(/label="Save" size="s" state="default" variant="primary"/)
   })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // CR-01 — JSX-safe tag-name sanitisation
+  // ──────────────────────────────────────────────────────────────────────
+  //
+  // The angle-bracket position rejects `/`, whitespace, and other structural
+  // punctuation; previously `escapeAttr` was wrapping the tag-name splice but
+  // `escapeAttr` only handles `& " < >` (as entity references — which are
+  // themselves not valid JSX tag-name chars). Real Figma names like
+  // `icon/chevron-right` produce broken `<icon/chevron-right />` output —
+  // the JSX/MDX parser tokenises it as `<icon` + `/chevron-right />`.
+
+  it('test 15 (CR-01 — InstanceNode tag with name === componentName containing slash): renders sanitised tag + info Issue', () => {
+    // Vulnerable predicate path: `boundProp === undefined && componentName === name`
+    // collapses to the `componentName`-as-tag arm. Without sanitisation the
+    // tag would be `<icon/chevron-right />` — broken.
+    const { xml, issues } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          inst('icon/chevron-right', { name: 'icon/chevron-right' }),
+        ]),
+      }),
+    )
+    expect(xml).toContain('  <icon-chevron-right />')
+    expect(xml).not.toContain('<icon/chevron-right')
+    // The collapse path also omits the `component-name` identity attr per Q1
+    // (name === componentName), so the slash never reaches an attribute value.
+    expect(xml).not.toContain('component-name')
+    const issue = issues.find(i =>
+      i.severity === 'info' && /tag name.*icon\/chevron-right/.test(i.message),
+    )
+    expect(issue).toBeDefined()
+  })
+
+  it('test 16 (CR-01 — InstanceNode divergent name + slashed componentName): tag is layer name, attr is verbatim', () => {
+    // The divergent-name path (test 4 above) already kept the slashed name in
+    // the `component-name="..."` attr — locked here to guard against a
+    // refactor that over-sanitises the attribute value.
+    const { xml, issues } = renderSchematic(
+      makeComponent({
+        name: 'Button',
+        tree: elem('Button', [
+          inst('icon/chevron-right', { name: 'icon-leading' }),
+        ]),
+      }),
+    )
+    expect(xml).toMatch(/<icon-leading[^>]*component-name="icon\/chevron-right"/)
+    // No tag-mutation Issue — the layer name (`icon-leading`) is JSX-safe.
+    const issue = issues.find(i => /tag name.*JSX-unsafe/.test(i.message))
+    expect(issue).toBeUndefined()
+  })
+
+  it('test 17 (CR-01 — ElementNode name with slash): renders sanitised tag + info Issue', () => {
+    // Element branch is exposed via designer-supplied `node.name` post
+    // `normalizeComponentName`. Lock the contract here.
+    const { xml, issues } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [elem('foo/bar', [])]),
+      }),
+    )
+    expect(xml).toContain('  <foo-bar />')
+    expect(xml).not.toContain('<foo/bar')
+    const issue = issues.find(i =>
+      i.severity === 'info' && /tag name.*foo\/bar/.test(i.message),
+    )
+    expect(issue).toBeDefined()
+  })
+
+  it('test 18 (CR-01 — hot path: no mutation, no Issue): JSX-safe names emit no info Issue', () => {
+    // Belt-and-braces: the sanitiser is a no-op on legal kebab/PascalCase
+    // names, and the Issue surface stays quiet.
+    const { issues } = renderSchematic(
+      makeComponent({
+        name: 'Card',
+        tree: elem('Card', [
+          elem('inner-block', []),
+          inst('Button', { name: 'Button' }),
+        ]),
+      }),
+    )
+    const tagIssues = issues.filter(i => /JSX-unsafe/.test(i.message))
+    expect(tagIssues).toEqual([])
+  })
 })

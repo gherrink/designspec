@@ -105,6 +105,48 @@ function escapeAttr(value: string): string {
 }
 
 /**
+ * Phase 08.3 / Plan 04 (CR-01) — JSX-safe tag-name sanitiser.
+ *
+ * JSX/MDX tag-name grammar excludes `/`, whitespace, and other structural
+ * punctuation; splicing a raw Figma `name` like `icon/chevron-right` into the
+ * angle-bracket position produces `<icon/chevron-right />` which parsers
+ * tokenise as the open tag `<icon` followed by `/chevron-right />` — broken
+ * output. `escapeAttr` is the wrong tool here (it handles `& " < >` via
+ * entity references which are themselves not valid JSX tag-name chars).
+ *
+ * Replaces structural / whitespace / quote characters that JSX cannot accept
+ * inside a tag-name token with `-`. Hot path on legal kebab/PascalCase names
+ * is a no-op. The cross-file `componentKeyToName` map carries names BEFORE
+ * normalisation per `extractor/components.ts:117-121`, so this defends the
+ * InstanceNode tag path where the raw Figma name survives.
+ *
+ * Belt-and-braces: callers should pair this with `emitTagNameIssueIfMutated`
+ * so the designer gets a surfaced hint when sanitisation actually fires.
+ */
+function sanitizeTagName(raw: string): string {
+  return raw.replace(/[/\s<>&"]+/g, '-')
+}
+
+/**
+ * CR-01 — Emit an info Issue when `sanitizeTagName` actually mutates the name.
+ * No-op when the sanitiser is a no-op (the hot path on legal names). Pushes
+ * `Omit<Issue, 'source'>` per D-50 — composer stamps `source: 'emitter'`.
+ */
+function emitTagNameIssueIfMutated(
+  rawName: string,
+  sanitized: string,
+  componentName: string,
+  issues: Array<Omit<Issue, 'source'>>,
+): void {
+  if (rawName === sanitized)
+    return
+  issues.push(info(
+    `tag name '${rawName}' on '${componentName}' contains JSX-unsafe characters; rendering as '${sanitized}' — consider renaming the layer`,
+    { componentName },
+  ))
+}
+
+/**
  * CR-02 — Escape for values inside a `a|b|c` pipe-joined attribute. Pipes
  * are STRUCTURAL separators in the schematic grammar (preserved from D8-25
  * for the `<Slot preferred="..." />` form); a value containing `|` would
@@ -431,7 +473,15 @@ function renderElementNode(
   issues: Array<Omit<Issue, 'source'>>,
   parentCollisions: Map<string, number>,
 ): string {
-  const tagName = resolveTagName(node.name, component.name, parentCollisions, issues)
+  const resolvedName = resolveTagName(node.name, component.name, parentCollisions, issues)
+  // CR-01 — Splicing a raw Figma name into the angle-bracket position requires
+  // JSX-safe characters; `escapeAttr` (the previous wrap here) handles `& " < >`
+  // via entity references but does NOT touch `/`, which appears in real Figma
+  // names like `icon/chevron-right`. Sanitise to a JSX-safe form and surface an
+  // info Issue when the sanitiser actually fires so designers can rename
+  // upstream.
+  const tagName = sanitizeTagName(resolvedName)
+  emitTagNameIssueIfMutated(resolvedName, tagName, component.name, issues)
   const visibilityAttrs = renderVisibilityAttrs(node)
   const layoutAttrs = renderLayoutAttrs(node.style)
   const tokenAttrs = renderTokenAttrs(node.tokens)
@@ -442,7 +492,7 @@ function renderElementNode(
 
   if (node.children.length === 0) {
     // D-30 atomic / leaf-element form.
-    return `${indent}<${escapeAttr(tagName)}${attrSpace} />`
+    return `${indent}<${tagName}${attrSpace} />`
   }
 
   // Open/close form — fresh collision scope for THIS node's children.
@@ -450,7 +500,7 @@ function renderElementNode(
   const childLines = node.children
     .map(c => renderNode(c, depth + 1, component, issues, childCollisions))
     .join('\n')
-  return `${indent}<${escapeAttr(tagName)}${attrSpace}>\n${childLines}\n${indent}</${escapeAttr(tagName)}>`
+  return `${indent}<${tagName}${attrSpace}>\n${childLines}\n${indent}</${tagName}>`
 }
 
 function renderTextNode(
@@ -487,8 +537,8 @@ function renderTextNode(
 function renderInstanceNode(
   node: InstanceNode,
   indent: string,
-  _component: SerializableComponent,
-  _issues: Array<Omit<Issue, 'source'>>,
+  component: SerializableComponent,
+  issues: Array<Omit<Issue, 'source'>>,
   _parentCollisions: Map<string, number>,
 ): string {
   // Instances are leaves (D-08 / D-30). Collision tracking is intentionally
@@ -518,9 +568,19 @@ function renderInstanceNode(
   //     unchanged; D8.3-01 verbose VARIANT-axis serialization slots into
   //     `propBound` automatically (Plan 03 emits VARIANT entries as string
   //     literals).
-  const tagName = node.boundProp !== undefined || node.componentName !== node.name
+  const rawTagName = node.boundProp !== undefined || node.componentName !== node.name
     ? node.name
     : node.componentName
+  // CR-01 — Both branches of the tag-name predicate can carry raw Figma names
+  // (e.g. `icon/chevron-right`). The `componentName` branch is especially
+  // exposed because the cross-file `componentKeyToName` map carries names
+  // BEFORE normalization per `extractor/components.ts:117-121`. Sanitise to a
+  // JSX-safe form so `<icon-chevron-right />` is emitted rather than the
+  // malformed `<icon/chevron-right />`. The `component-name="..."` identity
+  // attr (when present) still carries the verbatim name via `escapeAttr`, so
+  // round-trip lookups are preserved.
+  const tagName = sanitizeTagName(rawTagName)
+  emitTagNameIssueIfMutated(rawTagName, tagName, component.name, issues)
   const visibilityAttrs = renderVisibilityAttrs(node)
   const identityAttrs = renderIdentityAttrs(node)
   const bindingAttrs = renderInstanceBindingAttrs(node)
@@ -535,7 +595,7 @@ function renderInstanceNode(
     ...propBound,
   ]
   const attrSpace = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
-  return `${indent}<${escapeAttr(tagName)}${attrSpace} />`
+  return `${indent}<${tagName}${attrSpace} />`
 }
 
 /**
