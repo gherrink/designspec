@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
+status: verifying
 stopped_at: Completed 08.5-04-PLAN.md (Tokens compaction — atomic flat + variant-set no-info suppression)
-last_updated: "2026-05-16T10:44:58.374Z"
+last_updated: "2026-05-16T10:59:29.933Z"
 last_activity: 2026-05-16
 progress:
   total_phases: 14
-  completed_phases: 12
+  completed_phases: 13
   total_plans: 94
-  completed_plans: 93
-  percent: 99
+  completed_plans: 94
+  percent: 100
 ---
 
 # Project State
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 
 Phase: 08.5 (Lean MDX output — frontmatter as provenance, body as contract (ADR-0012)) — EXECUTING
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-05-16
 
-Progress: [██████████] 99%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -65,6 +65,7 @@ Progress: [██████████] 99%
 | Phase 08.5 P03 | 10m | 3 tasks | 13 files |
 | Phase 08.5 P04 | 10min | 2 tasks tasks | 11 files files |
 | Phase 08.5 P05 | ~6.5min | 3 tasks | 7 files |
+| Phase 08.5 P06 | 12m | 3 tasks tasks | 7 files files |
 
 ## Accumulated Context
 
@@ -93,6 +94,7 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - [Phase ?]: [Phase 08.5]: Plan 08.5-03: Body trim landed — ## Source body block + body/source.ts module + tests/body/source.test.ts DELETED (D8.5-11); section order codified in renderReferenceBlock JSDoc as Schematic → Variants → Props → Slots → Tokens → Notes (D8.5-04); #nodeId stripped from prop names via render-time-only name.replace(/#.*$/, '') in tables.ts:renderPropsTable (D8.5-07/D8.5-13) — IR retains the suffix for the IR JSON sidecar. Defensive schematic.ts:394/451/470 fixup NOT needed — unit-fixture grep returned 0 hits. WR-04 substring scan at compose.ts:336-411 UNTOUCHED (Pitfall 4). 249/249 mdx tests GREEN; round-trip parser stays GREEN with format:'legacy' (parser strips #nodeId idempotently).
 - [Phase ?]: Plan 08.5-04: D8.5-15 split into two atomic commits (Sub-A atomic flat + Sub-B variant-set no-info suppression) — clean bisect. tokenGrouping.ts + test DELETED. Set-equality on (property, tokenName, nodeName ?? '') triple-tuple keys (NOT deep-object equality, NOT JSON.stringify). Single-value axis carve-out (values.length < 2 exempt) preserves quick-260515-lzw byte-stability. Parser broadcast output AUTHORITATIVE when suppressedAxes non-empty — survivor-only cellKeys no longer linger in entries (fixes latent shadow bug). Per-fixture parser format selection — variant-set fixtures use 'lean', atomic stays 'legacy' until Plan 05.
 - [Phase ?]: Plan 08.5-05: 3-col Props table + interleaved sub-bullets + Cosmetic-A/B (D8.5-08, D8.5-14, D8.5-16) — break/resume blocks-array + flush() pattern; D8.5-14 whitespace-lock comment block in tables.ts + exact-string assertion in test 16; Cosmetic-B strict triple-conjunction preserves D8.4-08 INSTANCE_SWAP defaults; empty-blocks short-circuit guards against trailing-newline leak when every row is filtered; parser format flipped to constant 'lean' for the round-trip loop; 4 unit fixtures regenerated (single-button gets interleaved sub-bullet; avatar/distribution-card/section-dark-cta-card go 3-col text-only). 253/253 mdx tests GREEN; WR-04 substring scan untouched.
+- [Phase ?]: Plan 08.5-06: D8.5-12 root-tag override threaded through depth-0 renderNode only — rootTagOverride passed once from renderSchematic, never into recursion; CR-01 sanitizeTagName preserved on override path. 27/75 smoketest fixtures re-rooted on component.name; 48 byte-stable; 0 axis-named root tags anywhere. ADR-0012 NEW + ADR-0008 supersession markers + single-package MINOR changeset (7-bullet shape; no defensive migration treatment). Smoketest button.mdx = 135 lines (DEVIATION from ≤ 95; 414→135 ~67% reduction; surfaced in human-verify checkpoint).
 
 ### Roadmap Evolution
 
@@ -139,7 +141,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-16T10:44:52.029Z
+Last session: 2026-05-16T10:59:06.174Z
 Stopped at: Completed 08.5-04-PLAN.md (Tokens compaction — atomic flat + variant-set no-info suppression)
 Resume file: 
 None
