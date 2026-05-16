@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 08.5 context gathered (assumptions mode)
-last_updated: "2026-05-16T10:12:47.752Z"
+stopped_at: Completed 08.5-04-PLAN.md (Tokens compaction — atomic flat + variant-set no-info suppression)
+last_updated: "2026-05-16T10:32:30.016Z"
 last_activity: 2026-05-16
 progress:
   total_phases: 14
   completed_phases: 12
   total_plans: 94
-  completed_plans: 91
-  percent: 97
+  completed_plans: 92
+  percent: 98
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 ## Current Position
 
 Phase: 08.5 (Lean MDX output — frontmatter as provenance, body as contract (ADR-0012)) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-05-16
 
-Progress: [██████████] 97%
+Progress: [██████████] 98%
 
 ## Performance Metrics
 
@@ -63,6 +63,7 @@ Progress: [██████████] 97%
 | Phase 08.5 P01 | 15m | 3 tasks | 4 files |
 | Phase 08.5 P02 | 7m | - tasks | - files |
 | Phase 08.5 P03 | 10m | 3 tasks | 13 files |
+| Phase 08.5 P04 | 10min | 2 tasks tasks | 11 files files |
 
 ## Accumulated Context
 
@@ -89,6 +90,7 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - [Phase ?]: Plan 08.5-01: locked parseBody({format:legacy|lean}) test-only API surface; round-trip property test loops every IR fixture (11 single-component + 1 multi-component); helper test-only NOT exported; public-surface drift guard extended.
 - [Phase ?]: Plan 08.5-02: shrank MDX frontmatter to designspec.{schemaVersion, generator, source} + component.name (D8.5-01); generator is verbatim passthrough of source.designspecVersion (D8.5-09/D8.5-10); deriveComposition helper deleted; DESIGNSPEC_ORDER extended with generator (rank 1) between schemaVersion (0) and source (2); COMPONENT_ORDER kept inert per plan as zero-cost guard; all 7 unit fixtures regenerated with 10-line frontmatter; round-trip parse-body test stays GREEN with format:'legacy' (body unchanged).
 - [Phase ?]: [Phase 08.5]: Plan 08.5-03: Body trim landed — ## Source body block + body/source.ts module + tests/body/source.test.ts DELETED (D8.5-11); section order codified in renderReferenceBlock JSDoc as Schematic → Variants → Props → Slots → Tokens → Notes (D8.5-04); #nodeId stripped from prop names via render-time-only name.replace(/#.*$/, '') in tables.ts:renderPropsTable (D8.5-07/D8.5-13) — IR retains the suffix for the IR JSON sidecar. Defensive schematic.ts:394/451/470 fixup NOT needed — unit-fixture grep returned 0 hits. WR-04 substring scan at compose.ts:336-411 UNTOUCHED (Pitfall 4). 249/249 mdx tests GREEN; round-trip parser stays GREEN with format:'legacy' (parser strips #nodeId idempotently).
+- [Phase ?]: Plan 08.5-04: D8.5-15 split into two atomic commits (Sub-A atomic flat + Sub-B variant-set no-info suppression) — clean bisect. tokenGrouping.ts + test DELETED. Set-equality on (property, tokenName, nodeName ?? '') triple-tuple keys (NOT deep-object equality, NOT JSON.stringify). Single-value axis carve-out (values.length < 2 exempt) preserves quick-260515-lzw byte-stability. Parser broadcast output AUTHORITATIVE when suppressedAxes non-empty — survivor-only cellKeys no longer linger in entries (fixes latent shadow bug). Per-fixture parser format selection — variant-set fixtures use 'lean', atomic stays 'legacy' until Plan 05.
 
 ### Roadmap Evolution
 
@@ -135,7 +137,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-16T10:12:28.646Z
-Stopped at: Phase 08.5 context gathered (assumptions mode)
+Last session: 2026-05-16T10:32:30.007Z
+Stopped at: Completed 08.5-04-PLAN.md (Tokens compaction — atomic flat + variant-set no-info suppression)
 Resume file: 
 None
