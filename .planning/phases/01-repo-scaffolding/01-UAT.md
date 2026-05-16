@@ -45,7 +45,7 @@ blocked: 1
 ## Gaps
 
 - truth: "GitHub Actions matrix green on first PR — All 6 cells (ubuntu-latest, macos-latest, windows-latest × Node 22, 24) pass lint → typecheck → build → check-dist → test on GitHub Actions."
-  status: failed
+  status: fix_applied
   reason: "User reported: fail on pnpm install — Error: Multiple versions of pnpm specified: version 10.33.4 in the GitHub Action config with the key \"version\" and version pnpm@11.0.9 in the package.json with the key \"packageManager\". Remove one of these versions to avoid version mismatch errors like ERR_PNPM_BAD_PM_VERSION"
   severity: blocker
   test: 1
@@ -54,3 +54,5 @@ blocked: 1
     - ".github/workflows/ci.yml:29 — pnpm/action-setup@v6 version: 10.33.4"
     - ".github/workflows/release.yml:25 — pnpm/action-setup@v6 version: 10.33.4"
   missing: []
+  resolution: "Removed the `with: { version: 10.33.4 }` block from both workflows; pnpm/action-setup@v6 now reads the version from package.json#packageManager (single source of truth). Awaiting re-verification on next PR."
+  resolution_commit: pending
