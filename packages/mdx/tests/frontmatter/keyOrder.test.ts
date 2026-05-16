@@ -110,3 +110,27 @@ describe('phase 8 key-order extensions (D8-07, D8-09)', () => {
     expect(i('values:')).toBeLessThan(i('default:'))
   })
 })
+
+describe('phase 08.5 key-order extensions (D8.5-10)', () => {
+  it('test 1 — DESIGNSPEC_ORDER: generator ranks between schemaVersion and source (D8.5-10)', () => {
+    // schemaVersion (rank 0) < generator (rank 1) < source (rank 2)
+    expect(keyOrderComparator(pair('schemaVersion'), pair('generator'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('generator'), pair('source'))).toBeLessThan(0)
+    expect(keyOrderComparator(pair('schemaVersion'), pair('source'))).toBeLessThan(0)
+    // Symmetry / inverse direction
+    expect(keyOrderComparator(pair('generator'), pair('schemaVersion'))).toBeGreaterThan(0)
+    expect(keyOrderComparator(pair('source'), pair('generator'))).toBeGreaterThan(0)
+  })
+  it('test 2 — integration: yaml.stringify emits generator between schemaVersion and source', () => {
+    const yaml = stringify({
+      designspec: {
+        source: { fileId: 'x', fileVersion: 'y' },
+        generator: 'designspec@0.3.0',
+        schemaVersion: 1,
+      },
+    }, { sortMapEntries: keyOrderComparator, directives: false })
+    const i = (s: string) => yaml.indexOf(s)
+    expect(i('schemaVersion:')).toBeLessThan(i('generator:'))
+    expect(i('generator:')).toBeLessThan(i('source:'))
+  })
+})
