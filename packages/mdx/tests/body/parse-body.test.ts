@@ -6,16 +6,23 @@
  * fixtures consumed by `render.test.ts` plus the new `all-axes-no-info`
  * synthetic fixture authored in Task 1 plus the multi-component fixture).
  * For each fixture: render the Component to MDX via the production
- * `renderComponent` pipeline, then parse the body back with
- * `parseBody(..., { format: 'legacy' })` and assert deep equality against
- * the IR fixture's source fields.
+ * `renderComponent` pipeline, then parse the body back and assert deep
+ * equality against the IR fixture's source fields.
  *
- * Wave 1 strategy (Pitfall 6): `format: 'legacy'` matches the CURRENT
- * post-08.4 output shape (4-col Props table; `#nodeId`-bearing names;
- * `**Color**`/`**Other**` token group headers; `## Source` block present).
- * The parser strips `#nodeId` from prop names so legacy round-trip is
- * idempotent on lean (Determinism Invariant #8) — Waves 2-5 swap
- * `format: 'lean'` after the output shape trims and the test stays GREEN.
+ * Format-flag selection (Plan 08.5-04 sub-commit B / D8.5-15b data-contract
+ * resolution): variant-set fixtures whose rendered output may carry
+ * `*Tokens do not vary by \`A\`.*` suppression notes (those with populated
+ * per-cell `variants.entries[*].tokensUsed`) use `format: 'lean'` so the
+ * parser broadcasts the notes back across the suppressed axes' values.
+ * Atomic-path (variant-less, or variant-set with empty per-cell tokens)
+ * fixtures stay on `format: 'legacy'` until Plan 05 owns the full lean-flip
+ * for atomic-path Props/Tokens.
+ *
+ * Plan 01 / Wave 1 historic strategy (Pitfall 6): `format: 'legacy'`
+ * matched the CURRENT post-08.4 output shape (4-col Props table;
+ * `#nodeId`-bearing names; `**Color**`/`**Other**` token group headers;
+ * `## Source` block present). Waves 2-5 progressively swap to `'lean'`;
+ * this wave (4) flips the variant-set fixtures only.
  *
  * Variant-set fixtures (`multi-axis-button.ts`, `all-axes-no-info.ts`)
  * carry per-cell tokens in `variants.entries[*].tokensUsed` but the
@@ -133,6 +140,28 @@ function normalizeProps(props: Component['props']): Component['props'] {
   })
 }
 
+/**
+ * Plan 08.5-04 sub-commit B / D8.5-15b — per-fixture parse-format selection.
+ *
+ * Fixtures that hit the variant-set path with populated per-cell
+ * `tokensUsed` MAY render `*Tokens do not vary by \`A\`.*` notes (Plan 04
+ * Task 2 / no-info-axis suppression). The parser only broadcasts those
+ * notes on the `'lean'` branch — so any such fixture must use
+ * `format: 'lean'`. Atomic-path / empty-entries fixtures keep `'legacy'`
+ * until Plan 05 lands the full lean-flip for Props/atomic-Tokens.
+ *
+ * Predicate mirrors `compose.ts:renderTokensSection`'s `hasNestedEntries`:
+ *   `variants !== null && axes.length > 0 && entries[*].tokensUsed has any populated`.
+ */
+function selectParseFormat(c: Component): 'legacy' | 'lean' {
+  if (c.variants === null || c.variants.axes.length === 0)
+    return 'legacy'
+  const hasNestedTokens = Object.values(c.variants.entries).some(
+    e => (e.tokensUsed?.length ?? 0) > 0,
+  )
+  return hasNestedTokens ? 'lean' : 'legacy'
+}
+
 describe('round-trip body parser (D8.5-17 / D8.5-18 / ROADMAP #6)', () => {
   for (const [fixtureName, irFixture] of Object.entries(fixtures)) {
     it(`round-trips ${fixtureName} losslessly`, () => {
@@ -143,7 +172,7 @@ describe('round-trip body parser (D8.5-17 / D8.5-18 / ROADMAP #6)', () => {
         source: stripped.source,
         schemaVersion: 1,
       })
-      const parsed = parseBody(rendered.fileContent, { format: 'legacy' })
+      const parsed = parseBody(rendered.fileContent, { format: selectParseFormat(c) })
       // variants matrix shape preserved (entries restricted to token-bearing cells —
       // non-token fields like `description` aren't carried through the body).
       expect(parsed.variants).toEqual(expectedVariants(c))
@@ -165,7 +194,7 @@ describe('round-trip body parser (D8.5-17 / D8.5-18 / ROADMAP #6)', () => {
         source: stripped.source,
         schemaVersion: 1,
       })
-      const parsed = parseBody(rendered.fileContent, { format: 'legacy' })
+      const parsed = parseBody(rendered.fileContent, { format: selectParseFormat(c) })
       expect(parsed.variants).toEqual(expectedVariants(c))
       const expectedProps = normalizeProps(c.props.map(p => ({ ...p, name: p.name.replace(/#.*$/, '') })))
       expect(normalizeProps(parsed.props)).toEqual(expectedProps)
@@ -181,7 +210,10 @@ describe('round-trip body parser (D8.5-17 / D8.5-18 / ROADMAP #6)', () => {
       source: stripped.source,
       schemaVersion: 1,
     })
-    const parsed = parseBody(rendered.fileContent, { format: 'legacy' })
+    // All-axes-no-info is the canonical variant-set fixture with no-info
+    // axis suppression → MUST be parsed with format: 'lean' so the parser
+    // broadcasts `*Tokens do not vary by ...*` notes back across both axes.
+    const parsed = parseBody(rendered.fileContent, { format: 'lean' })
     // Both axes present with their original value arrays.
     expect(parsed.variants).not.toBeNull()
     expect(parsed.variants!.axes).toHaveLength(2)

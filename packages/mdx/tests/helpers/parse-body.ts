@@ -265,7 +265,15 @@ function parseTokensSection(
 ): ParsedTokensResult {
   if (lines === undefined)
     return { flat: [], perCellEntries: {}, suppressedAxes: [] }
-  const isVariantSet = lines.some(l => /^### .+=.+/.test(l))
+  const hasHeadings = lines.some(l => /^### .+=.+/.test(l))
+  // Plan 08.5-04 sub-commit B / D8.5-15b edge case: when ALL axes are
+  // no-info-suppressed, the renderer emits per-axis notes followed by a
+  // flat top-level bullet list — NO `### axis=value` headings at all.
+  // The parser must still capture suppressed-axis names so the caller can
+  // broadcast the flat tokens across every axis's value (lean only).
+  const hasSuppressionNotes = format === 'lean'
+    && lines.some(l => /^\*Tokens do not vary by `[^`]+`\.\*$/.test(l.trim()))
+  const isVariantSet = hasHeadings || hasSuppressionNotes
   const result: ParsedTokensResult = { flat: [], perCellEntries: {}, suppressedAxes: [] }
   if (!isVariantSet) {
     for (const line of lines) {
@@ -385,11 +393,19 @@ export function parseBody(mdx: string, opts?: ParseBodyOptions): ParseBodyResult
   let variants: VariantMatrix | null = null
   if (axes !== null && axes.length > 0) {
     const entries: VariantMatrix['entries'] = {}
-    for (const [cellKey, refs] of Object.entries(tokens.perCellEntries))
-      entries[cellKey] = { tokensUsed: refs }
     if (format === 'lean' && tokens.suppressedAxes.length > 0) {
+      // Broadcast output is AUTHORITATIVE — perCellEntries keys are the
+      // SURVIVING-axes-only cellKeys (e.g. `state=default`) and broadcasting
+      // expands them into full-axis cellKeys (`mode=light,state=default`,
+      // `mode=dark,state=default`). The pre-broadcast survivor keys must NOT
+      // linger in `entries` or they shadow the expanded ones (Plan 08.5-04
+      // Task 2 / D8.5-15b — caught by `all-axes-no-info` round-trip test).
       const broadcast = broadcastSuppressedAxes(tokens.perCellEntries, tokens.suppressedAxes, axes)
       for (const [cellKey, refs] of Object.entries(broadcast))
+        entries[cellKey] = { tokensUsed: refs }
+    }
+    else {
+      for (const [cellKey, refs] of Object.entries(tokens.perCellEntries))
         entries[cellKey] = { tokensUsed: refs }
     }
     variants = { axes, entries }

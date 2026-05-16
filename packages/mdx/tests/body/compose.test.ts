@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { composeBody } from '../../src/body/compose.js'
 import { DELIMITER_END, DELIMITER_START } from '../../src/body/delimiter.js'
 import { stripForEmit } from '../../src/frontmatter/stripForEmit.js'
+import { allAxesNoInfo } from '../fixtures/ir/all-axes-no-info.js'
+import { multiAxisButton } from '../fixtures/ir/multi-axis-button.js'
 import { singleButtonWithNotes } from '../fixtures/ir/single-button-with-notes.js'
 import { singleButtonWithoutNotes } from '../fixtures/ir/single-button-without-notes.js'
 import { singleButton } from '../fixtures/ir/single-button.js'
@@ -350,6 +352,202 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
       const slice = tokensSlice(r.body)
       expect(slice).not.toContain('**Other**')
       expect(slice).not.toContain('**Border**')
+    })
+  })
+
+  // ---------------------------------------------------------------------------
+  // Phase 08.5 / Plan 04 Task 2 (D8.5-03 / D8.5-15b) — variant-set Tokens
+  // section suppresses no-info axes; emits `*Tokens do not vary by \`A\`.*`
+  // notes BEFORE surviving headings, in axis-index order.
+  //
+  // Predicate uses set equality on `(property, tokenName, nodeName ?? '')`
+  // triple-tuple keys (NOT deep-object equality — Anti-pattern Avoidance,
+  // RESEARCH §3).
+  // ---------------------------------------------------------------------------
+  describe('variant-set Tokens no-info axis suppression (Plan 08.5-04 sub-commit B — D8.5-03 / D8.5-15b)', () => {
+    /** Slice the `## Tokens` section body (between `## Tokens` and the next `##`/end-delimiter). */
+    function tokensSlice(body: string): string {
+      const start = body.indexOf('## Tokens')
+      if (start === -1)
+        return ''
+      const rest = body.slice(start + '## Tokens'.length)
+      const nextH2 = rest.search(/\n## /)
+      const endDelim = rest.indexOf('<!-- designspec:reference:end -->')
+      const candidates = [nextH2, endDelim].filter(i => i !== -1)
+      const end = candidates.length > 0 ? Math.min(...candidates) : rest.length
+      return rest.slice(0, end)
+    }
+
+    it('test 30 — variant-set Tokens suppresses no-info axes (D8.5-03)', () => {
+      // Two-axis Component where `mode` is NO-INFO and `state` carries real
+      // information. For each value of state (default / hover), the set of
+      // (property, tokenName, nodeName ?? '') triples is IDENTICAL across
+      // mode={light, dark} — but DIFFERS across state={default, hover}.
+      const stripped = stripForEmit({
+        source: {
+          fileId: 'f',
+          fileName: 'f',
+          fileVersion: '1',
+          pulledAt: '2026-05-16T00:00:00.000Z',
+          designspecVersion: '0.0.0-test',
+        },
+        tokens: [],
+        components: [
+          {
+            id: 'mixed',
+            name: 'Mixed',
+            source: { figmaKey: 'k', figmaName: 'Mixed', nodeId: '0:1' },
+            props: [],
+            slots: [],
+            tokensUsed: [],
+            variants: {
+              axes: [
+                { name: 'mode', values: ['light', 'dark'] },
+                { name: 'state', values: ['default', 'hover'] },
+              ],
+              entries: {
+                // mode varies trivially: same triples across light/dark.
+                // state varies meaningfully: different bg across default/hover.
+                'mode=light,state=default': {
+                  tokensUsed: [{ property: 'background', tokenName: 'surface.base' }],
+                },
+                'mode=dark,state=default': {
+                  tokensUsed: [{ property: 'background', tokenName: 'surface.base' }],
+                },
+                'mode=light,state=hover': {
+                  tokensUsed: [{ property: 'background', tokenName: 'surface.hover' }],
+                },
+                'mode=dark,state=hover': {
+                  tokensUsed: [{ property: 'background', tokenName: 'surface.hover' }],
+                },
+              },
+            },
+            notes: [],
+            tree: { kind: 'element', id: '0:1', name: 'Mixed', children: [] },
+          },
+        ],
+      } as any)
+      const c = stripped.components[0]!
+      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
+      const slice = tokensSlice(r.body)
+      // mode is suppressed — note emitted.
+      expect(slice).toContain('*Tokens do not vary by `mode`.*')
+      // state survives — heading per state value emitted.
+      expect(slice).toMatch(/^### state=default$/m)
+      expect(slice).toMatch(/^### state=hover$/m)
+      // mode heading must NOT appear anywhere.
+      expect(slice).not.toMatch(/^### mode=light$/m)
+      expect(slice).not.toMatch(/^### mode=dark$/m)
+      // Note appears BEFORE the surviving headings.
+      const noteIdx = slice.indexOf('*Tokens do not vary by `mode`.*')
+      const firstHeadingIdx = slice.indexOf('### state=')
+      expect(noteIdx).toBeGreaterThan(-1)
+      expect(firstHeadingIdx).toBeGreaterThan(-1)
+      expect(noteIdx).toBeLessThan(firstHeadingIdx)
+    })
+
+    it('test 31 — all-axes-no-info degenerates to per-axis notes + flat list (D8.5-15 edge case)', () => {
+      const stripped = stripForEmit(allAxesNoInfo)
+      const c = stripped.components[0]!
+      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
+      const slice = tokensSlice(r.body)
+      // Both axes suppressed — two notes, in axis-index order (mode then density).
+      expect(slice).toContain('*Tokens do not vary by `mode`.*')
+      expect(slice).toContain('*Tokens do not vary by `density`.*')
+      const modeIdx = slice.indexOf('*Tokens do not vary by `mode`.*')
+      const densityIdx = slice.indexOf('*Tokens do not vary by `density`.*')
+      expect(modeIdx).toBeLessThan(densityIdx)
+      // No `### axis=value` headings whatsoever.
+      expect(slice).not.toMatch(/^### \w+=/m)
+      // Flat token bullet present (the union-dedup top-level ref).
+      expect(slice).toContain('- `background` → `surface.base`')
+      // Bullet appears AFTER both notes.
+      const bulletIdx = slice.indexOf('- `background` → `surface.base`')
+      expect(bulletIdx).toBeGreaterThan(densityIdx)
+    })
+
+    it('test 32 — multi-axis-button has zero no-info axes (counter-example)', () => {
+      const stripped = stripForEmit(multiAxisButton)
+      const c = stripped.components.find(cc => cc.name === 'Button')!
+      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
+      const slice = tokensSlice(r.body)
+      // No suppression note anywhere — every axis carries information.
+      expect(slice).not.toContain('*Tokens do not vary by')
+      // Surviving headings preserved.
+      expect(slice).toMatch(/^### variant=primary$/m)
+      expect(slice).toMatch(/^#### size=l$/m)
+      expect(slice).toMatch(/^##### state=hover$/m)
+    })
+
+    it('test 33 — no-info-axis notes emit in axis-index order BEFORE surviving headings (Determinism Invariant #5)', () => {
+      // Three-axis IR: axes[0]=A and axes[2]=C are no-info; axes[1]=B varies.
+      // For each value of B (b1/b2), set of triples is identical across all
+      // values of A (a1/a2) and C (c1/c2); but differs between b1 and b2.
+      // Build all 8 cells with identical tokens within each B partition.
+      const tokensB1 = [{ property: 'background', tokenName: 'surface.base' }]
+      const tokensB2 = [{ property: 'background', tokenName: 'surface.alt' }]
+      const entries: Record<string, { tokensUsed: typeof tokensB1 }> = {}
+      for (const a of ['a1', 'a2']) {
+        for (const b of ['b1', 'b2']) {
+          for (const c of ['c1', 'c2']) {
+            entries[`A=${a},B=${b},C=${c}`] = {
+              tokensUsed: b === 'b1' ? tokensB1 : tokensB2,
+            }
+          }
+        }
+      }
+      const stripped = stripForEmit({
+        source: {
+          fileId: 'f',
+          fileName: 'f',
+          fileVersion: '1',
+          pulledAt: '2026-05-16T00:00:00.000Z',
+          designspecVersion: '0.0.0-test',
+        },
+        tokens: [],
+        components: [
+          {
+            id: 'three',
+            name: 'ThreeAxis',
+            source: { figmaKey: 'k', figmaName: 'ThreeAxis', nodeId: '0:1' },
+            props: [],
+            slots: [],
+            tokensUsed: [],
+            variants: {
+              axes: [
+                { name: 'A', values: ['a1', 'a2'] },
+                { name: 'B', values: ['b1', 'b2'] },
+                { name: 'C', values: ['c1', 'c2'] },
+              ],
+              entries,
+            },
+            notes: [],
+            tree: { kind: 'element', id: '0:1', name: 'ThreeAxis', children: [] },
+          },
+        ],
+      } as any)
+      const c = stripped.components[0]!
+      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
+      const slice = tokensSlice(r.body)
+      const aIdx = slice.indexOf('*Tokens do not vary by `A`.*')
+      const cIdx = slice.indexOf('*Tokens do not vary by `C`.*')
+      const headingIdx = slice.indexOf('### B=')
+      expect(aIdx).toBeGreaterThan(-1)
+      expect(cIdx).toBeGreaterThan(-1)
+      expect(headingIdx).toBeGreaterThan(-1)
+      // Axis-index order: A (index 0) note before C (index 2) note.
+      expect(aIdx).toBeLessThan(cIdx)
+      // Both notes BEFORE the first surviving heading.
+      expect(cIdx).toBeLessThan(headingIdx)
+      // The B-axis heading uses `### B=...` (depth 3 at the top of the hierarchy
+      // — surviving axes are NOT promoted to higher heading depth than they
+      // would have been; the renderer's convention is `### + axisIdx`. Here B
+      // is the only surviving axis; it renders as `### B=...`.).
+      expect(slice).toMatch(/^### B=b1$/m)
+      expect(slice).toMatch(/^### B=b2$/m)
+      // No A or C headings.
+      expect(slice).not.toMatch(/^### A=/m)
+      expect(slice).not.toMatch(/^### C=/m)
     })
   })
 

@@ -178,7 +178,161 @@ function renderAxisLevel(
 }
 
 /**
- * D8-18 / Phase 08.5 D8.5-06 / D8.5-15a — Tokens section.
+ * Cartesian product helper — pure of inputs, deterministic order
+ * (matches input order). Returns an empty product `[[]]` for an empty input
+ * (so callers using a single outer loop work for the "no other axes" case).
+ * Project-internal — inline-fine per RESEARCH "Don't Hand-Roll" exception
+ * (single 7-line helper, no scope creep).
+ */
+function cartesian<T>(xs: readonly (readonly T[])[]): T[][] {
+  let acc: T[][] = [[]]
+  for (const list of xs) {
+    const next: T[][] = []
+    for (const prefix of acc) {
+      for (const v of list) next.push([...prefix, v])
+    }
+    acc = next
+  }
+  return acc
+}
+
+/**
+ * D8.5-03 / D8.5-15b — compute the set of no-info axes.
+ *
+ * Axis `a` is *no-info* iff for every cartesian tuple of the OTHER axes'
+ * values, the set of `(property, tokenName, nodeName ?? '')` triples is
+ * identical across all values of axis `a`. Equality is **set equality on
+ * stable string-keyed triples** — NOT deep-object equality (Anti-pattern
+ * Avoidance, RESEARCH §3).
+ *
+ * Triple key encoding: `${property}\x00${tokenName}\x00${nodeName ?? ''}` —
+ * null-byte separator is JS-safe (strings allow `\x00`; no externalization).
+ *
+ * cellKey reconstruction mirrors `renderAxisLevel`'s leaf-side `.join(',')`
+ * encoding (axes-index order, `${axis.name}=${value}`). Drift between the
+ * predicate's encoding and the renderer's would silently make every axis
+ * look "no-info" (entries lookup always returning `undefined`).
+ *
+ * Purity (D-53): no Date.now, no random, no FS. Iteration order is insertion
+ * order for Set / Map — safe.
+ */
+function computeNoInfoAxes(
+  axes: NonNullable<SerializableComponent['variants']>['axes'],
+  entries: NonNullable<SerializableComponent['variants']>['entries'],
+): Set<number> {
+  const noInfo = new Set<number>()
+  for (let a = 0; a < axes.length; a++) {
+    // Single-value axes are trivially "identical across all values" by the
+    // strict predicate but suppressing them hides the axis from the heading
+    // hierarchy entirely — there's no information GAIN from a suppression
+    // note when there was no informational STRUCTURE to compress. Skip.
+    // This also preserves byte-stability of the single-state fixtures in
+    // the existing test suite (quick-260515-lzw test 25 et al.).
+    if (axes[a]!.values.length < 2)
+      continue
+    const otherIdx = axes.map((_, i) => i).filter(i => i !== a)
+    const otherValues = otherIdx.map(i => axes[i]!.values)
+    // Cartesian of OTHER axes' values; empty when axes.length === 1 → [[]].
+    const otherTuples = cartesian(otherValues)
+    let allTuplesNoInfo = true
+    for (const otherTuple of otherTuples) {
+      // For this combination of OTHER axes' values, build the triple-set for
+      // every value of axis a. Set equality (NOT deep-object) on stable
+      // string keys.
+      const setsForA: Array<Set<string>> = []
+      for (const vA of axes[a]!.values) {
+        // Reconstruct cellKey by mirroring renderAxisLevel:161's encoding
+        // — axes-index order, `${name}=${value}` segments joined by `,`.
+        const segments: string[] = []
+        let otherCursor = 0
+        for (let i = 0; i < axes.length; i++) {
+          const name = axes[i]!.name
+          const value = i === a ? vA : otherTuple[otherCursor++]!
+          segments.push(`${name}=${value}`)
+        }
+        const cellKey = segments.join(',')
+        const refs = entries[cellKey]?.tokensUsed ?? []
+        const tripleSet = new Set<string>()
+        for (const r of refs)
+          tripleSet.add(`${r.property}\x00${r.tokenName}\x00${r.nodeName ?? ''}`)
+        setsForA.push(tripleSet)
+      }
+      // Set equality across all values of axis a.
+      const first = setsForA[0]!
+      const equal = setsForA.every((s) => {
+        if (s.size !== first.size)
+          return false
+        for (const k of s) {
+          if (!first.has(k))
+            return false
+        }
+        return true
+      })
+      if (!equal) {
+        allTuplesNoInfo = false
+        break
+      }
+    }
+    if (allTuplesNoInfo)
+      noInfo.add(a)
+  }
+  return noInfo
+}
+
+/**
+ * D8.5-15b — build a synthesised entries map keyed by SURVIVING axes only.
+ *
+ * For each surviving cellKey (cartesian of surviving axes' values), pick a
+ * canonical value of every suppressed axis (the first declared value,
+ * `axes[i].values[0]`) — by the no-info predicate, the triple-set is
+ * identical across all values of every suppressed axis, so any
+ * representative tuple yields the same tokensUsed.
+ *
+ * The synthesised map is then consumed by `renderAxisLevel` driven by the
+ * surviving axes alone; the renderer remains unchanged.
+ */
+function buildSurvivingEntries(
+  axes: NonNullable<SerializableComponent['variants']>['axes'],
+  entries: NonNullable<SerializableComponent['variants']>['entries'],
+  noInfoAxes: Set<number>,
+): NonNullable<SerializableComponent['variants']>['entries'] {
+  const survivingAxes = axes.filter((_, i) => !noInfoAxes.has(i))
+  if (survivingAxes.length === 0)
+    return {}
+  const survivingValueLists = survivingAxes.map(a => a.values)
+  const tuples = cartesian(survivingValueLists)
+  const out: NonNullable<SerializableComponent['variants']>['entries'] = {}
+  for (const tuple of tuples) {
+    // Reconstruct the FULL cellKey by interleaving each suppressed axis's
+    // canonical first value at its original axis-index position. Build the
+    // SURVIVING cellKey (consumed by renderAxisLevel) in survivingAxes-index
+    // order.
+    const fullSegments: string[] = []
+    let tupleCursor = 0
+    const survivingSegments: string[] = []
+    for (let i = 0; i < axes.length; i++) {
+      const name = axes[i]!.name
+      if (noInfoAxes.has(i)) {
+        // Pick the first declared value as the canonical representative.
+        fullSegments.push(`${name}=${axes[i]!.values[0]}`)
+      }
+      else {
+        const value = tuple[tupleCursor++]!
+        fullSegments.push(`${name}=${value}`)
+        survivingSegments.push(`${name}=${value}`)
+      }
+    }
+    const fullKey = fullSegments.join(',')
+    const survivingKey = survivingSegments.join(',')
+    const cellTokens = entries[fullKey]?.tokensUsed
+    if (cellTokens !== undefined && cellTokens.length > 0)
+      out[survivingKey] = { tokensUsed: cellTokens }
+  }
+  return out
+}
+
+/**
+ * D8-18 / Phase 08.5 D8.5-06 / D8.5-15a / D8.5-15b — Tokens section.
  *
  * Two paths:
  *  - **Atomic / variant-less (or variant-set with empty per-cell entries):**
@@ -186,7 +340,12 @@ function renderAxisLevel(
  *    `(property, tokenName, nodeName ?? '')`. No first-segment group headers
  *    — the legacy bucketing module has been deleted.
  *  - **Variant-set with populated per-cell entries (quick-260515-h0l):**
- *    nested-by-axis layout via `renderAxisLevel`.
+ *    nested-by-axis layout via `renderAxisLevel`, preceded by a pre-pass that
+ *    filters out *no-info* axes (D8.5-03 / D8.5-15b) and emits
+ *    `*Tokens do not vary by \`A\`.*` once per suppressed axis BEFORE the
+ *    surviving headings, in axis-index order (Determinism Invariant #5).
+ *    When ALL axes are no-info, output degenerates to per-axis notes + flat
+ *    top-level token list (no headings).
  *
  * Returns the section body WITHOUT the `## Tokens` heading — the caller
  * wraps with the heading.
@@ -203,8 +362,34 @@ function renderTokensSection(component: SerializableComponent): string {
     return component.tokensUsed.map(formatTokenBullet).join('\n')
   }
 
-  // Variant-set path (quick-260515-h0l): nested-by-axis.
-  return renderAxisLevel(variants.axes, variants.entries, 0, [])
+  // Variant-set path — D8.5-03 / D8.5-15b no-info-axis suppression.
+  // computeNoInfoAxes uses set equality on (property, tokenName, nodeName ?? '')
+  // triples — NOT deep-object equality (Anti-pattern Avoidance).
+  const noInfoAxes = computeNoInfoAxes(variants.axes, variants.entries)
+  // Notes BEFORE headings, axis-index order (Determinism Invariant #5).
+  const noInfoNotes: string[] = []
+  for (let i = 0; i < variants.axes.length; i++) {
+    if (noInfoAxes.has(i))
+      noInfoNotes.push(`*Tokens do not vary by \`${variants.axes[i]!.name}\`.*`)
+  }
+  const notesBlock = noInfoNotes.join('\n')
+
+  const survivingAxes = variants.axes.filter((_, i) => !noInfoAxes.has(i))
+  if (survivingAxes.length === 0) {
+    // Degenerate case (all-axes-no-info): notes + flat top-level token list.
+    const bullets = component.tokensUsed.map(formatTokenBullet).join('\n')
+    return bullets.length > 0 ? `${notesBlock}\n\n${bullets}` : notesBlock
+  }
+
+  const survivingEntries = buildSurvivingEntries(
+    variants.axes,
+    variants.entries,
+    noInfoAxes,
+  )
+  const nested = renderAxisLevel(survivingAxes, survivingEntries, 0, [])
+  if (noInfoNotes.length === 0)
+    return nested
+  return `${notesBlock}\n\n${nested}`
 }
 
 /**
