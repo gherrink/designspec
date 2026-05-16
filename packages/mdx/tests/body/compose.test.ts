@@ -106,19 +106,22 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
     expect(reservedWarn?.severity).toBe('warn')
     expect(reservedWarn?.location?.componentName).toBe('Button')
   })
-  it('test 8 — empty component still emits delimited block with ## Source (always-renders rule)', () => {
+  it('test 8 — empty component still emits delimited block; no ## Source (D8.5-11)', () => {
     const r = composeBody({ component: empty, source: stripped.source, schemaVersion: 1 })
     expect(r.body).toContain(DELIMITER_START)
     expect(r.body).toContain(DELIMITER_END)
-    // No variants / props / slots / tokens / notes sections.
+    // No variants / props / slots / tokens / notes / source sections.
     expect(r.body).not.toContain('## Variants')
     expect(r.body).not.toContain('## Props')
     expect(r.body).not.toContain('## Slots')
     expect(r.body).not.toContain('## Tokens')
     expect(r.body).not.toContain('## Notes')
-    // But Schematic + Source ALWAYS render (D8-12).
+    // Phase 08.5 D8.5-11: `## Source` block REMOVED from body entirely;
+    // provenance moved to frontmatter (`designspec.generator` + source block).
+    expect(r.body).not.toContain('## Source')
+    // ## Schematic ALWAYS renders (D8-12) — atomic empty-children root yields
+    // a single self-closing tag.
     expect(r.body).toContain('## Schematic')
-    expect(r.body).toContain('## Source')
   })
   it('test 9 — return shape', () => {
     const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
@@ -128,7 +131,7 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
     for (const i of r.issues)
       expect((i as unknown as Record<string, unknown>).source).toBeUndefined()
   })
-  it('test 10 — reference block ordering: Schematic → Variants → Props → Slots → Tokens → Notes → Source (D8-12)', () => {
+  it('test 10 — reference block ordering: Schematic → Variants → Props → Slots → Tokens → Notes (D8.5-04 / D8.5-11)', () => {
     const r2 = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
     const idx = (s: string) => r2.body.indexOf(s)
     const schematicIdx = idx('## Schematic')
@@ -137,36 +140,34 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
     const slotsIdx = idx('## Slots')
     const tokensIdx = idx('## Tokens')
     const notesIdx = idx('## Notes')
-    const sourceIdx = idx('## Source')
     // All sections present in the single-button fixture (it has variants /
-    // props / slots / tokens / notes).
+    // props / slots / tokens / notes). `## Source` removed per D8.5-11.
     expect(schematicIdx).toBeGreaterThan(-1)
     expect(variantsIdx).toBeGreaterThan(-1)
     expect(propsIdx).toBeGreaterThan(-1)
     expect(slotsIdx).toBeGreaterThan(-1)
     expect(tokensIdx).toBeGreaterThan(-1)
     expect(notesIdx).toBeGreaterThan(-1)
-    expect(sourceIdx).toBeGreaterThan(-1)
-    // Strict order.
+    expect(r2.body).not.toContain('## Source')
+    // Strict order — sequence ends at `## Notes`.
     expect(schematicIdx).toBeLessThan(variantsIdx)
     expect(variantsIdx).toBeLessThan(propsIdx)
     expect(propsIdx).toBeLessThan(slotsIdx)
     expect(slotsIdx).toBeLessThan(tokensIdx)
     expect(tokensIdx).toBeLessThan(notesIdx)
-    expect(notesIdx).toBeLessThan(sourceIdx)
   })
-  it('test 11 — ## H2 heading emitted for every non-empty section (D8-12)', () => {
+  it('test 11 — no ## Source section in body (D8.5-11); every other non-empty section heading still emits', () => {
     const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
-    // Every non-empty section heading must appear.
+    // Every non-empty section heading must appear except `## Source` (D8.5-11).
     expect(r.body).toMatch(/^## Schematic$/m)
     expect(r.body).toMatch(/^## Variants$/m)
     expect(r.body).toMatch(/^## Props$/m)
     expect(r.body).toMatch(/^## Slots$/m)
     expect(r.body).toMatch(/^## Tokens$/m)
     expect(r.body).toMatch(/^## Notes$/m)
-    expect(r.body).toMatch(/^## Source$/m)
+    expect(r.body).not.toMatch(/^## Source$/m)
   })
-  it('test 12 — omit-empty body: empty slots → no ## Slots heading (D8-12)', () => {
+  it('test 12 — omit-empty body: empty slots → no ## Slots heading (D8-12 / D8.5-11)', () => {
     // stripNoNotes fixture has props=[], slots=[], tokens=[], variants populated, notes=[].
     const r = composeBody({
       component: stripNoNotes,
@@ -179,17 +180,22 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
     expect(r.body).not.toContain('## Notes')
     // ## Variants is non-empty in this fixture so it renders.
     expect(r.body).toContain('## Variants')
-    // ## Schematic + ## Source always render.
+    // ## Schematic always renders. `## Source` removed per D8.5-11.
     expect(r.body).toContain('## Schematic')
-    expect(r.body).toContain('## Source')
+    expect(r.body).not.toContain('## Source')
   })
-  it('test 13 — schematic fenced as ```xml + ## Source last bullet (D8-16 / D8-19)', () => {
+  it('test 13 — schematic fenced as ```xml; body no longer carries `Generated by` (Wave 2 moved it to FM; D8.5-11 drops the block)', () => {
     const r = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
     // Fenced xml block exists.
     expect(r.body).toContain('```xml')
     expect(r.body).toContain('```\n')
-    // Source 3-bullet block — designspecVersion + schemaVersion bullet present.
-    expect(r.body).toMatch(/Generated by `designspec` v0\.1\.0, schema v1/)
+    // Phase 08.5 D8.5-09/D8.5-11: the `Generated by ...` line was the third
+    // bullet of `## Source`; Wave 2 moved provenance to the frontmatter
+    // `designspec.generator` key, and Wave 3 dropped the body block entirely.
+    // WR-04 substring scan stays intact (covered by tests 14-26 below);
+    // delivery body fields (slot / variant / prop / token names + values) still
+    // flow into the delimited region via tables/schematic renderers.
+    expect(r.body).not.toMatch(/Generated by `designspec`/)
   })
 
   // quick-260515-lzw — TokenReference.nodeName parenthesized bullet format.

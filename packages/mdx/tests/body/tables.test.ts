@@ -121,4 +121,30 @@ describe('table renderers (D8-13 / D8-15)', () => {
     }])
     expect(out.trimEnd().split('\n').length).toBe(3) // header + sep + 1 row
   })
+
+  // -------------------------------------------------------------------------
+  // Phase 08.5 D8.5-07 / D8.5-13 — props table prop names are BARE.
+  //
+  // Figma-style `#<nodeId>` suffixes (e.g. `icon-leading-instance#39:111`) are
+  // retained on `Prop.name` in the IR (so the IR JSON sidecar carries them)
+  // but stripped at render time only — the body's `## Props` table emits a
+  // bare prop name. Idempotent on already-bare names (Determinism Invariant
+  // #8): the same render-time strip produces the same bytes on every run.
+  // -------------------------------------------------------------------------
+  it('test 13 — props table prop names are bare; #nodeId stripped (D8.5-07 / D8.5-13)', () => {
+    const out = renderPropsTable([
+      { kind: 'instanceSwap', name: 'icon-leading-instance#39:111', default: 'icon/chevron-right', allowedComponents: [] },
+    ])
+    // Render-time strip: bare prop name appears, suffix is absent.
+    expect(out).toContain('| icon-leading-instance | instanceSwap | icon/chevron-right')
+    expect(out).not.toContain('#39:111')
+  })
+  it('test 14 — #nodeId strip is idempotent on already-bare name (Determinism Invariant #8)', () => {
+    const out = renderPropsTable([
+      { kind: 'text', name: 'plain-name', default: 'value' },
+    ])
+    // Bare name renders unchanged — strip is a no-op (idempotent).
+    expect(out).toContain('| plain-name |')
+    expect(out).toContain('| plain-name | text | value |')
+  })
 })
