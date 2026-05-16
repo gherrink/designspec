@@ -48,41 +48,42 @@ describe('table renderers (D8-13 / D8-15)', () => {
   it('test 4 — props empty', () => {
     expect(renderPropsTable([])).toBe('')
   })
-  it('test 5 — props with all three kinds emit 4-column table (D8-15)', () => {
+  it('test 5 — props with all three kinds emit 3-column table; instanceSwap with allowed surfaces interleaved sub-bullet (D8.5-08, D8.5-14)', () => {
     const out = renderPropsTable([
       { kind: 'boolean', name: 'disabled', default: false },
       { kind: 'text', name: 'label', default: 'Click me' },
       { kind: 'instanceSwap', name: 'icon', allowedComponents: ['IconStar', 'IconArrow'] },
     ])
-    expect(out).toContain('| name | kind | default | allowed |')
-    expect(out).toContain('| --- | --- | --- | --- |')
-    // boolean: default value, allowed em-dash.
-    expect(out).toContain('| disabled | boolean | false | — |')
-    // text: default value, allowed em-dash.
-    expect(out).toContain('| label | text | Click me | — |')
-    // instanceSwap: default em-dash, allowed comma-joined.
-    expect(out).toContain('| icon | instanceSwap | — | IconStar, IconArrow |')
+    // 3-col header — no `allowed` column.
+    expect(out).toContain('| name | kind | default |')
+    expect(out).toContain('| --- | --- | --- |')
+    expect(out).not.toContain('| name | kind | default | allowed |')
+    // boolean row — no trailing allowed cell.
+    expect(out).toContain('| disabled | boolean | false |')
+    expect(out).not.toContain('| disabled | boolean | false | — |')
+    // text row — no trailing allowed cell.
+    expect(out).toContain('| label | text | Click me |')
+    expect(out).not.toContain('| label | text | Click me | — |')
+    // instanceSwap row — no inline allowed cell; em-dash for absent default.
+    expect(out).toContain('| icon | instanceSwap | — |')
+    expect(out).not.toContain('| icon | instanceSwap | — | IconStar, IconArrow |')
+    // Interleaved sub-bullet appears below the broken sub-table.
+    expect(out).toContain('- allowed: IconStar, IconArrow')
   })
   // -------------------------------------------------------------------------
   // D8.4-08 — instanceSwap Prop `default` cell projection in the Props table.
-  //
-  // Mirrors the variants-table conditional at line 56 (`a.default !== undefined
-  // ? escapeCell(a.default) : EM_DASH`). When the IR carries
-  // `Prop.instanceSwap.default`, the props table's default cell shows the
-  // resolved component name (e.g. `icon/chevron-right`) instead of the
-  // em-dash fallback.
+  // Updated for D8.5-08 / D8.5-16 Cosmetic-B: the 3-col table drops the
+  // `allowed` column; rows that carry a default OR non-empty
+  // `allowedComponents` are KEPT (triple-conjunction Cosmetic-B does NOT
+  // suppress them).
   // -------------------------------------------------------------------------
   it('d8.4-08: instanceSwap Prop with default renders default cell (not em-dash) in props table', () => {
     const out = renderPropsTable([
       { kind: 'instanceSwap', name: 'icon', default: 'icon/chevron-right', allowedComponents: [] },
     ])
-    expect(out).toContain('| icon | instanceSwap | icon/chevron-right | — |')
-  })
-  it('d8.4-08: instanceSwap Prop without default keeps em-dash in default cell (regression)', () => {
-    const out = renderPropsTable([
-      { kind: 'instanceSwap', name: 'icon', allowedComponents: [] },
-    ])
-    expect(out).toContain('| icon | instanceSwap | — | — |')
+    // 3-col row with default cell populated; no inline allowed cell.
+    expect(out).toContain('| icon | instanceSwap | icon/chevron-right |')
+    expect(out).not.toContain('| icon | instanceSwap | icon/chevron-right | — |')
   })
   it('test 6 — slots empty', () => {
     expect(renderSlotsTable([])).toBe('')
@@ -146,5 +147,117 @@ describe('table renderers (D8-13 / D8-15)', () => {
     // Bare name renders unchanged — strip is a no-op (idempotent).
     expect(out).toContain('| plain-name |')
     expect(out).toContain('| plain-name | text | value |')
+  })
+
+  // -------------------------------------------------------------------------
+  // Phase 08.5 D8.5-08 / D8.5-14 / D8.5-16 — Props table reshape: 3-col + interleaved
+  // `- allowed: ...` sub-bullets between broken sub-tables + Cosmetic-A/B.
+  //
+  // D8.5-14 whitespace lock (exact-string assertion in test 16): sub-bullet
+  // shape is `- allowed: a, b` (hyphen, space, the word `allowed`, colon,
+  // single space, comma-space separator between items). One blank line BEFORE
+  // and AFTER the bullet. Fresh `| name | kind | default |` / `| --- | --- |
+  // --- |` header for the next sub-table. Inter-block separator is `\n\n`
+  // (one blank line) produced by the `blocks.join('\n\n')` discipline.
+  // -------------------------------------------------------------------------
+  it('test 15 — props table is 3-column, allowed column dropped (D8.5-08)', () => {
+    const out = renderPropsTable([
+      { kind: 'boolean', name: 'disabled', default: false },
+      { kind: 'text', name: 'label', default: 'Click me' },
+      { kind: 'instanceSwap', name: 'icon', default: 'icon/chevron-right', allowedComponents: ['IconStar', 'IconArrow'] },
+    ])
+    // 3-col header only (NO `| allowed |`).
+    expect(out).toContain('| name | kind | default |')
+    expect(out).toContain('| --- | --- | --- |')
+    expect(out).not.toMatch(/\| name \| kind \| default \| allowed \|/)
+    expect(out).not.toMatch(/\| --- \| --- \| --- \| --- \|/)
+  })
+
+  it('test 16 — instanceSwap row with non-empty allowedComponents emits interleaved sub-bullet; whitespace LOCKED (D8.5-14)', () => {
+    const out = renderPropsTable([
+      { kind: 'text', name: 'label', default: 'Click me' },
+      { kind: 'instanceSwap', name: 'icon-leading-instance', default: 'icon/chevron-right', allowedComponents: ['icon/chevron-right', 'icon/check'] },
+      { kind: 'boolean', name: 'disabled', default: false },
+    ])
+    // EXACT-STRING WHITESPACE LOCK (D8.5-14):
+    //   - Sub-table-A: header + row for `label` and `icon-leading-instance`.
+    //   - Blank line.
+    //   - Sub-bullet: `- allowed: icon/chevron-right, icon/check`.
+    //   - Blank line.
+    //   - Sub-table-B: fresh header + row for `disabled`.
+    //   - Trailing newline.
+    const expected = [
+      '| name | kind | default |',
+      '| --- | --- | --- |',
+      '| label | text | Click me |',
+      '| icon-leading-instance | instanceSwap | icon/chevron-right |',
+      '',
+      '- allowed: icon/chevron-right, icon/check',
+      '',
+      '| name | kind | default |',
+      '| --- | --- | --- |',
+      '| disabled | boolean | false |',
+      '',
+    ].join('\n')
+    expect(out).toBe(expected)
+  })
+
+  it('test 17 — Cosmetic-A: text-row trailing whitespace stripped from default cell (D8.5-16)', () => {
+    const out = renderPropsTable([
+      { kind: 'text', name: 'price', default: '3.150€ ' }, // trailing space
+    ])
+    // The rendered cell shows the trimmed value — no trailing space before the pipe.
+    expect(out).toContain('| price | text | 3.150€ |')
+    // Negative: the un-trimmed (`3.150€  |` with double space) shape must NOT appear.
+    expect(out).not.toContain('| price | text | 3.150€  |')
+  })
+
+  it('test 18 — Cosmetic-B: skip instanceSwap row with empty allowedComponents AND no default (D8.5-16)', () => {
+    const out = renderPropsTable([
+      { kind: 'instanceSwap', name: 'icon', allowedComponents: [] },
+    ])
+    // Strict triple-conjunction suppression: the row + table + sub-bullet are gone.
+    expect(out).toBe('')
+    expect(out).not.toContain('| icon | instanceSwap |')
+  })
+
+  it('test 19 — Cosmetic-B inverse: KEEP instanceSwap row with allowedComponents (no default) (D8.5-16)', () => {
+    const out = renderPropsTable([
+      { kind: 'instanceSwap', name: 'icon', allowedComponents: ['IconStar'] },
+    ])
+    // Row present with em-dash default; sub-bullet follows.
+    expect(out).toContain('| icon | instanceSwap | — |')
+    expect(out).toContain('- allowed: IconStar')
+  })
+
+  it('test 20 — Cosmetic-B inverse: KEEP instanceSwap row with resolved default (no allowedComponents) (D8.4-08 carry-over)', () => {
+    const out = renderPropsTable([
+      { kind: 'instanceSwap', name: 'icon', default: 'icon/chevron-right', allowedComponents: [] },
+    ])
+    // Phase 08.4 INSTANCE_SWAP-resolved default rows SURVIVE the Cosmetic-B filter.
+    expect(out).toContain('| icon | instanceSwap | icon/chevron-right |')
+    // No sub-bullet because allowedComponents is empty.
+    expect(out).not.toContain('- allowed:')
+  })
+
+  it('test 21 — multiple consecutive instanceSwap-with-allowed rows produce stacked sub-tables (D8.5-14)', () => {
+    const out = renderPropsTable([
+      { kind: 'instanceSwap', name: 'icon-a', default: 'icon/a', allowedComponents: ['a'] },
+      { kind: 'instanceSwap', name: 'icon-b', default: 'icon/b', allowedComponents: ['b'] },
+    ])
+    // Two sub-bullets, in row order.
+    expect(out).toContain('- allowed: a')
+    expect(out).toContain('- allowed: b')
+    // Ordering: row-A < sub-bullet-A < row-B < sub-bullet-B.
+    const idxRowA = out.indexOf('| icon-a |')
+    const idxAllowedA = out.indexOf('- allowed: a')
+    const idxRowB = out.indexOf('| icon-b |')
+    const idxAllowedB = out.indexOf('- allowed: b')
+    expect(idxRowA).toBeLessThan(idxAllowedA)
+    expect(idxAllowedA).toBeLessThan(idxRowB)
+    expect(idxRowB).toBeLessThan(idxAllowedB)
+    // Fresh header appears between sub-bullet-A and row-B (table break + resume).
+    const headerCount = (out.match(/\| name \| kind \| default \|/g) ?? []).length
+    expect(headerCount).toBe(2)
   })
 })
