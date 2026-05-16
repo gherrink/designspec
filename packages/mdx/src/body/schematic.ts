@@ -1,13 +1,17 @@
 /**
  * renderSchematic — pure deterministic tree walker for the `## Schematic`
  * body section (Phase 08.2 / ADR-0010 D10-08, supersedes ADR-0008
- * D8-20..D8-26).
+ * D8-20..D8-26; extended Phase 08.3 / RESEARCH Q1+Q3 / D8.3-04, D8.3-07..10).
  *
  * Walks `component.tree` (a discriminated union over `kind`) and emits the
  * depth-indented self-closing / open-close form per D10-08 + D-23. Plan 04
  * (D-22..D-30, D-33, D-45) owns the rewrite from the legacy flat-XML
- * serializer; see `.planning/phases/08.2-.../08.2-04-PLAN.md` for the locked
- * decision IDs cited inline below.
+ * serializer; Phase 08.3 Plan 04 layered on four new attr categories
+ * (`visible-when`, `component-name`, `main-component`, `characters`), the
+ * InstanceNode tag-name rule (RESEARCH Q1), and a strict InstanceNode token
+ * drop (D8.3-04). See `.planning/phases/08.2-...` and
+ * `.planning/phases/08.3-instance-component-properties-extraction/` for the
+ * locked decision IDs cited inline below.
  *
  * Walker rules (D-23 / D10-08):
  *   - Indent = `2 * depth` spaces; the root is depth 0.
@@ -15,31 +19,46 @@
  *   - Open/close `<Foo ..>\\n{children}\\n{indent}</Foo>` form otherwise.
  *   - Trailing newline inside the fence: EXACTLY one (D-23).
  *
- * Attribute order on every tag (D-24, fixed for determinism):
- *   1. Layout attributes — D10-06 key order: flow, gap, padding, align,
- *      justify, radius, size. Composite keys (padding, size) follow the
- *      D-24 composite-serialization rule (see `renderPaddingAttr` /
- *      `renderSizeAttr`).
- *   2. Token-bound attributes — alphabetical by `property`.
- *   3. Prop-bound attributes (literal overrides on InstanceNodes) —
- *      alphabetical by override key.
- *   4. Instance forwards (`{ prop: ... }` overrides on InstanceNodes) —
- *      alphabetical by override key.
+ * Per-kind attribute order (D-24 + Phase 08.3 D8.3-10 / RESEARCH Q3,
+ * fixed for determinism — see the inline comment block at the head of
+ * `renderInstanceNode` for the canonical InstanceNode order and the per-node
+ * `renderXxxNode` bodies for the other three kinds):
+ *   - ElementNode → visibility → layout → tokens.
+ *       Layout = D10-06 key order: flow, gap, padding, align, justify,
+ *       radius, size (composite keys follow the D-24 composite-serialization
+ *       rule — see `renderPaddingAttrs` / `renderSizeAttrs`).
+ *       Tokens = alphabetical by `property`.
+ *   - InstanceNode → visibility → identity (component-name) → bindings
+ *       (main-component first, then override forwards alphabetical) →
+ *       literal overrides alphabetical. Per D8.3-04 `node.tokens` is
+ *       DROPPED — see comment block at the head of `renderInstanceNode`.
+ *       Per RESEARCH Q1 the tag IS the `componentName` unless `boundProp`
+ *       is set OR `node.name !== node.componentName`, in which case the
+ *       tag is the LAYER name and `component-name="..."` disambiguates.
+ *   - TextNode → visibility → characters binding → body content.
+ *       Per D8.3-09 `characters={prop}` is an ATTR and coexists with
+ *       literal body content (RESEARCH A3 — supersedes the legacy
+ *       `<Text>{prop}</Text>` child-placeholder form). Body escape via
+ *       D-26 (see below).
+ *   - SlotNode → visibility → name → preferred → default.
+ *       Preserves D8-25 attribute order with the new visibility slot at
+ *       the front. Lookup via `component.slots.find(s => s.name ===
+ *       slotNode.slotName)`.
  *
- * Per-node-kind shapes:
- *   - ElementNode → tag = normalized name, with D-28 collision suffixing
- *     (defensive — extractor already uses `normalizeComponentName`; this
- *     catches transform-introduced collisions). Unnamed survivors matching
- *     AUTO_NAME_RE render as `<Region />` per D-29.
- *   - TextNode (D-25) → `<Text>{boundProp}</Text>` when `boundProp` set;
- *     `<Text>literal</Text>` when `content` set (D-26 escape applied);
- *     `<Text></Text>` when both absent.
- *   - InstanceNode → leaf, self-closing per D-30; emits attributes only
- *     (no token block — instances delegate to their referenced component).
- *   - SlotNode (D-27) → `<Slot ... />` preserving D8-25 form: name →
- *     preferred → default attribute order; pipe-joined preferredComponents;
- *     bare `default` flag when `hasDefaultContent`. Lookup goes via
- *     `component.slots.find(s => s.name === slotNode.slotName)`.
+ * Element-name collisions (D-28): per-parent scope (siblings of one parent,
+ * not across parents). First occurrence keeps the bare normalized name;
+ * subsequent occurrences receive a `-2`, `-3`, ... suffix and an info
+ * Issue. Defensive — `extractor/normalizer` should already produce
+ * collision-free siblings (D-09). Unnamed survivors matching AUTO_NAME_RE
+ * render as `<Region />` per D-29 (NOT collision-tracked).
+ *
+ * JSX-safe tag-name sanitisation (CR-01): the splice point in
+ * `<{tagName} />` requires JSX-safe characters; raw Figma names can
+ * contain `/` (e.g. `icon/chevron-right`) which JSX/MDX parsers would
+ * mis-tokenise. `sanitizeTagName` replaces structural characters with
+ * `-` before splicing; `emitTagNameIssueIfMutated` surfaces an info
+ * Issue when the sanitiser actually fires so designers can rename the
+ * layer upstream.
  *
  * Text-content escape (D-26 — extends the existing escapeAttr ampersand-first
  * ordering):
