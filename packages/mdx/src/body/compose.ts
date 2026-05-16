@@ -634,8 +634,17 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
     // description with a trailing `\n` does not produce 3+ consecutive
     // blank lines (WR-02 — byte-identical determinism contract).
     const heading = `# ${input.component.name}\n\n`
-    const description = input.description !== undefined
-      ? `${input.description.replace(/\s+$/, '')}\n\n`
+    // Phase 08.5 REVIEW WR-03: an empty-string description (`''`) is treated
+    // as MISSING. The previous predicate (`!== undefined`) would fire on `''`
+    // and emit `'' + '\n\n'` → a stray double-newline run between the H1 and
+    // the delimiter (so the body became `# Name\n\n\n\n<!-- … -->` instead of
+    // `# Name\n\n<!-- … -->`), violating the "exactly two blank lines after
+    // the H1" byte-stability invariant. After trimming trailing whitespace,
+    // if nothing is left, suppress the description block entirely so
+    // `description: ''` is byte-identical to `description: undefined`.
+    const trimmedDescription = input.description?.replace(/\s+$/, '') ?? ''
+    const description = trimmedDescription.length > 0
+      ? `${trimmedDescription}\n\n`
       : ''
     return {
       body: `${heading}${description}${referenceBlock.block}`,

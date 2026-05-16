@@ -186,6 +186,29 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
     expect(r.body).toContain('## Schematic')
     expect(r.body).not.toContain('## Source')
   })
+  it('test 2b — WR-03 (REVIEW): empty-string description is byte-identical to undefined description', () => {
+    // Phase 08.5 REVIEW WR-03: the description-emission template previously
+    // distinguished `undefined` from `''`. For `description: ''`, the branch
+    // fired (`''` is `!== undefined`), `''.replace(/\s+$/, '')` returned `''`,
+    // and the template appended `\n\n` — producing a stray triple-newline
+    // run between H1 and the delimiter
+    // (`# Name\n\n\n\n<!-- … -->` instead of `# Name\n\n<!-- … -->`).
+    // The fix collapses empty-after-trim to the `undefined` path. Assert
+    // byte-for-byte equality between the two inputs.
+    const r1 = composeBody({ description: '', component: button, source: stripped.source, schemaVersion: 1 })
+    const r2 = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
+    expect(r1.body).toBe(r2.body)
+    // Sanity: the opening sequence must NOT have triple newlines anywhere.
+    expect(r1.body.startsWith(`# ${button.name}\n\n${DELIMITER_START}`)).toBe(true)
+    expect(r1.body).not.toMatch(/\n{3,}/)
+  })
+  it('test 2c — WR-03 (REVIEW): whitespace-only description is byte-identical to undefined description', () => {
+    // Trailing-only whitespace MUST also collapse — the trim leaves an empty
+    // string, and the fix gate on `length > 0` short-circuits the block.
+    const r1 = composeBody({ description: '   \n  \n', component: button, source: stripped.source, schemaVersion: 1 })
+    const r2 = composeBody({ component: button, source: stripped.source, schemaVersion: 1 })
+    expect(r1.body).toBe(r2.body)
+  })
   it('test 12b — CR-01 (REVIEW): all-Cosmetic-B-filtered props omits ## Props heading entirely (byte-stability with `props: []`)', () => {
     // Phase 08.5 REVIEW CR-01: when every entry in `component.props` is the
     // uninformative `instanceSwap` shape (empty `allowedComponents` AND no
