@@ -879,7 +879,7 @@ describe('phase 08.3 — schematic emitter extensions', () => {
 // otherwise catch any non-empty string (Pitfall 6).
 //
 describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
-  it('D8.4-07: paired BOOLEAN="false" suppresses corresponding -instance override (M1)', () => {
+  it('d8.4-07: paired BOOLEAN="false" suppresses corresponding -instance override (M1)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Card',
@@ -902,7 +902,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
     expect(xml.includes('icon-leading-instance')).toBe(false)
   })
 
-  it('D8.4-07: paired BOOLEAN="true" does NOT suppress -instance (Pitfall 6) (M2)', () => {
+  it('d8.4-07: paired BOOLEAN="true" does NOT suppress -instance (Pitfall 6) (M2)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Card',
@@ -910,7 +910,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
           inst('Button', {
             name: 'Button',
             overrides: {
-              foo: 'true',
+              'foo': 'true',
               'foo-instance': 'comp/x',
             },
           }),
@@ -921,7 +921,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
     expect(xml).toContain('foo-instance="comp/x"')
   })
 
-  it('D8.4-07: forward-bound BOOLEAN does NOT suppress -instance (conservative — Pitfall 2) (M3)', () => {
+  it('d8.4-07: forward-bound BOOLEAN does NOT suppress -instance (conservative — Pitfall 2) (M3)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Card',
@@ -929,7 +929,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
           inst('Button', {
             name: 'Button',
             overrides: {
-              foo: { prop: 'p' },
+              'foo': { prop: 'p' },
               'foo-instance': 'comp/x',
             },
           }),
@@ -940,7 +940,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
     expect(xml).toContain('foo-instance="comp/x"')
   })
 
-  it('D8.4-07: -instance without paired BOOLEAN renders as-is (M4)', () => {
+  it('d8.4-07: -instance without paired BOOLEAN renders as-is (M4)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Card',
@@ -957,7 +957,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
     expect(xml).toContain('foo-instance="comp/x"')
   })
 
-  it('D8.4-07: BOOLEAN="false" without -instance pair does nothing (M5)', () => {
+  it('d8.4-07: BOOLEAN="false" without -instance pair does nothing (M5)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Card',
@@ -974,7 +974,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
     expect(xml).toContain('foo="false"')
   })
 
-  it('D8.4-07: forward-bound -instance with paired BOOLEAN="false" IS suppressed (M6)', () => {
+  it('d8.4-07: forward-bound -instance with paired BOOLEAN="false" IS suppressed (M6)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Card',
@@ -982,7 +982,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
           inst('Button', {
             name: 'Button',
             overrides: {
-              foo: 'false',
+              'foo': 'false',
               'foo-instance': { prop: 'p' },
             },
           }),
@@ -993,7 +993,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
     expect(xml.includes('foo-instance')).toBe(false)
   })
 
-  it('D8.4-07: two independent pair prefixes within one instance both suppress correctly (M7)', () => {
+  it('d8.4-07: two independent pair prefixes within one instance both suppress correctly (M7)', () => {
     const { xml } = renderSchematic(
       makeComponent({
         name: 'Card',
@@ -1001,9 +1001,9 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
           inst('Button', {
             name: 'Button',
             overrides: {
-              a: 'false',
+              'a': 'false',
               'a-instance': 'x',
-              b: 'false',
+              'b': 'false',
               'b-instance': 'y',
             },
           }),
@@ -1016,7 +1016,7 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
     expect(xml.includes('b-instance')).toBe(false)
   })
 
-  it('D8.4-07: determinism — two consecutive renders produce byte-identical output (M8)', () => {
+  it('d8.4-07: determinism — two consecutive renders produce byte-identical output (M8)', () => {
     const input: Parameters<typeof renderSchematic>[0] = makeComponent({
       name: 'Card',
       tree: elem('Card', [
@@ -1034,5 +1034,149 @@ describe('phase 08.4 — paired-instance suppression (D8.4-07)', () => {
     const a = renderSchematic(input)
     const b = renderSchematic(input)
     expect(a.xml).toBe(b.xml)
+  })
+})
+
+// ════════════════════════════════════════════════════════════════════════════
+// Phase 08.5 — renderSchematic rootTagOverride (D8.5-12)
+// ════════════════════════════════════════════════════════════════════════════
+//
+// Plan 08.5-06 (RED → GREEN gate sequence) — adds the depth-0 root-tag
+// override path. When `component.tree.kind === 'element'` AND
+// `component.variants !== null` AND `component.tree.name.toLowerCase()` is in
+// the variant-axis-names set, the rendered Schematic root tag is substituted
+// with `component.name` (sanitised via `sanitizeTagName` for CR-01 symmetry).
+//
+// The override fires ONLY at depth 0 — descendants named like an axis are
+// NEVER rewritten (Pitfall 2 anti-pattern). When `component.variants === null`
+// the override is skipped even if the root tag matches an axis-name string
+// (defensive — an atomic Component with `variants: null` has no axes).
+//
+describe('renderSchematic rootTagOverride (D8.5-12)', () => {
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.5-05 positive — variant-set wrapper root re-roots on component.name
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test N — renderSchematic re-roots on component.name when tree root name equals a variant-axis name (D8.5-05 positive)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Button',
+        tree: elem('variant', []),
+        variants: {
+          axes: [
+            { name: 'variant', values: ['primary', 'secondary'] },
+            { name: 'size', values: ['s', 'l'] },
+          ],
+          entries: {},
+        },
+      }),
+    )
+    // Root substituted with component.name; the original axis-shaped tree
+    // root name ('variant') no longer appears as a tag.
+    expect(xml.startsWith('<Button')).toBe(true)
+    expect(xml).not.toContain('<variant')
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.5-05 no-op — atomic Component already named to match tree root
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test N+1 — renderSchematic does NOT re-root atomic Component whose root tag already matches component.name (D8.5-05 no-op)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Button',
+        tree: elem('Button', []),
+        variants: null,
+      }),
+    )
+    // Atomic component (variants: null) — override is skipped regardless;
+    // tree root tag is preserved as-is.
+    expect(xml.startsWith('<Button')).toBe(true)
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // Pitfall 2 guard — variants === null disables the override even when the
+  // tree root name happens to match a generic axis-name string
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test N+2 — renderSchematic does NOT re-root atomic Component whose root tag matches an axis name but variants is null (Pitfall 2 guard)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Stack',
+        tree: elem('variant', []),
+        variants: null,
+      }),
+    )
+    // variants is null → no axes to consult; root stays `<variant />` —
+    // override is a strict variant-set affordance.
+    expect(xml.startsWith('<variant')).toBe(true)
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // Pitfall 2 — depth-0-only contract: descendants named like an axis are
+  // NOT rewritten
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test N+3 — renderSchematic does NOT rewrite descendant elements named like an axis (depth-0-only contract, Pitfall 2)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Button',
+        tree: elem('variant', [elem('variant', [text({ content: 'inner' })])]),
+        variants: {
+          axes: [{ name: 'variant', values: ['p'] }],
+          entries: {},
+        },
+      }),
+    )
+    // Depth 0 → re-rooted on component.name (`<Button>`); depth 1 keeps
+    // its raw name (`<variant>` — descendants always resolve their own
+    // tag via the regular `resolveTagName` path).
+    expect(xml.startsWith('<Button')).toBe(true)
+    // The descendant <variant> opening tag appears with the 2-space indent
+    // from the depth-1 recursion.
+    expect(xml).toContain('  <variant>')
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // D8.5-05 — case-insensitive axis-name match
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test N+4 — renderSchematic override case-insensitive on axis name match (D8.5-05)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Button',
+        tree: elem('VARIANT', []),
+        variants: {
+          axes: [{ name: 'variant', values: ['p'] }],
+          entries: {},
+        },
+      }),
+    )
+    // 'VARIANT'.toLowerCase() === 'variant' (case-insensitive match);
+    // override fires.
+    expect(xml.startsWith('<Button')).toBe(true)
+    expect(xml).not.toContain('<VARIANT')
+  })
+
+  // ──────────────────────────────────────────────────────────────────────
+  // CR-01 symmetry — override flows through sanitizeTagName too
+  // ──────────────────────────────────────────────────────────────────────
+
+  it('test N+5 — renderSchematic override flows through sanitizeTagName (CR-01 symmetry)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'foo/bar',
+        tree: elem('variant', []),
+        variants: {
+          axes: [{ name: 'variant', values: ['p'] }],
+          entries: {},
+        },
+      }),
+    )
+    // The override path passes the substituted name through `sanitizeTagName`
+    // — JSXIdentifier-safe enforcement applies symmetrically to the regular
+    // `resolveTagName → sanitizeTagName` path. `foo/bar` → `foo-bar`.
+    expect(xml.startsWith('<foo-bar')).toBe(true)
+    expect(xml).not.toContain('<foo/bar')
   })
 })
