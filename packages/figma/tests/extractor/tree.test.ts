@@ -685,4 +685,28 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     const oldWordingHit = issues.find(i => /unresolved componentKey/.test(i.message))
     expect(oldWordingHit).toBeUndefined()
   })
+
+  it('test 15 (WR-01 — componentProperties: null guard): INSTANCE with `componentProperties: null` does not throw', () => {
+    // Some legacy Figma adapter paths emit `componentProperties: null` for
+    // absent records (mirrors the `meta.key` precedent at
+    // `components.ts:42-46`). Previously the `propsRaw !== undefined` guard
+    // let `null` through, and `Object.entries(null)` would throw
+    // `TypeError: Cannot convert undefined or null to object`. The loose-null
+    // (`!= null`) guard handles both `undefined` and `null` uniformly.
+    const instance: FigmaNodeBase = {
+      id: 'i:15',
+      name: 'Button',
+      type: 'INSTANCE',
+    }
+    ;(instance as unknown as { componentId: string }).componentId = '38:4'
+    ;(instance as unknown as { componentProperties: null }).componentProperties = null
+    const node = makeComponent([instance])
+    const issues: Omit<Issue, 'source'>[] = []
+    expect(() => extractTree(node, lookupForSwap(), issues)).not.toThrow()
+    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const child = root.children[0] as InstanceNode
+    expect(child.kind).toBe('instance')
+    // `overrides` field is conditional-spread; with no entries it is omitted.
+    expect(child.overrides).toBeUndefined()
+  })
 })

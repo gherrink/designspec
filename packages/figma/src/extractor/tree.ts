@@ -193,10 +193,17 @@ function walkNode(
       // (D8.3-02); VARIANT/TEXT → pass-through string; INSTANCE_SWAP →
       // resolveSwapValue (D8.3-03 — emits info Issue on miss).
       const propsRaw = (node as unknown as {
-        componentProperties?: Record<string, { type: string, value: unknown }>
+        componentProperties?: Record<string, { type: string, value: unknown }> | null
       }).componentProperties
       const overrides: Record<string, string | { prop: string }> = {}
-      if (propsRaw !== undefined) {
+      // WR-01 — loose-null check (`!= null`) covers both `undefined` AND `null`.
+      // Some legacy Figma adapter paths emit `componentProperties: null` for
+      // absent records (mirrors the `meta.key` precedent cited at
+      // `components.ts:42-46`). `propsRaw !== undefined` would let `null`
+      // through, and `Object.entries(null)` throws TypeError. The sibling
+      // `cprRefs?.visible` path at lines 132-139 uses optional chaining for
+      // the same reason — this aligns the two paths.
+      if (propsRaw != null) {
         for (const [rawKey, entry] of Object.entries(propsRaw)) {
           const key = stripPropSuffix(rawKey)
           switch (entry.type) {
