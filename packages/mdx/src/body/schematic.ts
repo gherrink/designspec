@@ -320,7 +320,14 @@ function renderInstanceOverrideAttrs(
   }
   for (const key of forwardKeys) {
     const v = overrides[key] as { prop: string }
-    forwards.push(`${escapeAttr(key)}={${v.prop}}`)
+    // WR-02 — symmetric `escapeAttr` discipline across the three curly-brace
+    // binding renderers. `renderInstanceBindingAttrs` and `renderTextBindingAttrs`
+    // both wrap their inner identifier in `escapeAttr`; this path now matches.
+    // The values are nominally identifier-shaped (per Figma's
+    // `componentPropertyReferences` contract), so the escape collapses to a
+    // no-op on the hot path — the wrap centralises the "this is a prop name"
+    // discipline per § Security Domain.
+    forwards.push(`${escapeAttr(key)}={${escapeAttr(v.prop)}}`)
   }
   return { propBound, forwards }
 }
