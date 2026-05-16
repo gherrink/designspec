@@ -56,7 +56,7 @@ export const TokenCollectionSchema = z.object({
 export const PropSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('boolean'), name: z.string(), default: z.boolean() }),
   z.object({ kind: z.literal('text'), name: z.string(), default: z.string().optional() }),
-  z.object({ kind: z.literal('instanceSwap'), name: z.string(), allowedComponents: z.array(z.string()) }),
+  z.object({ kind: z.literal('instanceSwap'), name: z.string(), default: z.string().optional(), allowedComponents: z.array(z.string()) }),
 ]) satisfies z.ZodType<Prop>
 
 export const SlotSchema = z.object({

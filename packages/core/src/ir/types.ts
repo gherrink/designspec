@@ -246,7 +246,7 @@ export interface NodeTokenReference {
 export type Prop
   = | { kind: 'boolean', name: string, default: boolean }
     | { kind: 'text', name: string, default?: string }
-    | { kind: 'instanceSwap', name: string, allowedComponents: string[] /* Component.name values */ }
+    | { kind: 'instanceSwap', name: string, default?: string, allowedComponents: string[] /* Component.name values */ }
 
 export interface Slot {
   /** From the SLOT property name (sanitized; trailing `#0:N` identifiers stripped). */
