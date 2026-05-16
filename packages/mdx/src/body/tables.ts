@@ -10,7 +10,8 @@
  *
  *   Props (D8-15) — 4-column:
  *     | name | kind | default | allowed |
- *     `default` shows the value for `boolean` / `text` kinds, or `—` for `instanceSwap`.
+ *     `default` shows the value for `boolean` / `text` kinds, or the resolved
+ *     component name for `instanceSwap` when set (D8.4-08), else `—`.
  *     `allowed` shows comma-joined `allowedComponents` for `instanceSwap`, or `—` otherwise.
  *
  *   Slots (D8-15) — 4-column:
@@ -75,8 +76,10 @@ export function renderPropsTable(props: Prop[]): string {
       allowedCell = EM_DASH
     }
     else {
-      // instanceSwap
-      defaultCell = EM_DASH
+      // instanceSwap — D8.4-08 mirrors the variants-table conditional
+      // (line 56): emit the resolved component name when the IR carries
+      // `Prop.instanceSwap.default`; else fall back to em-dash.
+      defaultCell = p.default !== undefined ? escapeCell(p.default) : EM_DASH
       allowedCell = p.allowedComponents.length > 0
         ? p.allowedComponents.map(c => escapeCell(c)).join(', ')
         : EM_DASH

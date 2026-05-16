@@ -333,6 +333,20 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
       expect(r.issues.some(i => /prop.*reserved delimiter/.test(i.message))).toBe(true)
     })
 
+    // D8.4-08 — instanceSwap `default` (Phase 08.4 Plan 03) is a NEW
+    // user-controllable string surface inside the delimited region (rendered
+    // in the Props table's default cell). The delimiter scan must walk it
+    // alongside the existing `text.default` clause and the
+    // `instanceSwap.allowedComponents` clause; otherwise a delimiter inside a
+    // resolved default-component name silently corrupts the splice on re-emit.
+    it('d8.4-08 — instanceSwap default containing reserved delimiter surfaces warn', () => {
+      const c = makeComponentWithField('props', [
+        { kind: 'instanceSwap', name: 'icon', default: `Icon${DELIMITER_START}`, allowedComponents: [] },
+      ])
+      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
+      expect(r.issues.some(i => /prop.*reserved delimiter/.test(i.message))).toBe(true)
+    })
+
     it('test 20 — tokensUsed property / tokenName containing DELIMITER_START surfaces warn', () => {
       const c = makeComponentWithField('tokensUsed', [
         { property: 'background', tokenName: `tok${DELIMITER_START}` },

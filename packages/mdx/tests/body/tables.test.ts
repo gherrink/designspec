@@ -63,6 +63,27 @@ describe('table renderers (D8-13 / D8-15)', () => {
     // instanceSwap: default em-dash, allowed comma-joined.
     expect(out).toContain('| icon | instanceSwap | — | IconStar, IconArrow |')
   })
+  // -------------------------------------------------------------------------
+  // D8.4-08 — instanceSwap Prop `default` cell projection in the Props table.
+  //
+  // Mirrors the variants-table conditional at line 56 (`a.default !== undefined
+  // ? escapeCell(a.default) : EM_DASH`). When the IR carries
+  // `Prop.instanceSwap.default`, the props table's default cell shows the
+  // resolved component name (e.g. `icon/chevron-right`) instead of the
+  // em-dash fallback.
+  // -------------------------------------------------------------------------
+  it('d8.4-08: instanceSwap Prop with default renders default cell (not em-dash) in props table', () => {
+    const out = renderPropsTable([
+      { kind: 'instanceSwap', name: 'icon', default: 'icon/chevron-right', allowedComponents: [] },
+    ])
+    expect(out).toContain('| icon | instanceSwap | icon/chevron-right | — |')
+  })
+  it('d8.4-08: instanceSwap Prop without default keeps em-dash in default cell (regression)', () => {
+    const out = renderPropsTable([
+      { kind: 'instanceSwap', name: 'icon', allowedComponents: [] },
+    ])
+    expect(out).toContain('| icon | instanceSwap | — | — |')
+  })
   it('test 6 — slots empty', () => {
     expect(renderSlotsTable([])).toBe('')
   })

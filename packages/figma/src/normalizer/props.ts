@@ -58,7 +58,23 @@ export function extractProps(
           ))
         }
       }
-      props.push({ kind: 'instanceSwap', name, allowedComponents: allowed })
+      // D8.4-08 — project `defaultValue` (a Figma node-id string like "38:4")
+      // through the same `componentKeyToName` Map. Defensive coercion: only
+      // honour string defaultValues with length > 0 (FigmaPropertyDef.defaultValue
+      // typed `boolean | string | number | undefined`). On lookup miss or
+      // malformed input: omit `default:` (mirrors the TEXT branch). NO new
+      // Issue category — the existing `preferredValues` warn above already
+      // covers same-component miss noise (D8.4-08 explicit).
+      const resolvedDefault
+        = typeof def.defaultValue === 'string' && def.defaultValue.length > 0
+          ? componentKeyToName.get(def.defaultValue)
+          : undefined
+      props.push({
+        kind: 'instanceSwap',
+        name,
+        ...(resolvedDefault !== undefined ? { default: resolvedDefault } : {}),
+        allowedComponents: allowed,
+      })
       continue
     }
     // Unknown type — silently skip (defensive; OpenAPI may add new types — T-04-06-01).

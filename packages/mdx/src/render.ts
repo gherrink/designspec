@@ -119,8 +119,19 @@ function buildFrontmatterValue(
 
   if (component.props.length > 0) {
     componentBlock.props = component.props.map((p) => {
-      if (p.kind === 'instanceSwap')
-        return { name: p.name, kind: p.kind, allowedComponents: p.allowedComponents }
+      if (p.kind === 'instanceSwap') {
+        // D8.4-08 — conditional key-assignment (Pattern S5): emit `default:`
+        // ONLY when the IR carries it. Key order in the produced object is
+        // `name → kind → default → allowedComponents`; the YAML serializer's
+        // keyOrderComparator (frontmatter/keyOrder.ts PROP_FIELD_ORDER) is
+        // the authoritative sort at emit time, but the field is OMITTED when
+        // `p.default === undefined` so the comparator never sees a null entry.
+        const obj: Record<string, unknown> = { name: p.name, kind: p.kind }
+        if (p.default !== undefined)
+          obj.default = p.default
+        obj.allowedComponents = p.allowedComponents
+        return obj
+      }
       // boolean / text: emit default verbatim
       return { name: p.name, kind: p.kind, default: p.default }
     })
