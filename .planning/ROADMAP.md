@@ -287,6 +287,40 @@ Plans:
 **Cross-cutting constraints:**
 - Tests fail before implementation (RED) and pass after (GREEN).
 
+### Phase 08.4: Instance-resolution divergences — close Phase 08.3 human-verify deferred items (INSERTED)
+
+**Goal:** Close the three divergences identified during Phase 08.3's `checkpoint:human-verify` gate (see `08.3-06-SUMMARY.md` § "Checkpoint outcome") between the regenerated smoketest goldens and the user-authored target shapes in `08.3-CONTEXT.md` `<specifics>`. Phase 08.3 wired the producer + emitter for `componentProperties` / `componentPropertyReferences` and landed `button.mdx` exactly per the authored target — but parent components holding `<Button>`-style instance tags surface three follow-up issues: (D8.4-01) `InstanceNode.componentName` resolves to the variant cell's name (`"variant=primary, size=s, state=default"`) instead of walking up via `components[id].componentSetId` to the parent COMPONENT_SET's name (`"Button"`); (D8.4-02) the emitter unconditionally renders every `<base>-instance` INSTANCE_SWAP override even when its visibility-controlling `<base>` BOOLEAN is `"false"` (irrelevant noise); (D8.4-03) `extractProps` drops the `defaultValue` on INSTANCE_SWAP prop kinds, so `button.mdx`'s frontmatter `props:` table is missing the resolved default (`icon/chevron-right`) for the two instanceSwap rows. All three are localised to existing producer + emitter call-sites; no IR shape change. Same bundled MINOR changeset family as Phase 08.3.
+
+**Depends on:** Phase 08.3 (this phase resolves the three human-verify-deferred divergences from 08.3's smoketest pull). The producer + emitter scaffolding from 08.3 is the platform; this phase tweaks resolution rules and adds one cross-correlation pass.
+
+**Requirements:** REQ-component-extract (extended — extractor resolves variant-child instances to the parent COMPONENT_SET name; extractProps projects INSTANCE_SWAP `defaultValue` into the props-table row), REQ-mdx-emit (schematic emitter suppresses INSTANCE_SWAP-paired override when its visibility-controlling BOOLEAN is `"false"`).
+
+**Adjusts:** Phase 9 documentation should mention the parent-set name resolution rule (instance tags carry the COMPONENT_SET name, not the variant cell name) and the visibility-suppression rule for swap-target overrides. No re-anchoring of designer guidelines required — the authored shape in `08.3-CONTEXT.md` is unchanged; this phase makes the producer + emitter actually match it.
+
+**Decisions captured before planning** (locked in via Phase 08.3 human-verify session 2026-05-16, see `08.3-06-SUMMARY.md`):
+  - D8.4-01: **Parent-set name resolution for variant-child instances.** When an `INSTANCE.componentId` resolves to a component that is itself a variant cell inside a `COMPONENT_SET` (detect via `components[id].componentSetId !== undefined`), prefer the parent set's name (`componentSets[setId].name`) as the resolved `InstanceNode.componentName`. The variant axes themselves are still serialized verbatim via the existing `overrides` projection (D8.3-01 verbose VARIANT). Fallback when `componentSetId` is absent: existing in-file `components[id].name` path (current behaviour). Affects both `InstanceNode.componentName` AND the derived `composition:` frontmatter line that walks `componentName`.
+  - D8.4-02: **Conditional override suppression for visibility-paired INSTANCE_SWAP attrs.** In `renderInstanceOverrideAttrs`, when both `<base>` (BOOLEAN, value `"false"`) AND `<base>-instance` (INSTANCE_SWAP) are present in `InstanceNode.overrides`, suppress the `<base>-instance` entry in the emitted schematic. Pairing detection: strip `-instance` suffix from the INSTANCE_SWAP key; if the stripped key exists as a BOOLEAN override with value `"false"`, suppress. The BOOLEAN attribute itself is preserved (the user wants to see `icon-leading="false"` to know the icon is hidden).
+  - D8.4-03: **`extractProps` projects `defaultValue` for INSTANCE_SWAP kinds.** Currently `extractProps` projects `defaultValue` for BOOLEAN (`"false"`/`"true"` literal) and TEXT (raw string), but the INSTANCE_SWAP branch leaves `default:` absent on the produced `Prop` record. Extend the INSTANCE_SWAP case to read `defaultValue` (a Figma node-id like `"38:4"`) and resolve it via the same `componentKeyToName` / `componentId → name` lookup that the schematic body uses (per D8.3-03 fallback policy). On unresolved-key miss: omit `default:` (mirrors the existing absent-default behaviour rather than emitting a placeholder).
+
+**Success Criteria** (what must be TRUE):
+  1. **`section-dark-cta-card.mdx` `<Button>` instance** (and all parent components holding instance tags of variant-cell components) no longer carries a `component-name="variant=…, size=…, state=…"` attr. The tag-name selection rule from D8.3-10 still applies, but the resolved `componentName` is now the parent-set name (e.g., `"Button"`). Because the layer name and the parent-set name match for these cases, the `component-name` attr is omitted entirely (per the existing emission rule: emit when divergent or bound).
+  2. **`section-dark-cta-card.mdx` `<Button>` instance** no longer carries `icon-leading-instance="icon/chevron-right"` (because `icon-leading="false"` controls its visibility). Matches `08.3-CONTEXT.md` `<specifics>` lines 198-207 verbatim.
+  3. **`button.mdx` frontmatter `props:` table** carries `default: icon/chevron-right` on both `icon-leading-instance#39:111` and `icon-trailing-instance#39:148` (INSTANCE_SWAP kind). Matches the BOOLEAN/TEXT default-projection precedent established in Phase 08.3.
+  4. **Extractor unit tests** in `packages/figma/tests/`: (a) `tree.ts` INSTANCE branch tag-name resolution walks `componentSetId → componentSets[id].name` when the resolved component has a `componentSetId`; (b) `extractProps` projects INSTANCE_SWAP `defaultValue` via the lookup. Counts toward v1 acceptance criterion #7.
+  5. **Emitter unit tests** in `packages/mdx/tests/body/schematic.test.ts`: (a) `renderInstanceOverrideAttrs` suppresses `<base>-instance` when `<base>` BOOLEAN is `"false"`; (b) the `<base>-instance` IS rendered when `<base>` is `"true"` or absent (no pair); (c) the pair-detection works on multiple key prefixes within the same instance.
+  6. **In-repo fixture refresh** — `packages/mdx/tests/fixtures/mdx/section-dark-cta-card.mdx` regenerates without the `component-name` attr on `<Button>` AND without the `icon-leading-instance` override (when `icon-leading="false"`). `button.mdx` fixture refreshes with `default: icon/chevron-right` on the instanceSwap props-table rows. Other affected fixtures regenerate accordingly.
+  7. **Determinism preserved**: byte-identical output across two runs on the same IR (CON-mdx-stability-rules unchanged).
+  8. **Smoketest re-pull**: running `designspec pull` against `sandbox/smoketest` produces `section-dark-cta-card.mdx` and `button.mdx` matching the user-authored targets in `08.3-CONTEXT.md` `<specifics>` verbatim (the three divergences identified at the 08.3 checkpoint are closed). User reviews the diff before phase close (`checkpoint:human-verify` — same pattern as Phase 08.3 Plan 06).
+
+**Plans**: TBD
+
+**Cross-cutting constraints:**
+- Tests fail before implementation (RED) and pass after (GREEN) per `workflow.tdd_mode`.
+- D-50 issue stamping discipline preserved (extractor pushes `Omit<Issue, 'source'>`).
+- D-10 single-writer for `tree.tokens` (this phase doesn't touch token references).
+- D-53 purity contract (no FS / Date.now / env reads in new extractor code).
+- Bundled with the Phase 08.3 MINOR changeset family (`@designspec/core` / `@designspec/figma` / `@designspec/mdx`) — planner decides whether to extend `.changeset/phase-08.3-instance-component-properties-extraction.md` or add a separate `.changeset/phase-08.4-instance-resolution-divergences.md` entry.
+
 ### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
 **Depends on**: Phase 8 (the MDX format reference must document the new spec format from Phase 8's rewrite, not the legacy shape) and Phase 8.1 (the configuration reference must document the `source` option, the on-disk artifact model, and the updated `init` flow questions per ADR-0009).
@@ -315,5 +349,6 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 8. Rewrite MDX emitter for new spec format | 7/7 | Complete   | 2026-05-11 |
 | 8.1. Figma plugin & on-disk source artifacts *(INSERTED)* | 0/8 | Planned         | - |
 | 8.2. Tree-shaped component IR & structural emitter rewrite (ADR-0010) *(INSERTED)* | 0/8 | Planned | - |
-| 8.3. Instance & layer bindings — close the `componentPropertyReferences` loop *(INSERTED)* | 0/6 | Planned | - |
+| 8.3. Instance & layer bindings — close the `componentPropertyReferences` loop *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
+| 8.4. Instance-resolution divergences — close Phase 08.3 human-verify deferred items *(INSERTED)* | 0/TBD | Not started | - |
 | 9. Documentation & worked example | 0/TBD | Not started | - |
