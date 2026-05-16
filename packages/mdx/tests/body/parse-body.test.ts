@@ -246,6 +246,41 @@ describe('round-trip body parser (D8.5-17 / D8.5-18 / ROADMAP #6)', () => {
     expect(() => parseBody(mdx, { format: 'legacy' })).toThrow(/unrecognized token bullet shape/)
   })
 
+  it('wR-02 (REVIEW) — broadcastSuppressedAxes produces independent tokensUsed arrays per cell', () => {
+    // Phase 08.5 REVIEW WR-02: when an axis is no-info-suppressed, the
+    // renderer drops `### axis=value` headings for it and emits
+    // `*Tokens do not vary by \`A\`.*`. The parser's
+    // `broadcastSuppressedAxes` then duplicates the surviving-axes cellKey
+    // refs across every value of the suppressed axis. Before the fix, the
+    // SAME TokenReference[] array was aliased to multiple full-axis
+    // cellKeys — a caller mutating one would silently mutate every
+    // broadcast sibling. The fix shallow-copies the refs array per
+    // expansion. This test guards against reintroducing the alias.
+    const stripped = stripForEmit(allAxesNoInfo)
+    const c = stripped.components[0]!
+    const rendered = renderComponent({
+      component: c,
+      source: stripped.source,
+      schemaVersion: 1,
+    })
+    const parsed = parseBody(rendered.fileContent, { format: 'lean' })
+    expect(parsed.variants).not.toBeNull()
+    const entries = parsed.variants!.entries
+    const cellKeys = Object.keys(entries)
+    // All-axes-no-info fixture has 2 axes × 2 values × 2 values = 4 broadcast cells.
+    expect(cellKeys.length).toBeGreaterThanOrEqual(2)
+    // Each cell's `tokensUsed` array must be a DISTINCT object reference
+    // — a strict identity check across the cartesian of cells.
+    for (let i = 0; i < cellKeys.length; i++) {
+      for (let j = i + 1; j < cellKeys.length; j++) {
+        const arrA = entries[cellKeys[i]!]!.tokensUsed
+        const arrB = entries[cellKeys[j]!]!.tokensUsed
+        // `Object.is` rules out the aliasing footgun directly.
+        expect(Object.is(arrA, arrB)).toBe(false)
+      }
+    }
+  })
+
   it('determinism — re-parse produces deep-equal output', () => {
     const stripped = stripForEmit(singleButton)
     const c = stripped.components[0]!

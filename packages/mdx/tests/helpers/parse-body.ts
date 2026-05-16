@@ -377,7 +377,15 @@ function broadcastSuppressedAxes(
           .filter((p): p is [string, string] => p !== undefined)
           .map(([n, v]) => `${n}=${v}`)
           .join(',')
-        expanded[ordered] = refs
+        // Phase 08.5 REVIEW WR-02: shallow-copy `refs` per expansion so the
+        // SAME TokenReference[] is not aliased to multiple cellKeys. Without
+        // this copy, a caller that mutates `entries[cellKey].tokensUsed`
+        // (push, splice, in-place sort) on one expanded cell would silently
+        // corrupt every other broadcast sibling. TokenReference values
+        // themselves are not deep-copied — the parser produces fresh objects
+        // per source bullet, so per-cell uniqueness only requires distinct
+        // outer arrays.
+        expanded[ordered] = [...refs]
       }
     }
     working = expanded
