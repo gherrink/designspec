@@ -274,7 +274,7 @@ Plans:
   6. **Determinism preserved**: byte-identical output across two runs on the same IR (CON-mdx-stability-rules unchanged — alpha-sort applies; the new attr categories slot into the existing attr-ordering scheme defined in plan-phase).
   7. **Smoketest re-pull**: running `designspec pull` against `sandbox/smoketest` produces the expected `button.mdx` and `section-dark-cta-card.mdx` outputs above; the diff against the current outputs is reviewed by the user (checkpoint:human-verify) before phase close. Identify any OTHER smoketest components affected (any component with a variant-driven child or a `componentPropertyReferences`-bound layer) during plan-phase and include their goldens in the sweep.
 
-**Plans:** 5/6 plans executed
+**Plans:** 6/6 plans complete
 
 Plans:
 - [x] 08.3-01-PLAN.md — Wave 1 (TDD): Core IR + Zod additive NodeBase.visibleBoundProp (D8.3-07) — chokepoint for downstream extractor + emitter consumers
@@ -282,7 +282,7 @@ Plans:
 - [x] 08.3-03-PLAN.md — Wave 2 (TDD): Walker producer wiring — componentProperties + componentPropertyReferences projections; closes Phase 8.2 deferral at tree.ts:222-227 (D8.3-02, D8.3-03, D8.3-07, D8.3-08, D8.3-09; RESEARCH Q5 Issue rewording)
 - [x] 08.3-04-PLAN.md — Wave 3 (TDD): Emitter — four new attr categories (visible-when / component-name / main-component / characters) + tag-name rule + strict-tokens drop + WR-02 removal (D8.3-01, D8.3-04, D8.3-10; RESEARCH Q1/Q3 + A3/A4)
 - [x] 08.3-05-PLAN.md — Wave 4: In-repo MDX fixture sweep (3 NEW pairs + 9 audited) + CLI e2e fixture audit
-- [ ] 08.3-06-PLAN.md — Wave 5 (checkpoint:human-verify): Smoketest re-pull + golden review + bundled MINOR changeset + phase close (ROADMAP success criteria #2, #3 verified)
+- [x] 08.3-06-PLAN.md — Wave 5 (checkpoint:human-verify): Smoketest re-pull + golden review + bundled MINOR changeset + phase close (ROADMAP success criteria #2, #3 verified)
 
 **Cross-cutting constraints:**
 - Tests fail before implementation (RED) and pass after (GREEN).
