@@ -522,11 +522,17 @@ function renderNode(
   component: SerializableComponent,
   issues: Array<Omit<Issue, 'source'>>,
   parentCollisions: Map<string, number>,
+  rootTagOverride?: string,
 ): string {
   const indent = ' '.repeat(depth * 2)
   switch (node.kind) {
     case 'element':
-      return renderElementNode(node, depth, indent, component, issues, parentCollisions)
+      // D8.5-12 — `rootTagOverride` is consulted ONLY by `renderElementNode`
+      // at the resolved-tag-name splice site, and it is forwarded ONLY at
+      // depth 0 from `renderSchematic`. Recursive calls inside
+      // `renderElementNode` to its children NEVER thread the override
+      // (children always resolve their own tag via `resolveTagName`).
+      return renderElementNode(node, depth, indent, component, issues, parentCollisions, rootTagOverride)
     case 'text':
       return renderTextNode(node, indent, issues, component.name)
     case 'instance':
@@ -543,8 +549,18 @@ function renderElementNode(
   component: SerializableComponent,
   issues: Array<Omit<Issue, 'source'>>,
   parentCollisions: Map<string, number>,
+  rootTagOverride?: string,
 ): string {
-  const resolvedName = resolveTagName(node.name, component.name, parentCollisions, issues)
+  // D8.5-12 — override flows through sanitizeTagName for CR-01 symmetry;
+  // ADR-0010 grammar unchanged. When `rootTagOverride` is defined (only
+  // possible at depth 0 — `renderSchematic` forwards it once, recursion
+  // below drops it), substitute the resolved tag name with the override.
+  // The regular `resolveTagName → sanitizeTagName` JSX-safety pipeline still
+  // applies symmetrically (the override is a producer-controlled
+  // `component.name` string normalised at extract time, but the
+  // angle-bracket splice site is the canonical sanitisation gate so we
+  // route every path through it).
+  const resolvedName = rootTagOverride ?? resolveTagName(node.name, component.name, parentCollisions, issues)
   // CR-01 — Splicing a raw Figma name into the angle-bracket position requires
   // JSX-safe characters; `escapeAttr` (the previous wrap here) handles `& " < >`
   // via entity references but does NOT touch `/`, which appears in real Figma
@@ -567,6 +583,10 @@ function renderElementNode(
   }
 
   // Open/close form — fresh collision scope for THIS node's children.
+  // D8.5-12 — `rootTagOverride` is NEVER threaded into the recursion; children
+  // always resolve their own tag via `resolveTagName` (Pitfall 2 — accidental
+  // descendant rewrite). The depth-0-only contract mirrors the `rootCollisions`
+  // Map which is also depth-0-only.
   const childCollisions = new Map<string, number>()
   const childLines = node.children
     .map(c => renderNode(c, depth + 1, component, issues, childCollisions))
@@ -788,8 +808,27 @@ export function renderSchematic(component: SerializableComponent): RenderSchemat
   // deterministic across the whole result.
   detectStructuralVariantDiffs(component, issues)
 
+  // D8.5-12 — root-tag override (depth-0 only) when component-set wrapper's
+  // root element name collides with a variant-axis name. ADR-0010 grammar
+  // unchanged; only the root tag is substituted with `component.name` (which
+  // still flows through `sanitizeTagName` inside `renderElementNode` for
+  // CR-01 symmetry). The override fires ONLY when:
+  //   (a) the tree root is an ElementNode (axes apply to wrapper roots), AND
+  //   (b) the Component has variants (atomic Components with `variants: null`
+  //       are exempt — Pitfall 2 guard against rewriting a generically-named
+  //       atomic root), AND
+  //   (c) the root tag name (lowercased) is in the variant-axis-names set
+  //       (lowercased).
+  // Forwarded ONLY into the depth-0 `renderNode` call; recursion drops it.
+  let rootTagOverride: string | undefined
+  if (component.tree.kind === 'element' && component.variants !== null) {
+    const axisNames = new Set(component.variants.axes.map(a => a.name.toLowerCase()))
+    if (axisNames.has(component.tree.name.toLowerCase()))
+      rootTagOverride = component.name
+  }
+
   // Root node has no parent; collision tracking starts empty.
   const rootCollisions = new Map<string, number>()
-  const xml = `${renderNode(component.tree, 0, component, issues, rootCollisions)}\n`
+  const xml = `${renderNode(component.tree, 0, component, issues, rootCollisions, rootTagOverride)}\n`
   return { xml, issues }
 }
