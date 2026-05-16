@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 08.4 context gathered (assumptions mode)
-last_updated: "2026-05-16T05:09:52.267Z"
-last_activity: 2026-05-15 -- Phase 08.3 execution started
+stopped_at: Phase 08.4 complete
+last_updated: "2026-05-16T06:38:15Z"
+last_activity: 2026-05-16 -- Phase 08.4 complete
 progress:
   total_phases: 13
-  completed_phases: 11
+  completed_phases: 12
   total_plans: 82
   completed_plans: 82
   percent: 100
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-06)
 
 **Core value:** Capture design intent as structured, diff-friendly specs that AI coding agents can act on — and stop one step short of code generation.
-**Current focus:** Phase 08.3 — Instance & layer bindings — close the componentPropertyReferences loop
+**Current focus:** Phase 08.4 complete — instance-resolution divergences closed; ready for Phase 9 (or next inserted phase).
 
 ## Current Position
 
-Phase: 08.3 (Instance & layer bindings — close the componentPropertyReferences loop) — EXECUTING
-Plan: 1 of 6
-Status: Executing Phase 08.3
-Last activity: 2026-05-15 -- Phase 08.3 execution started
+Phase: Phase 08.4 complete — instance-resolution divergences closed (3/3: D8.4-01 parent-set walk, D8.4-02 paired suppression, D8.4-03 INSTANCE_SWAP default projection)
+Plan: 6 of 6 (Phase 08.4)
+Status: Phase 08.4 closed; awaiting next phase selection
+Last activity: 2026-05-16 -- Phase 08.4 complete
 
 Progress: [██████████] 100%
 
@@ -82,6 +82,7 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - [Phase ?]: Plan 06-01: Use array-of-configs SD-config fixture shape (RESEARCH Pitfall 1) — separate config per mode, not single config + filter callback
 - [Phase ?]: Plan 06-01: All IR fixtures use bare-package import 'from @designspec/core' (D6-29) and 'as const satisfies Ir' for type-safety (D6-21)
 - [Phase ?]: Plan 06-07: Closed Phase 6 — public-surface barrel ships 2 runtime + 1 type-only (D6-02 split-form); bundled minor changeset bumps all 5 packages 0.4.0 → 0.5.0 (ADR-0007 fixed-versioning / D6-30); ROADMAP success criterion #3 observable via round-trip test.
+- [Phase 08.4]: Closed Phase 08.4 — D8.4-04 parent-set walk in buildComponentKeyToName (variant-cell INSTANCEs resolve to "Button" not "variant=primary, size=s, state=default"); D8.4-07 paired-instance suppression in renderInstanceOverrideAttrs ("<base>-instance" dropped when "<base>" BOOLEAN is literal "false"); D8.4-08 additive Prop.instanceSwap.default?: string + extractProps projection + frontmatter/table/delimiter-scan emission. Bundled with Phase 08.3's MINOR changeset (D8.4-09); no new changeset file. Smoketest button.mdx + section-dark-cta-card.mdx reverified by user.
 
 ### Roadmap Evolution
 
@@ -128,7 +129,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-16T05:09:52.259Z
-Stopped at: Phase 08.4 context gathered (assumptions mode)
+Last session: 2026-05-16T06:38:15Z
+Stopped at: Phase 08.4 complete
 Resume file: 
-.planning/phases/08.4-instance-resolution-divergences/08.4-CONTEXT.md
+.planning/phases/08.4-instance-resolution-divergences/08.4-06-SUMMARY.md

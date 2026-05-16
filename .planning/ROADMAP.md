@@ -312,7 +312,7 @@ Plans:
   7. **Determinism preserved**: byte-identical output across two runs on the same IR (CON-mdx-stability-rules unchanged).
   8. **Smoketest re-pull**: running `designspec pull` against `sandbox/smoketest` produces `section-dark-cta-card.mdx` and `button.mdx` matching the user-authored targets in `08.3-CONTEXT.md` `<specifics>` verbatim (the three divergences identified at the 08.3 checkpoint are closed). User reviews the diff before phase close (`checkpoint:human-verify` — same pattern as Phase 08.3 Plan 06).
 
-**Plans:** 5/6 plans executed
+**Plans:** 6/6 plans complete
 
 Plans:
 - [x] 08.4-01-PLAN.md — Wave 1 (TDD): buildComponentKeyToName parent-set walk in node-id branch (D8.4-04, D8.4-05)
@@ -320,7 +320,7 @@ Plans:
 - [x] 08.4-03-PLAN.md — Wave 2 (TDD): Additive Prop.instanceSwap.default?: string + extractProps projection + frontmatter/table/delimiter-scan emission (D8.4-08)
 - [x] 08.4-04-PLAN.md — Wave 2: In-repo section-dark-cta-card.mdx fixture refresh
 - [x] 08.4-05-PLAN.md — Wave 3 (checkpoint:human-verify): Smoketest re-pull + golden review (closes 08.3 deferred divergences)
-- [ ] 08.4-06-PLAN.md — Wave 4: Changeset extension (D8.4-09) + phase close
+- [x] 08.4-06-PLAN.md — Wave 4: Changeset extension (D8.4-09) + phase close
 
 **Cross-cutting constraints:**
 - Tests fail before implementation (RED) and pass after (GREEN) per `workflow.tdd_mode`.
@@ -358,5 +358,5 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 8.1. Figma plugin & on-disk source artifacts *(INSERTED)* | 0/8 | Planned         | - |
 | 8.2. Tree-shaped component IR & structural emitter rewrite (ADR-0010) *(INSERTED)* | 0/8 | Planned | - |
 | 8.3. Instance & layer bindings — close the `componentPropertyReferences` loop *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
-| 8.4. Instance-resolution divergences — close Phase 08.3 human-verify deferred items *(INSERTED)* | 0/TBD | Not started | - |
+| 8.4. Instance-resolution divergences — close Phase 08.3 human-verify deferred items *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
 | 9. Documentation & worked example | 0/TBD | Not started | - |
