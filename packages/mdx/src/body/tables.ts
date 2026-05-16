@@ -84,7 +84,11 @@ export function renderPropsTable(props: Prop[]): string {
         ? p.allowedComponents.map(c => escapeCell(c)).join(', ')
         : EM_DASH
     }
-    lines.push(`| ${escapeCell(p.name)} | ${p.kind} | ${defaultCell} | ${allowedCell} |`)
+    // D8.5-07 / D8.5-13: #nodeId stripped from rendered body; IR retains suffix
+    // (Determinism Invariant #8 — idempotent on already-bare names; IR JSON
+    // sidecar still carries the suffix for downstream tooling).
+    const bareName = p.name.replace(/#.*$/, '')
+    lines.push(`| ${escapeCell(bareName)} | ${p.kind} | ${defaultCell} | ${allowedCell} |`)
   }
   return `${lines.join('\n')}\n`
 }
