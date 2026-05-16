@@ -319,6 +319,20 @@ function renderTokenAttrs(tokens: NodeTokenReference[] | undefined): string[] {
  * the literal group renders as `key="value"` (escaped); the forward group
  * renders as `key={parentPropName}` (no quotes — curly-brace prop binding
  * per D10-04).
+ *
+ * Phase 08.4 / D8.4-07 — paired-instance suppression: when both `<base>`
+ * (BOOLEAN, literal value `"false"`) AND `<base>-instance` (INSTANCE_SWAP)
+ * are present in `overrides`, the `<base>-instance` entry is suppressed
+ * (the swap target is irrelevant noise when the base toggle is hidden;
+ * the `<base>="false"` attr is preserved so consumers can see the icon is
+ * off). Pairing detected by stripping the `-instance` suffix and looking
+ * up the bare key. Forward-bound (`{ prop }`) BOOLEAN values never trigger
+ * suppression — runtime decides truthiness; the conservative default is
+ * to keep the swap-target attr. Forward-bound INSTANCE_SWAP entries
+ * (rare; `{ prop }` on the `-instance` side) ARE subject to suppression
+ * iff the paired BOOLEAN is literal `"false"`. Strict equality check
+ * `=== 'false'` after a `typeof === 'string'` guard — never truthy-test
+ * (would catch `"true"` and any non-empty string).
  */
 interface OverrideAttrsResult {
   propBound: string[]
@@ -333,9 +347,28 @@ function renderInstanceOverrideAttrs(
   if (overrides === undefined)
     return { propBound, forwards }
 
+  // D8.4-07 — paired-instance suppression filter. Iteration order is
+  // membership-only (Set lookup is order-independent); the existing
+  // alpha-sort below operates on the post-filter survivors so output
+  // remains byte-deterministic.
+  const INSTANCE_SUFFIX = '-instance'
+  const suppressed = new Set<string>()
+  for (const key of Object.keys(overrides)) {
+    if (!key.endsWith(INSTANCE_SUFFIX))
+      continue
+    const baseKey = key.slice(0, -INSTANCE_SUFFIX.length)
+    const paired = overrides[baseKey]
+    // Strict-equality on the paired BOOLEAN literal — never falsy/truthy
+    // check (Pitfall 6 — would catch `"true"` and any non-empty string).
+    if (typeof paired === 'string' && paired === 'false')
+      suppressed.add(key)
+  }
+
   const literalKeys: string[] = []
   const forwardKeys: string[] = []
   for (const key of Object.keys(overrides)) {
+    if (suppressed.has(key))
+      continue
     const v = overrides[key]
     if (typeof v === 'string')
       literalKeys.push(key)
