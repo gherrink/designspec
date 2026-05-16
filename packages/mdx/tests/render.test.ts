@@ -521,4 +521,68 @@ describe('aDR-0010 D10-09 calibration goldens (Plan 05 Task 5.3 / D-37 / D-38)',
     // ## Variants table still surfaces the size axis.
     expect(r.fileContent).toMatch(/\| size \| sm, md, lg \|/)
   })
+
+  // -------------------------------------------------------------------------
+  // D8.4-08 — instanceSwap Prop with optional `default` field in frontmatter
+  //
+  // Phase 08.4 Plan 03: the `props:` block in the YAML frontmatter must surface
+  // `default:` for instanceSwap kinds when the IR carries it (resolved at
+  // extract time via `componentKeyToName.get(def.defaultValue)`). The YAML
+  // key-order comparator at `frontmatter/keyOrder.ts` defines PROP_FIELD_ORDER
+  // as `name → kind → default → allowedComponents` (assumption A1 verified).
+  // When `p.default === undefined`, the rendered object must OMIT the field
+  // entirely (no `default: null`, no `default:` empty line).
+  // -------------------------------------------------------------------------
+
+  it('d8.4-08: instanceSwap Prop with default emits "default:" in frontmatter props array', () => {
+    const component = {
+      id: 'cmp-swap',
+      name: 'Card',
+      source: { figmaKey: 'k', figmaName: 'Card', nodeId: '0:1' },
+      props: [
+        {
+          kind: 'instanceSwap' as const,
+          name: 'icon-leading-instance#39:111',
+          default: 'icon/chevron-right',
+          allowedComponents: [],
+        },
+      ],
+      slots: [],
+      tokensUsed: [],
+      variants: null,
+      notes: [],
+      tree: { kind: 'element' as const, id: '0:1', name: 'Card', children: [] },
+    }
+    const r = renderComponent({ component, source: stripped.source, schemaVersion: 1 })
+    const fm = isolateFrontmatter(r.fileContent)
+    // Field-key order MUST be `name → kind → default → allowedComponents`
+    // (per the PROP_FIELD_ORDER comparator table at frontmatter/keyOrder.ts).
+    expect(fm).toMatch(/name: icon-leading-instance#39:111\n\s+kind: instanceSwap\n\s+default: icon\/chevron-right\n\s+allowedComponents:/)
+  })
+
+  it('d8.4-08: instanceSwap Prop without default omits default key from frontmatter', () => {
+    const component = {
+      id: 'cmp-swap-no-default',
+      name: 'Card',
+      source: { figmaKey: 'k', figmaName: 'Card', nodeId: '0:1' },
+      props: [
+        {
+          kind: 'instanceSwap' as const,
+          name: 'icon',
+          allowedComponents: ['IconStar'],
+        },
+      ],
+      slots: [],
+      tokensUsed: [],
+      variants: null,
+      notes: [],
+      tree: { kind: 'element' as const, id: '0:1', name: 'Card', children: [] },
+    }
+    const r = renderComponent({ component, source: stripped.source, schemaVersion: 1 })
+    const fm = isolateFrontmatter(r.fileContent)
+    // The instanceSwap block must have `kind: instanceSwap` directly followed
+    // by `allowedComponents:` (no intervening `default:` key, no `default: null`).
+    expect(fm).toMatch(/name: icon\n\s+kind: instanceSwap\n\s+allowedComponents:/)
+    expect(fm).not.toMatch(/name: icon\n\s+kind: instanceSwap\n\s+default:/)
+  })
 })
