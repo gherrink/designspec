@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 08.5 context gathered (assumptions mode)
-last_updated: "2026-05-16T09:48:19.952Z"
+last_updated: "2026-05-16T09:59:41.573Z"
 last_activity: 2026-05-16
 progress:
   total_phases: 14
   completed_phases: 12
   total_plans: 94
-  completed_plans: 89
-  percent: 95
+  completed_plans: 90
+  percent: 96
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-06)
 ## Current Position
 
 Phase: 08.5 (Lean MDX output — frontmatter as provenance, body as contract (ADR-0012)) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-05-16
 
-Progress: [██████████] 95%
+Progress: [██████████] 96%
 
 ## Performance Metrics
 
@@ -61,6 +61,7 @@ Progress: [██████████] 95%
 | Phase 06 P01 | 5min | 3 tasks | 10 files |
 | Phase 06 P07 | 5min | 4 tasks | 4 files |
 | Phase 08.5 P01 | 15m | 3 tasks | 4 files |
+| Phase 08.5 P02 | 7m | - tasks | - files |
 
 ## Accumulated Context
 
@@ -85,6 +86,7 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - [Phase ?]: Plan 06-07: Closed Phase 6 — public-surface barrel ships 2 runtime + 1 type-only (D6-02 split-form); bundled minor changeset bumps all 5 packages 0.4.0 → 0.5.0 (ADR-0007 fixed-versioning / D6-30); ROADMAP success criterion #3 observable via round-trip test.
 - [Phase 08.4]: Closed Phase 08.4 — D8.4-04 parent-set walk in buildComponentKeyToName (variant-cell INSTANCEs resolve to "Button" not "variant=primary, size=s, state=default"); D8.4-07 paired-instance suppression in renderInstanceOverrideAttrs ("<base>-instance" dropped when "<base>" BOOLEAN is literal "false"); D8.4-08 additive Prop.instanceSwap.default?: string + extractProps projection + frontmatter/table/delimiter-scan emission. Bundled with Phase 08.3's MINOR changeset (D8.4-09); no new changeset file. Smoketest button.mdx + section-dark-cta-card.mdx reverified by user.
 - [Phase ?]: Plan 08.5-01: locked parseBody({format:legacy|lean}) test-only API surface; round-trip property test loops every IR fixture (11 single-component + 1 multi-component); helper test-only NOT exported; public-surface drift guard extended.
+- [Phase ?]: Plan 08.5-02: shrank MDX frontmatter to designspec.{schemaVersion, generator, source} + component.name (D8.5-01); generator is verbatim passthrough of source.designspecVersion (D8.5-09/D8.5-10); deriveComposition helper deleted; DESIGNSPEC_ORDER extended with generator (rank 1) between schemaVersion (0) and source (2); COMPONENT_ORDER kept inert per plan as zero-cost guard; all 7 unit fixtures regenerated with 10-line frontmatter; round-trip parse-body test stays GREEN with format:'legacy' (body unchanged).
 
 ### Roadmap Evolution
 
@@ -131,7 +133,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-16T09:47:58.171Z
+Last session: 2026-05-16T09:59:17.253Z
 Stopped at: Phase 08.5 context gathered (assumptions mode)
 Resume file: 
 None

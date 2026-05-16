@@ -353,11 +353,11 @@ Plans:
   7. **ADR-0012 landed** — semver migration notes documented (frontmatter shape change is observable to anyone parsing `component.props`); CON-mdx-output-format references it.
   8. **Smoketest re-pull** — running `designspec pull` against `sandbox/smoketest` produces the trimmed outputs; user reviews the diff before phase close (`checkpoint:human-verify` — same pattern as Phases 08.3 and 08.4).
 
-**Plans:** 1/6 plans executed
+**Plans:** 2/6 plans executed
 
 Plans:
 - [x] 08.5-01-PLAN.md — Wave 1 (TDD): Round-trip parse-body helper + property test + all-axes-no-info fixture + public-surface drift guard (D8.5-17, D8.5-18, D8.5-15 edge case)
-- [ ] 08.5-02-PLAN.md — Wave 2 (TDD): Frontmatter shrink + generator key consolidation; drop deriveComposition (D8.5-01, D8.5-09, D8.5-10)
+- [x] 08.5-02-PLAN.md — Wave 2 (TDD): Frontmatter shrink + generator key consolidation; drop deriveComposition (D8.5-01, D8.5-09, D8.5-10)
 - [ ] 08.5-03-PLAN.md — Wave 3 (TDD): Body section order locked + drop ## Source + #nodeId strip in Props table + defensive Schematic sweep (D8.5-04, D8.5-07, D8.5-09 body side, D8.5-11, D8.5-13)
 - [ ] 08.5-04-PLAN.md — Wave 4 (TDD): Tokens compaction — atomic-path flat list + variant-set no-info-axis suppression; delete tokenGrouping (D8.5-03, D8.5-06, D8.5-15)
 - [ ] 08.5-05-PLAN.md — Wave 5 (TDD): Props 3-col table + interleaved sub-bullet + Cosmetic-A/B + whitespace lock comment (D8.5-08, D8.5-14, D8.5-16)

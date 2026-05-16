@@ -23,7 +23,7 @@ The 9 numbered v1 acceptance criteria from `docs/v1-scope.md` map 1:1 to roadmap
 
 ### Emitters
 
-- [ ] **REQ-mdx-emit**: Emit each component as an MDX document with a stable, diff-friendly format. One file per top-level component (not per variant) at `<componentsOutDir>/<kebab-name>.mdx`. Frontmatter contains structured metadata (name, variants, props, slots, tokens used, source). Body contains the verbatim Figma description plus a generated reference section delimited by `<!-- designspec:reference:start -->` / `<!-- designspec:reference:end -->`. User content outside the delimiters is preserved across regenerations. Output is deterministic: stable key ordering, no timestamps in emitted output (`source.pulledAt` is consumed by the change manifest only and is stripped by emitters). Scope: `@designspec/mdx`.
+- [x] **REQ-mdx-emit**: Emit each component as an MDX document with a stable, diff-friendly format. One file per top-level component (not per variant) at `<componentsOutDir>/<kebab-name>.mdx`. Frontmatter contains structured metadata (name, variants, props, slots, tokens used, source). Body contains the verbatim Figma description plus a generated reference section delimited by `<!-- designspec:reference:start -->` / `<!-- designspec:reference:end -->`. User content outside the delimiters is preserved across regenerations. Output is deterministic: stable key ordering, no timestamps in emitted output (`source.pulledAt` is consumed by the change manifest only and is stripped by emitters). Scope: `@designspec/mdx`.
   - **Schematic grammar superseded by [ADR-0010](../docs/adr/0010-tree-shaped-component-ir.md)** (Phase 08.2): the flat XML schematic with attribute-encoded props is replaced wholesale by the tree-shaped IR + structural emitter. `Component.tree: TreeNode` is REQUIRED; `Component.composition: string[]` is REMOVED (the frontmatter `composition:` array is now derived at emit time by walking the tree and collecting `InstanceNode.componentName` values). Frontmatter shape, Props/Tokens/Source tables, body-section order, and the designspec-reference delimiter (all from ADR-0008) remain unchanged.
 - [x] **REQ-style-dictionary-wrap**: Wrap Style Dictionary execution as part of the pull command, with a default config that the user can extend. `designspec init` writes a real `style-dictionary.config.cjs` (CSS custom properties output) to the project root. User owns and edits the file freely thereafter. **No in-package runtime fallback** — if the configured SD config path is missing at pull time, the CLI errors out and points the user at `designspec init`. Scope: `@designspec/style-dictionary`, `designspec init`.
 
@@ -36,7 +36,7 @@ The 9 numbered v1 acceptance criteria from `docs/v1-scope.md` map 1:1 to roadmap
 
 ### Non-Functional
 
-- [ ] **REQ-non-functional**: Determinism, performance, stability of output format, stability of public APIs, portability, and footprint guarantees. (1) Two runs against the same Figma file version produce byte-identical output. (2) Typical Figma file (≤200 components, ≤500 tokens) completes a full `pull` in under 30 seconds excluding network time. (3) MDX schema committed to semver; breaking changes require major version bump. (4) `SourceAdapter` and `Emitter` interfaces in `@designspec/core` are public from v1 and follow semver. (5) Portability: macOS, Linux, Windows; Node.js LTS (20+). (6) Footprint: reasonable dependency tree; no native modules unless absolutely required. Scope: project-wide.
+- [x] **REQ-non-functional**: Determinism, performance, stability of output format, stability of public APIs, portability, and footprint guarantees. (1) Two runs against the same Figma file version produce byte-identical output. (2) Typical Figma file (≤200 components, ≤500 tokens) completes a full `pull` in under 30 seconds excluding network time. (3) MDX schema committed to semver; breaking changes require major version bump. (4) `SourceAdapter` and `Emitter` interfaces in `@designspec/core` are public from v1 and follow semver. (5) Portability: macOS, Linux, Windows; Node.js LTS (20+). (6) Footprint: reasonable dependency tree; no native modules unless absolutely required. Scope: project-wide.
 - [ ] **REQ-constraints**: Project-wide hard constraints. (1) Figma REST API rate limits handled with backoff on 429. (2) Figma personal access tokens read from environment variables only — **never written to disk by the tool**. (3) IR schema and MDX schema must be defined in TypeScript and exported, so users can build tooling on top. Scope: project-wide.
 
 ## v2 Requirements
@@ -95,7 +95,7 @@ Every v1 requirement maps to exactly one phase. Phase derivation follows the bac
 | REQ-token-extract | Phase 4 | Complete |
 | REQ-component-extract | Phase 4 | Complete |
 | REQ-token-reference-detection | Phase 4 | Complete |
-| REQ-mdx-emit | Phase 5 | Pending |
+| REQ-mdx-emit | Phase 5 | Complete |
 | REQ-style-dictionary-wrap | Phase 6 | Complete |
 | REQ-cli-commands | Phase 7 | Pending |
 | REQ-error-messages | Phase 7 | Pending |
