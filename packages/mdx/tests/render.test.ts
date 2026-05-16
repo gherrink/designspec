@@ -339,9 +339,10 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
    * quick-260515-h0l: per-cell `## Tokens` rendering — variant-set Components
    * now emit nested headings (`### variant=...` / `#### size=...` /
    * `##### state=...`) with per-cell ASCII-sorted bullet lists instead of
-   * the legacy flat groupTokens() buckets. Cells absent from entries OR
-   * whose entries[cellKey].tokensUsed is empty are SKIPPED — no empty
-   * leaf headings.
+   * the legacy flat first-segment buckets (since Phase 08.5 D8.5-06 / D8.5-15a
+   * the atomic path also dropped the buckets in favour of a flat list).
+   * Cells absent from entries OR whose entries[cellKey].tokensUsed is empty
+   * are SKIPPED — no empty leaf headings.
    */
   describe('per-cell ## Tokens rendering (quick-260515-h0l Task 2)', () => {
     /** Slice the `## Tokens` section out of the rendered file (Tokens → Notes / end-delimiter; D8.5-11 removed ## Source). */
@@ -389,8 +390,10 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
         schemaVersion: 1,
       })
       const slice = tokensSlice(r.fileContent)
-      // groupTokens() buckets MUST NOT appear at variant-set leaves — each
-      // cell partitions semantically; an extra heading layer is overkill.
+      // First-segment bucket headings MUST NOT appear at variant-set leaves —
+      // each cell partitions semantically; an extra heading layer is overkill.
+      // (Phase 08.5 D8.5-06 / D8.5-15a: the atomic path also dropped the
+      // buckets and renders a flat list.)
       expect(slice).not.toMatch(/^\*\*Color\*\*$/m)
       expect(slice).not.toMatch(/^\*\*Spacing\*\*$/m)
       expect(slice).not.toMatch(/^\*\*Typography\*\*$/m)
@@ -430,17 +433,20 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
       expect(r.fileContent).not.toMatch(/^### variant=gradient$/m)
     })
 
-    it('test 5 — atomic single-button.mdx snapshot byte-identical: atomic Components still use groupTokens() `**Color**` buckets', () => {
+    it('test 5 — atomic single-button.mdx snapshot byte-identical: atomic Components render a flat token bullet list (Phase 08.5 D8.5-06 / D8.5-15a)', () => {
       // The pre-existing `single-button.mdx` snapshot exercises the ATOMIC
       // path (variants populated with `tone` axis BUT entries is empty
-      // EXCEPT for a sparse override on description). After this change the
-      // atomic path MUST stay byte-identical — Component.tokensUsed renders
-      // through groupTokens() unchanged.
+      // EXCEPT for a sparse override on description). Phase 08.5 D8.5-06 /
+      // D8.5-15a regenerated the fixture: Tokens now render as a flat bullet
+      // list ordered by stripForEmit's three-tuple pre-sort
+      // (property, tokenName, nodeName ?? '').
       const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
       expect(r.fileContent).toBe(readFixture('single-button.mdx'))
-      // Belt-and-braces: atomic output STILL contains `**Color**` bucket
-      // heading (the legacy groupTokens partition).
-      expect(r.fileContent).toMatch(/^\*\*Color\*\*$/m)
+      // Belt-and-braces: atomic output NO LONGER contains the `**Color**`
+      // bucket heading (the legacy first-segment partition is gone).
+      expect(r.fileContent).not.toMatch(/^\*\*Color\*\*$/m)
+      // The single token bullet still renders verbatim via formatTokenBullet.
+      expect(r.fileContent).toContain('- `background` → `color.brand.primary`')
     })
 
     it('test 7 — renderNonDefaultCombinations filters tokensUsed-only entries: no `### Non-default combinations` for multi-axis Button', () => {

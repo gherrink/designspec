@@ -20,9 +20,10 @@
  *     `default content` is `yes` / `no` from `hasDefaultContent`.
  *     `description` is the slot description or `—`.
  *
- * Tokens are NOT a table in Phase 8 (per D8-18); compose.ts renders tokens as a
- * group-headed bullet list via `tokenGrouping.ts`. The legacy tokens-table
- * renderer has been REMOVED from this module.
+ * Tokens are NOT a table in Phase 8 (per D8-18); compose.ts renders tokens as
+ * a flat bullet list (Phase 08.5 D8.5-06 / D8.5-15a — the legacy first-segment
+ * grouping module was removed). The legacy tokens-table renderer was removed
+ * earlier in Phase 8.
  *
  * Each renderer returns a Markdown table block (header + separator + rows + trailing
  * newline) when its input is non-empty, OR the empty string when input is empty/null.

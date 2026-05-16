@@ -56,7 +56,6 @@ import {
   renderSlotsTable,
   renderVariantsTable,
 } from './tables.js'
-import { groupTokens } from './tokenGrouping.js'
 
 /**
  * D8-18 / quick-260515-lzw — bullet template for a single TokenReference.
@@ -64,9 +63,9 @@ import { groupTokens } from './tokenGrouping.js'
  * Root bindings (no nodeName): `` - `{property}` → `{tokenName}` `` (existing format)
  * Descendant bindings: `` - `{property}` (`{nodeName}`) → `{tokenName}` `` (new)
  *
- * Used by BOTH the atomic-Component path (`renderTokensSection` → groupTokens)
- * and the variant-set per-cell path (`renderAxisLevel`). Single helper to
- * keep the two paths drift-free.
+ * Used by BOTH the atomic-Component path (`renderTokensSection` flat list,
+ * Phase 08.5 D8.5-06 / D8.5-15a) and the variant-set per-cell path
+ * (`renderAxisLevel`). Single helper to keep the two paths drift-free.
  */
 function formatTokenBullet(r: TokenReference): string {
   return r.nodeName !== undefined
@@ -179,14 +178,15 @@ function renderAxisLevel(
 }
 
 /**
- * D8-18 — Tokens section as a series of group-headed bullet lists (ATOMIC path),
- * OR a nested-by-axis layout (VARIANT-SET path; quick-260515-h0l).
+ * D8-18 / Phase 08.5 D8.5-06 / D8.5-15a — Tokens section.
  *
- * Branching rule: variant-set Components with at least one populated
- * `entries[*].tokensUsed` render the nested layout. Everything else
- * (atomic Components, variant-set Components with all-empty per-cell entries)
- * renders through the legacy groupTokens() flat layout — preserving the
- * byte-identical single-button.mdx snapshot.
+ * Two paths:
+ *  - **Atomic / variant-less (or variant-set with empty per-cell entries):**
+ *    flat bullet list ordered by stripForEmit's three-tuple pre-sort
+ *    `(property, tokenName, nodeName ?? '')`. No first-segment group headers
+ *    — the legacy bucketing module has been deleted.
+ *  - **Variant-set with populated per-cell entries (quick-260515-h0l):**
+ *    nested-by-axis layout via `renderAxisLevel`.
  *
  * Returns the section body WITHOUT the `## Tokens` heading — the caller
  * wraps with the heading.
@@ -198,15 +198,9 @@ function renderTokensSection(component: SerializableComponent): string {
     && Object.values(variants.entries).some(e => (e.tokensUsed ?? []).length > 0)
 
   if (!hasNestedEntries) {
-    // Atomic path (or variant-set with no populated entries) — UNCHANGED.
-    // groupTokens() partitions by first-segment Color/Spacing/Typography/...
-    const grouped = groupTokens(component.tokensUsed)
-    const groups: string[] = []
-    for (const [label, refs] of grouped) {
-      const bullets = refs.map(formatTokenBullet).join('\n')
-      groups.push(`**${label}**\n${bullets}`)
-    }
-    return groups.join('\n\n')
+    // D8.5-06 / D8.5-15a — flat list; consumes stripForEmit's pre-sort verbatim
+    // (three-tuple `(property, tokenName, nodeName ?? '')`).
+    return component.tokensUsed.map(formatTokenBullet).join('\n')
   }
 
   // Variant-set path (quick-260515-h0l): nested-by-axis.
