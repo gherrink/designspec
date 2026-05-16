@@ -445,8 +445,20 @@ function renderReferenceBlock(input: ComposeBodyInput): ReferenceBlockResult {
   }
 
   // ## Props
+  // CR-01 (Phase 08.5 REVIEW): renderPropsTable is the single source of truth
+  // for emptiness. When every prop in component.props is filtered by the
+  // Cosmetic-B suppression rule (instanceSwap with empty allowedComponents and
+  // no default — tables.ts:105), renderPropsTable returns '' even though the
+  // IR-side array is non-empty. Gating on the raw array length here would push
+  // a `## Props\n\n` header with no body and violate the byte-stability
+  // contract (CON-mdx-stability-rules) — an IR with
+  // `[{ kind: 'instanceSwap', allowedComponents: [] }]` would produce a
+  // different body than an IR with `props: []`. Gate on the renderer's output
+  // instead.
   if (component.props.length > 0) {
-    sections.push(`## Props\n\n${renderPropsTable(component.props).trimEnd()}`)
+    const propsTable = renderPropsTable(component.props).trimEnd()
+    if (propsTable.length > 0)
+      sections.push(`## Props\n\n${propsTable}`)
   }
 
   // ## Slots
