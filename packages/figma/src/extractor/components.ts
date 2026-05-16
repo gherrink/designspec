@@ -138,15 +138,50 @@ function walk(
  * inner `.key` is the hash. The dual-loop pattern below covers both:
  * the hash branch (`meta.key ?? outerKey`) reduces to identity on plugin
  * output and prefers the hash on REST.
+ *
+ * **Parent-set walk (D8.4-04):** When `meta.componentSetId` resolves to a
+ * non-empty `response.componentSets[setId].name`, the node-id branch stores
+ * the parent-set name (so variant-cell INSTANCEs resolve to `"Button"`
+ * rather than `"variant=primary, size=s, state=default"`). This centralizes
+ * one hop of resolution at the producer so three consumers stay consistent
+ * (`tree.ts:191` INSTANCE branch, `tree.ts:312` resolveSwapValue, and
+ * `props.ts:50` preferredValues). The componentKey-hash branch (Priority 1)
+ * is intentionally UNCHANGED — the hash uniquely identifies the variant
+ * cell, and `extractProps.preferredValues` matches by hash and genuinely
+ * wants the cell. The `componentSets` node-id branch is also unchanged —
+ * `FigmaComponentSetMeta` carries no `componentSetId` field.
+ *
+ * **Fallback policy (D8.4-05):** silent across all three failure modes —
+ * missing `componentSetId`, missing `componentSets[setId]`, or empty parent
+ * name. All silently fall through to `lookup.set(outerKey, meta.name)`;
+ * no new Issue category is emitted. Mirrors `resolveNodeKey`'s defensive
+ * multi-priority style. Defensive coercion at every read uses the
+ * `typeof x === 'string' && x.length > 0` two-step guard.
  */
 export function buildComponentKeyToName(response: GetFileResponse): Map<string, string> {
   const lookup = new Map<string, string>()
   // Priority 2 (node-id branch — runs first so the hash branch below
   // overwrites on collision per dual-shape priority discipline; mirrors
   // `resolveNodeKey`'s priority order in the same file).
+  //
+  // D8.4-04: walk `meta.componentSetId → componentSets[setId].name` when
+  // both are non-empty strings (defensive two-step guard, D8.4-05 silent
+  // fallback). Variant-cell COMPONENTs land under the PARENT set's name;
+  // standalone COMPONENTs (no componentSetId) fall through to meta.name.
   for (const [outerKey, meta] of Object.entries(response.components ?? {})) {
+    const setId = meta.componentSetId
+    if (typeof setId === 'string' && setId.length > 0) {
+      const parentName = response.componentSets?.[setId]?.name
+      if (typeof parentName === 'string' && parentName.length > 0) {
+        lookup.set(outerKey, parentName)
+        continue
+      }
+    }
     lookup.set(outerKey, meta.name)
   }
+  // componentSets node-id branch — UNCHANGED. `FigmaComponentSetMeta` has
+  // no `componentSetId` field; component-set node-id keys continue to map
+  // to the set's own name.
   for (const [outerKey, meta] of Object.entries(response.componentSets ?? {})) {
     lookup.set(outerKey, meta.name)
   }
@@ -154,6 +189,11 @@ export function buildComponentKeyToName(response: GetFileResponse): Map<string, 
   // priority; `meta.key ?? outerKey` falls back to outerKey on the plugin
   // path where `.key` may be absent, so the two passes converge on the
   // same value for those entries).
+  //
+  // D8.4-04: the hash branch is INTENTIONALLY UNCHANGED. The hash uniquely
+  // identifies the variant cell across files; `extractProps.preferredValues`
+  // matches by hash and genuinely wants the cell's own name for cross-file
+  // resolution.
   for (const [outerKey, meta] of Object.entries(response.components ?? {})) {
     lookup.set(meta.key ?? outerKey, meta.name)
   }

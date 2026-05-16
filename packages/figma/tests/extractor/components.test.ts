@@ -395,6 +395,142 @@ describe('buildComponentKeyToName — D8.3-06 dual-index (node-id + componentKey
 })
 
 /**
+ * D8.4-04 / D8.4-05 — parent-set walk regression tests.
+ *
+ * Phase 08.3 dual-indexed `componentKeyToName` (node-id branch + componentKey
+ * hash branch). Phase 08.4 D8.4-04 extends the NODE-ID BRANCH ONLY: when a
+ * variant-cell COMPONENT carries `meta.componentSetId` AND
+ * `response.componentSets[setId].name` is a non-empty string, the lookup
+ * stores the PARENT COMPONENT_SET name (e.g. `'Button'`) instead of the
+ * variant-cell's own name (e.g. `'variant=primary, size=s, state=default'`).
+ *
+ * The componentKey-hash branch (Priority 1) is UNCHANGED — the hash uniquely
+ * identifies the variant cell across files; `extractProps.preferredValues`
+ * matches by hash and genuinely wants the cell. The `componentSets` node-id
+ * branch is also UNCHANGED — `FigmaComponentSetMeta` carries no
+ * `componentSetId` field.
+ *
+ * D8.4-05 — fallback policy is silent. Missing `componentSetId`, missing
+ * `componentSets[setId]`, or empty parent name all fall through to
+ * `meta.name`. No new Issue category is emitted (the existing INSTANCE-miss
+ * Issue at `tree.ts:192-197` continues to fire only on full lookup-Map miss).
+ */
+describe('buildComponentKeyToName — D8.4-04 parent-set walk', () => {
+  it('d8.4-04: variant-cell COMPONENT with componentSetId resolves to parent COMPONENT_SET name in node-id branch', () => {
+    // RESEARCH-cited canonical case: COMPONENT_SET "Button" id=37:74; variant
+    // cell `37:2` (COMPONENT named `"variant=primary"`) carries
+    // `componentSetId: "37:74"`. After D8.4-04, the node-id lookup must
+    // resolve `'37:2'` to `'Button'` (the parent-set name), NOT to
+    // `'variant=primary'` (the variant-cell name).
+    const response = {
+      name: 'D8.4-04 E1 Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        '37:2': { key: 'cell-key', name: 'variant=primary', description: '', componentSetId: '37:74' },
+      },
+      componentSets: {
+        '37:74': { key: 'button-set-key', name: 'Button', description: '' },
+      },
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('37:2')).toBe('Button')
+  })
+
+  it('d8.4-05: variant-cell with missing componentSetId falls back to meta.name silently', () => {
+    // No `componentSetId` on the component — the parent-set walk's first
+    // guard `typeof setId === 'string' && setId.length > 0` fails, so we
+    // fall through to the original `lookup.set(outerKey, meta.name)` path.
+    // No Issue is emitted (D8.4-05); silence verified by absence of any
+    // side channel on this function (signature takes only `response`).
+    const response = {
+      name: 'D8.4-05 E2 Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        '37:2': { key: 'cell-key', name: 'standalone', description: '' },
+      },
+      componentSets: {},
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('37:2')).toBe('standalone')
+  })
+
+  it('d8.4-05: componentSetId present but componentSets[setId] missing falls back to meta.name silently', () => {
+    // `componentSetId: 'missing'` passes the first guard but
+    // `response.componentSets['missing']` is undefined, so the second guard
+    // `typeof parentName === 'string' && parentName.length > 0` fails and
+    // the loop falls through to `meta.name`. No Issue emitted.
+    const response = {
+      name: 'D8.4-05 E3 Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        '37:2': { key: 'k', name: 'cell', description: '', componentSetId: 'missing' },
+      },
+      componentSets: {},
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('37:2')).toBe('cell')
+  })
+
+  it('d8.4-05: componentSetId resolves but parent name is empty-string falls back to meta.name silently', () => {
+    // `componentSets[setId]` exists but `.name === ''` — the empty-string
+    // guard (`.length > 0`) fails, so we fall through to `meta.name`.
+    // Mirrors `resolveNodeKey`'s `typeof x === 'string' && x.length > 0`
+    // discipline (`components.ts:48-63`).
+    const response = {
+      name: 'D8.4-05 E4 Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        '37:2': { key: 'k', name: 'cell', description: '', componentSetId: '37:74' },
+      },
+      componentSets: {
+        '37:74': { key: 'set', name: '', description: '' },
+      },
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('37:2')).toBe('cell')
+  })
+
+  it('d8.4-04: componentKey-hash branch preserves variant-cell name (NOT parent-set name)', () => {
+    // The componentKey-hash branch (Priority 1) is INTENTIONALLY UNCHANGED.
+    // `extractProps.preferredValues` matches by hash and genuinely wants the
+    // variant-cell name (not the parent-set name) for cross-file resolution.
+    // Same fixture as E1; assert the hash branch resolves to the cell.
+    const response = {
+      name: 'D8.4-04 E5 Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      components: {
+        '37:2': { key: 'cell-key', name: 'variant=primary', description: '', componentSetId: '37:74' },
+      },
+      componentSets: {
+        '37:74': { key: 'button-set-key', name: 'Button', description: '' },
+      },
+      document: { id: '0:0', name: 'd', type: 'DOCUMENT' },
+    } as unknown as GetFileResponse
+    const lookup = buildComponentKeyToName(response)
+    expect(lookup.get('cell-key')).toBe('variant=primary')
+  })
+})
+
+/**
  * Composition derivation via tree walk (Phase 08.2 D-01 / D-32).
  *
  * Per Phase 08.2 D-01 the standalone `Component.composition: string[]` field
