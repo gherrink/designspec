@@ -148,6 +148,25 @@ describe('table renderers (D8-13 / D8-15)', () => {
     expect(out).toContain('| plain-name |')
     expect(out).toContain('| plain-name | text | value |')
   })
+  it('test 14b — WR-01 (REVIEW): #-bearing prop name (non-suffix) is preserved (mirrors sanitizeSlotName contract)', () => {
+    // Phase 08.5 REVIEW WR-01: the Phase 08.5 wide regex (`/#.*$/`) would
+    // have truncated EVERYTHING after the first `#`. The Figma-side
+    // `sanitizeSlotName` is strict trailing `#<digits>:<digits>` only —
+    // mid-string `#` tokens (e.g. `tag#hot`, `Header#1`) must survive the
+    // render-time strip. The regex was tightened to match the Figma-side
+    // contract; this guard regresses any future re-widening.
+    const out = renderPropsTable([
+      { kind: 'text', name: 'tag#hot', default: 'v' },
+      { kind: 'text', name: 'Header#1', default: 'v' },
+      // Counter-example: trailing #N:M is still stripped (idempotent on bare).
+      { kind: 'text', name: 'plain#39:111', default: 'v' },
+    ])
+    expect(out).toContain('| tag#hot | text | v |')
+    expect(out).toContain('| Header#1 | text | v |')
+    // Trailing #N:M still stripped per D8.5-07.
+    expect(out).toContain('| plain | text | v |')
+    expect(out).not.toContain('#39:111')
+  })
 
   // -------------------------------------------------------------------------
   // Phase 08.5 D8.5-08 / D8.5-14 / D8.5-16 — Props table reshape: 3-col + interleaved

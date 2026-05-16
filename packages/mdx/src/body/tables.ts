@@ -107,7 +107,15 @@ export function renderPropsTable(props: Prop[]): string {
     // D8.5-07 / D8.5-13: #nodeId stripped from rendered body; IR retains suffix
     // (Determinism Invariant #8 — idempotent on already-bare names; IR JSON
     // sidecar still carries the suffix for downstream tooling).
-    const bareName = p.name.replace(/#.*$/, '')
+    //
+    // Phase 08.5 REVIEW WR-01: regex tightened from `/#.*$/` to
+    // `/#\d+:\d+$/` to mirror the Figma-side `sanitizeSlotName` contract
+    // (packages/figma/src/normalizer/names.ts:23). Strict trailing
+    // `#<digits>:<digits>` only — mid-string `#` tokens (e.g. `tag#hot`,
+    // `Header#1`) are PRESERVED. The previous greedy regex would have
+    // silently truncated content after any `#`, losing designer-authored
+    // information for prop names that legitimately carry a `#`.
+    const bareName = p.name.replace(/#\d+:\d+$/, '')
     let defaultCell: string
     if (p.kind === 'boolean') {
       defaultCell = String(p.default)

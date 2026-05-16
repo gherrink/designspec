@@ -195,7 +195,10 @@ function parsePropsSection(lines: string[] | undefined, format: 'legacy' | 'lean
           continue
         }
         // D8.5-07 / D8.5-13: strip `#<nodeId>` — idempotent on bare names.
-        const name = cells[nameIdx]!.replace(/#.*$/, '')
+        // Phase 08.5 REVIEW WR-01: regex tightened to trailing `#<digits>:<digits>`
+        // only, mirroring the renderer side (`tables.ts:110`) and the Figma-side
+        // `sanitizeSlotName` contract. Mid-string `#` tokens (`tag#hot`) survive.
+        const name = cells[nameIdx]!.replace(/#\d+:\d+$/, '')
         const kindStr = cells[kindIdx]!
         const defaultCell = cells[defaultIdx]!
         if (kindStr === 'boolean') {
