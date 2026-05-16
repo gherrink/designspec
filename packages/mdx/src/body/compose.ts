@@ -364,6 +364,12 @@ export function composeBody(input: ComposeBodyInput): ComposeBodyResult {
       return true
     if (p.kind === 'text' && p.default !== undefined && containsDelimiter(p.default))
       return true
+    // D8.4-08 — instanceSwap.default is a NEW user-controllable string surface
+    // inside the delimited region (rendered in the Props-table `default` cell
+    // per tables.ts:78). A delimiter inside the resolved component name would
+    // otherwise corrupt the splice on re-emit.
+    if (p.kind === 'instanceSwap' && p.default !== undefined && containsDelimiter(p.default))
+      return true
     if (p.kind === 'instanceSwap' && p.allowedComponents.some(containsDelimiter))
       return true
     return false
