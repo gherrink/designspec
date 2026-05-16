@@ -98,6 +98,26 @@ export function defaultNormalizer(
   const componentKeyToName = buildComponentKeyToName(input.file)
   for (const e of extracted) {
     componentKeyToName.set(e.node.key, normalizeComponentName(e.node.name))
+    // WR-01 (08.4-REVIEW): also normalise the node-id keyed entry written by
+    // `buildComponentKeyToName`. The producer's D8.4-04 branch stores the
+    // parent COMPONENT_SET name verbatim at the node-id slot for variant-cell
+    // COMPONENTs; without this override the node-id entry carries a RAW Figma
+    // name while every other path projects normalised names onto
+    // `Component.name` (e.g. `mdx/render.ts:deriveComposition` collects
+    // `InstanceNode.componentName` and joins it against the normalised
+    // `Component.name` set — a hypothetical parent-set name like `"foo=bar"`
+    // would land RAW here and surface as a dangling composition entry that
+    // does not match any `Component.name`). Re-normalising the producer's
+    // resolved value (rather than `e.node.name`) preserves D8.4-04 / D8.4-05
+    // semantics: the producer decides which name applies (parent-set walk
+    // vs. silent fallback to meta.name); the normaliser only strips the
+    // `=…` annotation. Defensive `typeof === 'string'` guard mirrors the
+    // two-step coercion used by `resolveNodeKey` and `buildComponentKeyToName`
+    // (`components.ts:48-63`, `:171-181`).
+    const producerResolved = componentKeyToName.get(e.node.id)
+    if (typeof producerResolved === 'string') {
+      componentKeyToName.set(e.node.id, normalizeComponentName(producerResolved))
+    }
   }
 
   // Step 5: per-component normalization. COMPONENT_SET nodes themselves do NOT

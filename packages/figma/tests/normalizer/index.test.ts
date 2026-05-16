@@ -797,3 +797,145 @@ describe('per-cell entries population end-to-end (quick-260515-h0l Task 3)', () 
     }
   })
 })
+
+/**
+ * WR-01 (08.4-REVIEW): regression — the override loop in defaultNormalizer
+ * must also normalise the node-id keyed entries written by D8.4-04's
+ * parent-set walk in `buildComponentKeyToName`.
+ *
+ * Pre-fix bug surface: when a COMPONENT_SET's name contains `=` (rare but
+ * legal in Figma), D8.4-04 stored the RAW name at the variant-cell's
+ * node-id slot in `componentKeyToName`. The original override loop only
+ * iterated `extracted` nodes keyed by `e.node.key` (the resolved cross-file
+ * hash), so it never touched the node-id slot — the RAW name survived and
+ * surfaced verbatim as `InstanceNode.componentName` in the IR tree
+ * (`tree.ts:198`), where `mdx/render.ts:deriveComposition` then joined it
+ * against the normalised `Component.name` set and produced a dangling
+ * composition entry.
+ *
+ * The fix at `normalizer/index.ts:99-122` re-normalises the producer's
+ * resolved value at the node-id slot (preserving D8.4-04 / D8.4-05
+ * semantics — the producer decides parent-set walk vs. silent fallback;
+ * the normaliser only strips `=…`). The standard `"Foo"`-cased COMPONENT_SET
+ * regression in `makeTwoAxisFixtureWithTokens` (above) does NOT exercise
+ * this branch because `normalizeComponentName("Foo")` is identity. This
+ * test pins the `=`-bearing case explicitly so the override is observable.
+ */
+describe('wR-01 (08.4-REVIEW): override loop normalises node-id branch (parent-set name with `=`)', () => {
+  /**
+   * Build a fixture where:
+   *   - COMPONENT_SET "Foo=Bar" (id `9:10`) — name contains `=` so
+   *     `normalizeComponentName("Foo=Bar") === "Foo"`.
+   *   - Two variant cells (`9:11`, `9:12`) — minimum for groupVariantsHelper
+   *     to produce a merged Component.
+   *   - A standalone host COMPONENT (`9:20`) containing one INSTANCE child
+   *     whose `componentId` is the node-id of variant cell `9:11`. The
+   *     downstream `tree.ts:191` resolves this via
+   *     `ctx.componentKeyToName.get('9:11')` — that lookup is where the
+   *     override fix lands.
+   *
+   * Without the fix, `lookup.get('9:11') === "Foo=Bar"` (RAW) and the
+   * InstanceNode in `host.tree` carries `componentName: "Foo=Bar"`.
+   * With the fix, the override loop re-normalises so the lookup returns
+   * `"Foo"`, matching the merged Component's normalised `name`.
+   */
+  function makeFixtureWithEqualsInSetName(): GetFileResponse {
+    return {
+      name: 'WR-01 Equals Fixture',
+      lastModified: '2026-01-01T00:00:00Z',
+      version: 'v1',
+      schemaVersion: 0,
+      styles: {},
+      componentSets: {
+        '9:10': { key: 'set-key-foobar', name: 'Foo=Bar', description: '' },
+      },
+      components: {
+        '9:11': { key: 'cell-a-key', name: 'Tone=Primary', description: '', componentSetId: '9:10' },
+        '9:12': { key: 'cell-b-key', name: 'Tone=Secondary', description: '', componentSetId: '9:10' },
+        '9:20': { key: 'host-key', name: 'Host', description: '' },
+      },
+      document: {
+        id: '0:0',
+        name: 'Document',
+        type: 'DOCUMENT',
+        children: [
+          {
+            id: '0:1',
+            name: 'Page 1',
+            type: 'CANVAS',
+            children: [
+              {
+                id: '9:10',
+                key: 'set-key-foobar',
+                name: 'Foo=Bar',
+                type: 'COMPONENT_SET',
+                componentPropertyDefinitions: { Tone: { type: 'VARIANT', defaultValue: 'Primary', variantOptions: ['Primary', 'Secondary'] } },
+                children: [
+                  { id: '9:11', key: 'cell-a-key', name: 'Tone=Primary', type: 'COMPONENT', componentPropertyDefinitions: {}, children: [] } as unknown as FigmaComponentNode,
+                  { id: '9:12', key: 'cell-b-key', name: 'Tone=Secondary', type: 'COMPONENT', componentPropertyDefinitions: {}, children: [] } as unknown as FigmaComponentNode,
+                ],
+              } as unknown as FigmaComponentNode,
+              {
+                id: '9:20',
+                key: 'host-key',
+                name: 'Host',
+                type: 'COMPONENT',
+                componentPropertyDefinitions: {},
+                children: [
+                  // INSTANCE referencing the variant-cell BY NODE-ID
+                  // (`componentId`, NOT `componentKey`). Per RESEARCH §D8.3-06
+                  // and tree.ts:168-174, this is the canonical in-file shape:
+                  // 100 % of REST-path INSTANCEs carry only `componentId`.
+                  // The downstream lookup at tree.ts:191 reads the node-id
+                  // slot in `componentKeyToName` — exactly where the WR-01
+                  // override now applies.
+                  { id: '9:21', name: 'VariantInstance', type: 'INSTANCE', componentId: '9:11' } as unknown as FigmaComponentNode,
+                ],
+              } as unknown as FigmaComponentNode,
+            ],
+          },
+        ],
+      } as unknown as GetFileResponse['document'],
+    }
+  }
+
+  it('wR-01: InstanceNode.componentName is the normalised parent-set name even when the raw set name contains `=`', () => {
+    const fixture = makeFixtureWithEqualsInSetName()
+    const { logger } = silentLogger()
+    const ir = defaultNormalizer(
+      { file: fixture, variables: emptyVariables(), fileId: 'test-wr-01-equals' },
+      logger,
+    )
+    // The merged Component carries the normalised set name (this works
+    // pre-fix already via line 148 `normalizeComponentName(setNode.name)`).
+    const merged = ir.components.find(c => c.name === 'Foo')
+    expect(merged).toBeDefined()
+
+    // Find the host COMPONENT. With the WR-01 fix in place, the InstanceNode
+    // inside `host.tree` carries `componentName: "Foo"` (the normalised
+    // parent-set name resolved via the node-id slot). Without the fix, this
+    // would be `"Foo=Bar"` (the RAW set name as stored by D8.4-04's branch).
+    const host = ir.components.find(c => c.name === 'Host')
+    expect(host).toBeDefined()
+
+    // Locate the InstanceNode in host.tree (the root is an ElementNode after
+    // collapseTree per Phase 08.2 D-12/D-13; INSTANCE descendants are kept).
+    function findInstance(n: import('@designspec/core').TreeNode): import('@designspec/core').InstanceNode | undefined {
+      if (n.kind === 'instance')
+        return n
+      if (n.kind === 'element') {
+        for (const c of n.children) {
+          const hit = findInstance(c)
+          if (hit)
+            return hit
+        }
+      }
+      return undefined
+    }
+    const inst = findInstance(host!.tree)
+    expect(inst).toBeDefined()
+    expect(inst!.componentName).toBe('Foo')
+    // Defensive: the raw, pre-normalisation name MUST NOT leak through.
+    expect(inst!.componentName).not.toBe('Foo=Bar')
+  })
+})
