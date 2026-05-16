@@ -1,41 +1,13 @@
 ---
 designspec:
   schemaVersion: 1
+  generator: designspec@0.1.0
   source:
     fileId: fixture-single-button
     fileVersion: "1"
     nodeId: 1:2
 component:
   name: Button
-  variants:
-    - name: tone
-      values:
-        - primary
-        - secondary
-  props:
-    - name: disabled
-      kind: boolean
-      default: false
-    - name: icon
-      kind: instanceSwap
-      allowedComponents:
-        - IconStar
-        - IconArrow
-    - name: label
-      kind: text
-      default: Click me
-  slots:
-    - name: content
-      preferredComponents:
-        - IconStar
-      hasDefaultContent: true
-      description: Inner content of the button.
-  tokensUsed:
-    - property: background
-      tokenName: color.brand.primary
-  composition:
-    - IconArrow
-    - IconStar
 ---
 
 # Button

@@ -1,51 +1,13 @@
 ---
 designspec:
   schemaVersion: 1
+  generator: designspec@0.1.0
   source:
     fileId: fixture-header-mobile
     fileVersion: "1"
     nodeId: 10:1
 component:
   name: HeaderMobile
-  variants:
-    - name: sidebar
-      values:
-        - open
-        - close
-      default: close
-    - name: size
-      values:
-        - s
-        - l
-      default: s
-    - name: state
-      values:
-        - default
-        - hover
-      default: default
-  slots:
-    - name: actions
-      preferredComponents:
-        - IconButton
-      hasDefaultContent: false
-      description: Trailing actions row (icon buttons).
-    - name: leading
-      preferredComponents:
-        - Logo
-      hasDefaultContent: true
-      description: Leading slot — typically the brand logo.
-    - name: title
-      preferredComponents: []
-      hasDefaultContent: false
-      description: Centred title text node.
-  tokensUsed:
-    - property: background
-      tokenName: color.surface.elevated
-    - property: paddingX
-      tokenName: spacing.md
-  composition:
-    - IconButton
-    - Logo
 ---
 
 # HeaderMobile

@@ -80,28 +80,10 @@ describe('renderComponent (D5-10, D5-11, D8-31)', () => {
     const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
     expect(r.fileContent).not.toContain('pulledAt')
   })
-  it('test 6 — variants emit `default` field WHEN PRESENT, absent otherwise (D8-09)', () => {
-    // single-button fixture: axes[0] OMITS default — assert absent.
-    const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
-    expect(r.fileContent).toContain('tone')
-    expect(r.fileContent).toContain('primary')
-    expect(r.fileContent).toContain('secondary')
-    const fm = isolateFrontmatter(r.fileContent)
-    const variantsStart = fm.indexOf('  variants:')
-    const propsStart = fm.indexOf('  props:')
-    const variantsEnd = propsStart !== -1 ? propsStart : fm.length
-    const variantsBlock = variantsStart !== -1 ? fm.slice(variantsStart, variantsEnd) : ''
-    expect(variantsBlock).not.toMatch(/^\s*default:/m)
-
-    // single-button-without-notes fixture: axes[0].default = 'primary' — assert present.
-    const r2 = renderComponent({ component: noNotesComponent, source: strippedNoNotes.source, schemaVersion: 1 })
-    const fm2 = isolateFrontmatter(r2.fileContent)
-    const variantsStart2 = fm2.indexOf('  variants:')
-    const propsStart2 = fm2.indexOf('  props:')
-    const variantsEnd2 = propsStart2 !== -1 ? propsStart2 : fm2.length
-    const variantsBlock2 = variantsStart2 !== -1 ? fm2.slice(variantsStart2, variantsEnd2) : ''
-    expect(variantsBlock2).toMatch(/default: primary/)
-  })
+  // test 6 (variants `default` per-axis in frontmatter) DELETED — Phase 08.5
+  // D8.5-01: variants block no longer emitted in frontmatter. Variant defaults
+  // surface via the body `## Variants` table instead (covered by tests 11-14
+  // byte-snapshots + the multi-axis describe block below).
   it('test 7 — description verbatim in body', () => {
     const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
     expect(r.fileContent).toContain('Primary call-to-action button.')
@@ -178,45 +160,63 @@ describe('renderComponent (D5-10, D5-11, D8-31)', () => {
     expect(sourceIdx).toBeGreaterThan(-1)
     expect(sourceIdx).toBeLessThan(endIdx)
   })
-  it('test 18 — omit-empty: fixture with empty slots → no slots key in YAML AND no ## Slots heading (D8-08 / D8-12)', () => {
+  it('test 18 — omit-empty body: empty slots/props/tokensUsed/notes → no body headings (D8-12; Wave 3 will lock section order)', () => {
     // single-button-without-notes has empty slots, props, tokensUsed, composition, notes.
+    // Wave 2 (D8.5-01): frontmatter no longer carries any of these keys
+    // unconditionally — assert componentBlock is just `name`. Body-side
+    // omission of section headings is unchanged in Wave 2; Wave 3 owns the
+    // `## Source` drop.
     const r = renderComponent({ component: noNotesComponent, source: strippedNoNotes.source, schemaVersion: 1 })
     const componentBlock = isolateComponentBlock(r.fileContent)
     expect(componentBlock).not.toMatch(/^\s*slots:/m)
     expect(componentBlock).not.toMatch(/^\s*props:/m)
     expect(componentBlock).not.toMatch(/^\s*tokensUsed:/m)
     expect(componentBlock).not.toMatch(/^\s*composition:/m)
+    expect(componentBlock).not.toMatch(/^\s*variants:/m)
     expect(r.fileContent).not.toMatch(/^## Slots$/m)
     expect(r.fileContent).not.toMatch(/^## Props$/m)
     expect(r.fileContent).not.toMatch(/^## Tokens$/m)
     expect(r.fileContent).not.toMatch(/^## Notes$/m)
   })
-  it('test 19 — omit-empty extends to props / tokensUsed / composition / variants (D8-08)', () => {
-    // empty component — every optional array is empty.
+  it('test 19 — lean frontmatter (D8.5-01): only designspec.{schemaVersion, generator, source} + component.name', () => {
+    // Phase 08.5 D8.5-01: variants / props / slots / tokensUsed / composition
+    // are DROPPED unconditionally from the frontmatter — downstream structured-
+    // data consumers read the IR JSON sidecar instead. The Component block
+    // carries `name` only. The designspec block now carries `generator`
+    // (verbatim passthrough of source.designspecVersion per D8.5-09 / D8.5-10).
     const r = renderComponent({ component: emptyComponent, source: stripped.source, schemaVersion: 1 })
     const fm = isolateFrontmatter(r.fileContent)
+    // Legacy component-level keys absent from frontmatter (D8.5-01).
     expect(fm).not.toMatch(/^\s*variants:/m)
     expect(fm).not.toMatch(/^\s*props:/m)
     expect(fm).not.toMatch(/^\s*slots:/m)
     expect(fm).not.toMatch(/^\s*tokensUsed:/m)
     expect(fm).not.toMatch(/^\s*composition:/m)
+    // designspec block carries exactly schemaVersion, generator, source.
+    expect(fm).toMatch(/schemaVersion: 1/)
+    expect(fm).toMatch(/generator: designspec@/)
+    expect(fm).toMatch(/source:/)
+    // Component block: name only.
+    const componentBlock = isolateComponentBlock(r.fileContent)
+    expect(componentBlock).toMatch(/^component:\n\s+name: Empty/)
   })
-  it('test 20 — designspecVersion NOT in YAML frontmatter; IS in body Source section (D8-07 / D8-19)', () => {
+  it('test 20 — designspec.generator in frontmatter (D8.5-09 / D8.5-10); Generated-by body line still present (Wave 3 drops it)', () => {
     const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
     const fm = isolateFrontmatter(r.fileContent)
-    // designspecVersion must be absent from the YAML.
+    // designspecVersion key itself must NOT appear in YAML — surfaced via
+    // `generator: designspec@<version>` instead (D8.5-09 / D8.5-10 verbatim
+    // passthrough, no SemVer normalization).
     expect(fm).not.toMatch(/designspecVersion/)
-    // designspecVersion must be present in the body Source section.
+    // generator key in designspec block; value is verbatim source.designspecVersion.
+    expect(fm).toMatch(/generator: designspec@0\.1\.0/)
+    // Body `## Source` block still carries the legacy line in Wave 2 — Wave 3
+    // owns the body trim that drops `## Source` and the Generated-by line.
     expect(r.fileContent).toMatch(/Generated by `designspec` v0\.1\.0, schema v1/)
   })
-  it('test 21 — composition emitted in YAML when populated (single-button fixture)', () => {
-    const r = renderComponent({ component: buttonComponent, source: stripped.source, schemaVersion: 1 })
-    const componentBlock = isolateComponentBlock(r.fileContent)
-    // singleButton fixture: composition = ['IconArrow', 'IconStar'] (alphabetical after strip).
-    expect(componentBlock).toMatch(/^\s*composition:/m)
-    expect(componentBlock).toContain('IconArrow')
-    expect(componentBlock).toContain('IconStar')
-  })
+  // test 21 (composition emitted in YAML) DELETED — Phase 08.5 D8.5-01:
+  // composition no longer emitted in frontmatter. Composition information
+  // surfaces via the body Schematic block (InstanceNode children render as
+  // `<IconArrow />`, `<IconStar />` etc.) and via the IR JSON sidecar.
   it('test 22a — body starts with `# {Component.name}` H1 heading (CR-01 / ADR-0008 lines 99-104)', () => {
     // First emit, no existing file — every fresh render must lead with the H1.
     for (const [component, source] of [
@@ -310,24 +310,10 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
     expect(r.fileContent).toMatch(/\| state \| default, hover, focus \| default \|/)
   })
 
-  it('frontmatter `variants:` block serializes all three axes with per-axis `default` keys (D8-09)', () => {
-    const r = renderComponent({
-      component: multiButtonComponent,
-      source: strippedMulti.source,
-      schemaVersion: 1,
-    })
-    const fm = isolateFrontmatter(r.fileContent)
-    // YAML emits each axis as a `- name: ...` entry under `variants:`.
-    expect(fm).toMatch(/^\s*variants:/m)
-    expect(fm).toMatch(/-\s+name:\s+variant\b/)
-    expect(fm).toMatch(/-\s+name:\s+size\b/)
-    expect(fm).toMatch(/-\s+name:\s+state\b/)
-    // Per-axis `default` keys (D8-09) emitted because every axis carries a default.
-    const variantsBlock = (fm.match(/variants:[\s\S]+?(?=\n\w|$)/) ?? [''])[0]
-    expect(variantsBlock).toMatch(/default:\s+primary/)
-    expect(variantsBlock).toMatch(/default:\s+m\b/)
-    expect(variantsBlock).toMatch(/default:\s+default\b/)
-  })
+  // frontmatter `variants:` block test DELETED — Phase 08.5 D8.5-01: variants
+  // no longer emitted in frontmatter. The body `## Variants` table still
+  // surfaces all three axes with per-axis defaults (covered by the test
+  // immediately above + the `multi-axis-button` byte-snapshot path).
 
   it('rendered output does not contain the legacy multi-axis flatten note anywhere', () => {
     const r = renderComponent({
@@ -492,24 +478,10 @@ describe('aDR-0010 D10-09 calibration goldens (Plan 05 Task 5.3 / D-37 / D-38)',
     const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
     expect(r.fileContent).toBe(readFixture('distribution-card.mdx'))
   })
-  it('section-dark-cta-card — frontmatter composition derives [Button] (Plan 04 D-32)', () => {
-    const stripped = stripForEmit(sectionDarkCtaCard)
-    const c = stripped.components[0]!
-    const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
-    // The InstanceNode child (Button) is the only composition entry; alpha
-    // sort AFTER dedup-via-Set per RESEARCH Pitfall 5 / D-32.
-    const fm = r.fileContent.match(/^---\n([\s\S]+?)\n---\n/)?.[1] ?? ''
-    expect(fm).toMatch(/composition:\n\s+- Button/)
-  })
-  it('distribution-card — frontmatter composition omitted when empty (D8-08 omit-empty)', () => {
-    const stripped = stripForEmit(distributionCard)
-    const c = stripped.components[0]!
-    const r = renderComponent({ component: c, source: stripped.source, schemaVersion: 1 })
-    // No InstanceNode in the tree — the derived composition is empty and
-    // the frontmatter key is OMITTED entirely per D8-08 (preserved by D-32).
-    const fm = r.fileContent.match(/^---\n([\s\S]+?)\n---\n/)?.[1] ?? ''
-    expect(fm).not.toMatch(/^\s*composition:/m)
-  })
+  // section-dark-cta-card "composition derives [Button]" and distribution-card
+  // "composition omitted when empty" tests DELETED — Phase 08.5 D8.5-01:
+  // composition no longer emitted in frontmatter at all. The body Schematic
+  // block still references `<Button />` (covered by the byte-snapshot above).
   it('avatar — atomic root renders as <Avatar /> via the walker (D-30 / Pitfall 6)', () => {
     const stripped = stripForEmit(avatar)
     const c = stripped.components[0]!
@@ -523,66 +495,11 @@ describe('aDR-0010 D10-09 calibration goldens (Plan 05 Task 5.3 / D-37 / D-38)',
   })
 
   // -------------------------------------------------------------------------
-  // D8.4-08 — instanceSwap Prop with optional `default` field in frontmatter
-  //
-  // Phase 08.4 Plan 03: the `props:` block in the YAML frontmatter must surface
-  // `default:` for instanceSwap kinds when the IR carries it (resolved at
-  // extract time via `componentKeyToName.get(def.defaultValue)`). The YAML
-  // key-order comparator at `frontmatter/keyOrder.ts` defines PROP_FIELD_ORDER
-  // as `name → kind → default → allowedComponents` (assumption A1 verified).
-  // When `p.default === undefined`, the rendered object must OMIT the field
-  // entirely (no `default: null`, no `default:` empty line).
+  // Phase 08.4 D8.4-08 frontmatter-props tests DELETED — Phase 08.5 D8.5-01:
+  // `props:` block no longer emitted in frontmatter. The instanceSwap
+  // `default` field still flows through the IR and surfaces in the body
+  // `## Props` table (covered by `tests/body/tables.test.ts` + the
+  // `section-dark-cta-card.mdx` byte-snapshot, which exercises the
+  // instanceSwap-with-default render path in the Schematic block).
   // -------------------------------------------------------------------------
-
-  it('d8.4-08: instanceSwap Prop with default emits "default:" in frontmatter props array', () => {
-    const component = {
-      id: 'cmp-swap',
-      name: 'Card',
-      source: { figmaKey: 'k', figmaName: 'Card', nodeId: '0:1' },
-      props: [
-        {
-          kind: 'instanceSwap' as const,
-          name: 'icon-leading-instance#39:111',
-          default: 'icon/chevron-right',
-          allowedComponents: [],
-        },
-      ],
-      slots: [],
-      tokensUsed: [],
-      variants: null,
-      notes: [],
-      tree: { kind: 'element' as const, id: '0:1', name: 'Card', children: [] },
-    }
-    const r = renderComponent({ component, source: stripped.source, schemaVersion: 1 })
-    const fm = isolateFrontmatter(r.fileContent)
-    // Field-key order MUST be `name → kind → default → allowedComponents`
-    // (per the PROP_FIELD_ORDER comparator table at frontmatter/keyOrder.ts).
-    expect(fm).toMatch(/name: icon-leading-instance#39:111\n\s+kind: instanceSwap\n\s+default: icon\/chevron-right\n\s+allowedComponents:/)
-  })
-
-  it('d8.4-08: instanceSwap Prop without default omits default key from frontmatter', () => {
-    const component = {
-      id: 'cmp-swap-no-default',
-      name: 'Card',
-      source: { figmaKey: 'k', figmaName: 'Card', nodeId: '0:1' },
-      props: [
-        {
-          kind: 'instanceSwap' as const,
-          name: 'icon',
-          allowedComponents: ['IconStar'],
-        },
-      ],
-      slots: [],
-      tokensUsed: [],
-      variants: null,
-      notes: [],
-      tree: { kind: 'element' as const, id: '0:1', name: 'Card', children: [] },
-    }
-    const r = renderComponent({ component, source: stripped.source, schemaVersion: 1 })
-    const fm = isolateFrontmatter(r.fileContent)
-    // The instanceSwap block must have `kind: instanceSwap` directly followed
-    // by `allowedComponents:` (no intervening `default:` key, no `default: null`).
-    expect(fm).toMatch(/name: icon\n\s+kind: instanceSwap\n\s+allowedComponents:/)
-    expect(fm).not.toMatch(/name: icon\n\s+kind: instanceSwap\n\s+default:/)
-  })
 })
