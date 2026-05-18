@@ -184,7 +184,7 @@ function renderAxisLevel(
  * Project-internal — inline-fine per RESEARCH "Don't Hand-Roll" exception
  * (single 7-line helper, no scope creep).
  */
-function cartesian<T>(xs: readonly (readonly T[])[]): T[][] {
+export function cartesian<T>(xs: readonly (readonly T[])[]): T[][] {
   let acc: T[][] = [[]]
   for (const list of xs) {
     const next: T[][] = []
