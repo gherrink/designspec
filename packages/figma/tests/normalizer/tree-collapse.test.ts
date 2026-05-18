@@ -316,6 +316,90 @@ describe('collapseTree — D-17 NodeStyle meaning filter', () => {
 
     expect(out.tree.name).toBe('Card')
   })
+
+  // Phase 08.6 / SPEC REQ-3 — borderWidth meaning-filter cases (a-e).
+  // The producer (Plan 03 buildNodeStyle) gates on strokes.length > 0 before
+  // emitting `borderWidth`, so case (a) is handled implicitly by absence; the
+  // filter only needs to drop `{ value: 0 }` and preserve everything else
+  // (designer intent — departs slightly from Figma's documented strokeWeight
+  // default of 1, per RESEARCH §6 Pitfall 3).
+
+  it('test 14a (D-17 meaning filter / SPEC REQ-3): borderWidth = absent → noop (regression guard; producer-side strokes-gate already skipped emission)', () => {
+    // Designer-named frame so the wrapper survives collapse independent of
+    // meaning-filter behavior; we just want to assert NO borderWidth key
+    // appears on the post-filter NodeStyle.
+    const child = el('Card')
+    const wrapper = el('NamedFrame', [child], {
+      style: { flow: 'row' },
+    })
+    const { component: out } = collapseTree(makeComponent(wrapper), undefined)
+
+    expect(out.tree.name).toBe('NamedFrame')
+    const style = (out.tree as ElementNode).style
+    expect(style).toBeDefined()
+    expect(style).not.toHaveProperty('borderWidth')
+  })
+
+  it('test 14b (D-17 meaning filter / SPEC REQ-3): borderWidth = { value: 0 } is DROPPED (matches FIGMA_LAYOUT_DEFAULTS.strokeWeight=0)', () => {
+    // Wrapper with borderWidth=0 only: literal-0 matches default → meaning
+    // filter strips → wrapper has empty style → wrapper collapses (auto-name).
+    const card = el('Card')
+    const wrapperZero = el('Frame 12', [card], {
+      style: { borderWidth: { value: 0 } },
+    })
+    const { component: out } = collapseTree(makeComponent(wrapperZero), undefined)
+    expect(out.tree.name).toBe('Card')
+
+    // Designer-named wrapper survives collapse; assert borderWidth=0 stripped
+    // from its style even though the node itself stays.
+    const card2 = el('Card')
+    const wrapperZeroNamed = el('NamedFrame', [card2], {
+      style: { borderWidth: { value: 0 } },
+    })
+    const { component: out2 } = collapseTree(makeComponent(wrapperZeroNamed), undefined)
+    expect(out2.tree.name).toBe('NamedFrame')
+    const style2 = (out2.tree as ElementNode).style
+    // Either style is undefined (every key reduced to default) or it exists
+    // without borderWidth.
+    if (style2 !== undefined)
+      expect(style2).not.toHaveProperty('borderWidth')
+  })
+
+  it('test 14c (D-17 meaning filter / SPEC REQ-3): borderWidth = { value: 1 } is PRESERVED (designer intent; producer gates strokes.length>0 upstream)', () => {
+    const card = el('Card')
+    const wrapper = el('Frame 12', [card], {
+      style: { borderWidth: { value: 1 } },
+    })
+    const { component: out } = collapseTree(makeComponent(wrapper), undefined)
+
+    // borderWidth=1 is meaningful → wrapper survives collapse.
+    expect(out.tree.name).toBe('Frame 12')
+    expect((out.tree as ElementNode).style).toEqual({ borderWidth: { value: 1 } })
+  })
+
+  it('test 14d (D-17 meaning filter / SPEC REQ-3): borderWidth = { value: 2 } is PRESERVED', () => {
+    const card = el('Card')
+    const wrapper = el('Frame 12', [card], {
+      style: { borderWidth: { value: 2 } },
+    })
+    const { component: out } = collapseTree(makeComponent(wrapper), undefined)
+
+    expect(out.tree.name).toBe('Frame 12')
+    expect((out.tree as ElementNode).style).toEqual({ borderWidth: { value: 2 } })
+  })
+
+  it('test 14e (D-17 meaning filter / SPEC REQ-3): borderWidth = { token: "border.width.s" } is ALWAYS PRESERVED', () => {
+    const card = el('Card')
+    const wrapper = el('Frame 12', [card], {
+      style: { borderWidth: { token: 'border.width.s' } },
+    })
+    const { component: out } = collapseTree(makeComponent(wrapper), undefined)
+
+    expect(out.tree.name).toBe('Frame 12')
+    expect((out.tree as ElementNode).style).toEqual({
+      borderWidth: { token: 'border.width.s' },
+    })
+  })
 })
 
 // ===========================================================================
