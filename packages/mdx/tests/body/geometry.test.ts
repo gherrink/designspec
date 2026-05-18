@@ -20,6 +20,11 @@
 import type { Component } from '@designspec/core'
 import { describe, expect, it } from 'vitest'
 import { renderGeometryBlock } from '../../src/body/geometry.js'
+import { stripForEmit } from '../../src/frontmatter/stripForEmit.js'
+import { geometryBound } from '../fixtures/ir/geometry-bound.js'
+import { geometryEmpty } from '../fixtures/ir/geometry-empty.js'
+import { geometryLiteral } from '../fixtures/ir/geometry-literal.js'
+import { geometryMultiAxis } from '../fixtures/ir/geometry-multi-axis.js'
 
 // ---------------------------------------------------------------------------
 // Inline helpers — small typed factories to keep individual tests readable.
@@ -422,5 +427,105 @@ describe('renderGeometryBlock — Phase 08.6 (D8.6-08)', () => {
     const a = renderGeometryBlock(c)
     const b = renderGeometryBlock(c)
     expect(a).toBe(b)
+  })
+})
+
+// ===========================================================================
+// Phase 08.6 / Plan 07 — integration tests exercising the 4 D8.6-09 fixtures
+// end-to-end through `renderGeometryBlock`. These tests use `.toContain(...)`
+// and structural assertions (NOT snapshots) per Plan 07 Task 2 — snapshots
+// are too brittle for the multi-axis fallback whose output spans many lines.
+// ===========================================================================
+
+describe('renderGeometryBlock — Phase 08.6 integration fixtures', () => {
+  // -------------------------------------------------------------------------
+  // IT-1 — geometry-bound: every key is a token; output carries token names
+  // BARE (no `*(literal)*` flag anywhere).
+  // -------------------------------------------------------------------------
+  it('iT-1 (geometry-bound): token-only fixture renders token names bare with no `*(literal)*` flag (REQ-7)', () => {
+    const stripped = stripForEmit(geometryBound)
+    const c = stripped.components[0]!
+    const out = renderGeometryBlock(c)
+    // Non-empty atomic bullet list.
+    expect(out.length).toBeGreaterThan(0)
+    // Every referenced token name appears bare.
+    expect(out).toContain('radius.button')
+    expect(out).toContain('border.width.s')
+    expect(out).toContain('spacing.button.gap')
+    expect(out).toContain('spacing.button.l-x')
+    expect(out).toContain('spacing.button.l-y')
+    expect(out).toContain('size.button.l-w')
+    // Sentinels render bare (no decoration).
+    expect(out).toContain('fill')
+    // Enum keys render bare.
+    expect(out).toContain('row')
+    expect(out).toContain('center')
+    // CRITICAL: NO `*(literal)*` flag anywhere — every value is a token.
+    expect(out).not.toContain('*(literal)*')
+    // No `px` decoration on tokens — `px` only appears on `{ value: N }` rendered values.
+    expect(out).not.toMatch(/\dpx/)
+  })
+
+  // -------------------------------------------------------------------------
+  // IT-2 — geometry-literal: literals render with byte-exact `*(literal)*` flag
+  // including the fractional case.
+  // -------------------------------------------------------------------------
+  it('iT-2 (geometry-literal): literal fixture renders integer + fractional `Npx *(literal)*` byte-exact (REQ-7)', () => {
+    const stripped = stripForEmit(geometryLiteral)
+    const c = stripped.components[0]!
+    const out = renderGeometryBlock(c)
+    expect(out.length).toBeGreaterThan(0)
+    // Integer literals — byte-exact `Npx *(literal)*` per renderValueWithFlag.
+    expect(out).toContain('1px *(literal)*') // borderWidth
+    expect(out).toContain('8px *(literal)*') // radius
+    expect(out).toContain('4px *(literal)*') // gap
+    expect(out).toContain('16px *(literal)*') // padding-right / padding-left
+    // Fractional literal — REQ-7 fractional path.
+    expect(out).toContain('8.5px *(literal)*') // padding-top
+    // Size numeric literals render with px + flag too.
+    expect(out).toContain('200px *(literal)*')
+    expect(out).toContain('40px *(literal)*')
+    // No token names anywhere — fixture is literal-only.
+    expect(out).not.toContain('radius.button')
+    expect(out).not.toContain('spacing.')
+  })
+
+  // -------------------------------------------------------------------------
+  // IT-3 — geometry-multi-axis: 2 axes both drive variance → multi-axis
+  // fallback. Per-cell `### axis-tuple` headings; NO Markdown table delimiter.
+  //
+  // Decision: contains-assertions (NOT snapshot). The multi-axis fallback
+  // emits 5 non-default-cell blocks (size×state = 6 cells, minus the default
+  // size=l,state=default); the heading rendering AND the bullet-list shape
+  // are individually pinned by the unit tests above (Tests 4 + 5 + 7).
+  // Snapshot would re-encode that surface with no added signal.
+  // -------------------------------------------------------------------------
+  it('iT-3 (geometry-multi-axis): 2-axis variance produces ≥2 `### size=` headings and NO table delimiter (REQ-6)', () => {
+    const stripped = stripForEmit(geometryMultiAxis)
+    const c = stripped.components[0]!
+    const out = renderGeometryBlock(c)
+    expect(out.length).toBeGreaterThan(0)
+    // Per-cell `### size=...,state=...` headings (multi-axis fallback shape).
+    const headings = out.match(/^### size=[^,]+,state=\S+/gm) ?? []
+    expect(headings.length).toBeGreaterThanOrEqual(2)
+    // Multi-axis fallback uses bullets — NO Markdown table delimiter rows.
+    expect(out).not.toContain('| --- |')
+    expect(out).not.toMatch(/\| property \|/)
+    // Literal flag persists in fallback bullets (borderWidth=1 / 2; padding values).
+    expect(out).toContain('px *(literal)*')
+    // Per-cell bullet format `- \`border-width\` → \`...\``.
+    expect(out).toMatch(/- `border-width` → /)
+    expect(out).toMatch(/- `padding-(top|right|bottom|left)` → /)
+    // Default cell (size=l,state=default) is OMITTED per REQ-6.
+    expect(out).not.toMatch(/^### size=l,state=default$/m)
+  })
+
+  // -------------------------------------------------------------------------
+  // IT-4 — geometry-empty: atomic with no tree.style → '' (REQ-8 byte-exact).
+  // -------------------------------------------------------------------------
+  it('iT-4 (geometry-empty): atomic component with no tree.style returns exact `\'\'` (REQ-8)', () => {
+    const stripped = stripForEmit(geometryEmpty)
+    const c = stripped.components[0]!
+    expect(renderGeometryBlock(c)).toBe('')
   })
 })

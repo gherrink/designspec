@@ -3,6 +3,7 @@ import { composeBody } from '../../src/body/compose.js'
 import { DELIMITER_END, DELIMITER_START } from '../../src/body/delimiter.js'
 import { stripForEmit } from '../../src/frontmatter/stripForEmit.js'
 import { allAxesNoInfo } from '../fixtures/ir/all-axes-no-info.js'
+import { geometryBound } from '../fixtures/ir/geometry-bound.js'
 import { multiAxisButton } from '../fixtures/ir/multi-axis-button.js'
 import { singleButtonWithNotes } from '../fixtures/ir/single-button-with-notes.js'
 import { singleButtonWithoutNotes } from '../fixtures/ir/single-button-without-notes.js'
@@ -322,6 +323,31 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
       expect(r.body).toContain('## Tokens')
       // No `## Geometry` heading.
       expect(r.body).not.toContain('## Geometry')
+    })
+
+    // -----------------------------------------------------------------------
+    // Phase 08.6 / Plan 07 IT-5 — end-to-end composeBody with the
+    // geometry-bound D8.6-09 fixture. The fixture's atomic Component has
+    // tree.style populated entirely via tokens; composeBody MUST emit `##
+    // Geometry` in the body. Slots / Tokens are empty for this fixture so
+    // we only assert `## Geometry` presence — the section-order assertion is
+    // covered by test 28 above using makeGeometryComponent().
+    // -----------------------------------------------------------------------
+    it('iT-5 (geometry-bound integration): composeBody emits `## Geometry` with token names for D8.6-09 fixture (REQ-4)', () => {
+      const strippedFx = stripForEmit(geometryBound)
+      const c = strippedFx.components[0]!
+      const r = composeBody({ component: c, source: strippedFx.source, schemaVersion: 1 })
+      // Geometry section present.
+      expect(r.body).toContain('## Geometry')
+      // Token names render inside the body (bare, no `*(literal)*` flag).
+      expect(r.body).toContain('radius.button')
+      expect(r.body).toContain('border.width.s')
+      // No `*(literal)*` flag in the rendered Geometry block for this fixture.
+      const geomStart = r.body.indexOf('## Geometry')
+      const afterGeom = r.body.slice(geomStart)
+      const nextH2 = afterGeom.slice('## Geometry'.length).search(/\n## /)
+      const geomSlice = nextH2 === -1 ? afterGeom : afterGeom.slice(0, nextH2 + '## Geometry'.length)
+      expect(geomSlice).not.toContain('*(literal)*')
     })
   })
 
