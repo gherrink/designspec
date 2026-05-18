@@ -44,7 +44,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
       { id: '2:1', name: 'Title', type: 'TEXT', characters: 'Hello' } as unknown as FigmaNodeBase,
     ])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues)
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues)
     expect(root.kind).toBe('element')
     const child = (root as ElementNode).children[0] as TextNode
     expect(child.kind).toBe('text')
@@ -68,7 +68,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
     ;(instance as unknown as { componentId: string }).componentId = 'logo-key'
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues)
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues)
     const child = (root as ElementNode).children[0] as InstanceNode
     expect(child.kind).toBe('instance')
     expect(child.id).toBe('2:2')
@@ -89,7 +89,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
     }
     const node = makeComponent([slot])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues)
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues)
     const child = (root as ElementNode).children[0] as SlotNode
     expect(child.kind).toBe('slot')
     expect(child.id).toBe('3:2')
@@ -124,7 +124,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
       },
     ])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues) as ElementNode
     const outer = root.children[0] as ElementNode
     const mid = outer.children[0] as ElementNode
     const inner = mid.children[0] as ElementNode
@@ -141,7 +141,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
       { id: '180:1', name: 'AnyName', type: 'FRAME', children: [] },
     ])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues) as ElementNode
     expect(root.id).toBe('1:1')
     expect(root.children[0]!.id).toBe('180:1')
   })
@@ -154,7 +154,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
       { id: '6:1', name: 'Frame 12', type: 'FRAME', children: [] },
     ])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues) as ElementNode
     expect(root.children[0]!.name).toBe('Frame 12')
   })
 
@@ -164,7 +164,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
       { id: '7:1', name: 'HeroBlock=Variant', type: 'FRAME', children: [] },
     ])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues) as ElementNode
     expect(root.children[0]!.name).toBe(normalizeComponentName('HeroBlock=Variant'))
     expect(root.children[0]!.name).toBe('HeroBlock')
   })
@@ -176,7 +176,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
       { id: '8:3', name: 'Card', type: 'FRAME', children: [] },
     ])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues) as ElementNode
     expect(root.children[0]!.name).toBe('Card')
     expect(root.children[1]!.name).toBe('Card-2')
     expect(root.children[2]!.name).toBe('Card-3')
@@ -216,7 +216,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
         } as unknown as FigmaNodeBase,
       ])
       const issues: Omit<Issue, 'source'>[] = []
-      const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+      const root = extractTree(node, lookupWithLeaves(), new Map(), issues) as ElementNode
       // (a) info Issue with EXACT D-21 message format; severity 'info';
       //     location { componentName: 'TestComponent' }; source omitted.
       const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
@@ -246,7 +246,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
         } as unknown as FigmaNodeBase,
       ])
       const issues: Omit<Issue, 'source'>[] = []
-      const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+      const root = extractTree(node, lookupWithLeaves(), new Map(), issues) as ElementNode
       const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
       expect(unbound.length).toBe(1)
       expect(unbound[0]!.message).toBe(`unbound color on node 'Frame 9' in component 'TestComponent' — consider adding a token`)
@@ -274,7 +274,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
         } as unknown as FigmaNodeBase,
       ])
       const issues: Omit<Issue, 'source'>[] = []
-      extractTree(node, lookupWithLeaves(), issues)
+      extractTree(node, lookupWithLeaves(), new Map(), issues)
       const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
       expect(unbound.length).toBe(0)
     })
@@ -293,7 +293,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
         } as unknown as FigmaNodeBase,
       ])
       const issues: Omit<Issue, 'source'>[] = []
-      extractTree(node, lookupWithLeaves(), issues)
+      extractTree(node, lookupWithLeaves(), new Map(), issues)
       const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
       expect(unbound.length).toBe(2)
       // Both reference the same node ('Frame 2'); no dedup at extraction time
@@ -322,7 +322,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
         } as unknown as FigmaNodeBase,
       ])
       const issues: Omit<Issue, 'source'>[] = []
-      extractTree(node, lookupWithLeaves(), issues)
+      extractTree(node, lookupWithLeaves(), new Map(), issues)
       const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
       expect(unbound.length).toBe(1)
       expect(unbound[0]!.message).toBe(`unbound color on node 'InnerCard' in component 'TestComponent' — consider adding a token`)
@@ -341,7 +341,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
         } as unknown as FigmaNodeBase,
       ])
       const issues: Omit<Issue, 'source'>[] = []
-      extractTree(node, lookupWithLeaves(), issues)
+      extractTree(node, lookupWithLeaves(), new Map(), issues)
       const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
       expect(unbound.length).toBe(1)
       expect(unbound[0]!.message).toContain(`'Title'`)
@@ -353,7 +353,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
         { id: '17:2', name: 'Frame 2', type: 'FRAME', fills: [], children: [] },
       ])
       const issues: Omit<Issue, 'source'>[] = []
-      extractTree(node, lookupWithLeaves(), issues)
+      extractTree(node, lookupWithLeaves(), new Map(), issues)
       const unbound = issues.filter(i => i.severity === 'info' && i.message.includes('unbound color'))
       expect(unbound.length).toBe(0)
     })
@@ -379,7 +379,7 @@ describe('extractTree (Phase 08.2 Plan 02 — D-06 walker)', () => {
       },
     ])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupWithLeaves(), issues) as ElementNode
+    const root = extractTree(node, lookupWithLeaves(), new Map(), issues) as ElementNode
     const slot = root.children[0] as SlotNode
     expect(slot.kind).toBe('slot')
     // No `children` on SlotNode — the slot's defaults are owned by Component.slots[].
@@ -444,7 +444,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect(child.kind).toBe('instance')
     expect(child.overrides).toEqual({ label: 'Save' })
@@ -462,7 +462,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect(child.overrides).toEqual({
       'icon-leading': 'false',
@@ -482,7 +482,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect(child.overrides).toEqual({ variant: 'primary', size: 's' })
   })
@@ -498,7 +498,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect(child.overrides).toEqual({ 'icon-leading-instance': 'icon/chevron-right' })
   })
@@ -514,7 +514,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, new Map(), issues) as ElementNode
+    const root = extractTree(node, new Map(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     // Fallback value is normalizeComponentName(node.name) — strips `=Foo` per the same helper.
     const fallback = normalizeComponentName('IconLeading=Foo')
@@ -538,7 +538,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect('overrides' in child).toBe(false)
   })
@@ -552,7 +552,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect('overrides' in child).toBe(false)
   })
@@ -569,7 +569,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     }
     const node = makeComponent([textNode])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as TextNode
     expect(child.kind).toBe('text')
     expect(child.visibleBoundProp).toBe('icon-leading')
@@ -584,7 +584,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect(child.kind).toBe('instance')
     expect(child.visibleBoundProp).toBe('show-cta')
@@ -602,7 +602,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     }
     const node = makeComponent([frame])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as ElementNode
     expect(child.kind).toBe('element')
     expect(child.visibleBoundProp).toBe('show-row')
@@ -619,7 +619,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     }
     const node = makeComponent([slot])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as SlotNode
     expect(child.kind).toBe('slot')
     expect(child.visibleBoundProp).toBe('show-actions')
@@ -636,7 +636,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     })
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect(child.boundProp).toBe('icon-leading-instance')
   })
@@ -653,7 +653,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     }
     const node = makeComponent([textNode])
     const issues: Omit<Issue, 'source'>[] = []
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as TextNode
     expect(child.kind).toBe('text')
     // Both content (literal body) and boundProp (attribute form) coexist — RESEARCH A3.
@@ -671,7 +671,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     ;(instance as unknown as { componentId: string }).componentId = 'unknown-id'
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    extractTree(node, new Map(), issues)
+    extractTree(node, new Map(), new Map(), issues)
     // Plan-Q5 + WR-05: the label tracks WHICH field of the dual-priority lookup
     // produced the value. Since `componentKey` is absent here and we fell back
     // to `componentId='unknown-id'`, the label is `componentId=`.
@@ -707,8 +707,8 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     ;(instance as unknown as { componentProperties: null }).componentProperties = null
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    expect(() => extractTree(node, lookupForSwap(), issues)).not.toThrow()
-    const root = extractTree(node, lookupForSwap(), issues) as ElementNode
+    expect(() => extractTree(node, lookupForSwap(), new Map(), issues)).not.toThrow()
+    const root = extractTree(node, lookupForSwap(), new Map(), issues) as ElementNode
     const child = root.children[0] as InstanceNode
     expect(child.kind).toBe('instance')
     // `overrides` field is conditional-spread; with no entries it is omitted.
@@ -726,7 +726,7 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     ;(instance as unknown as { componentKey: string }).componentKey = 'unknown-hash-abc'
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    extractTree(node, new Map(), issues)
+    extractTree(node, new Map(), new Map(), issues)
     const found = issues.find(
       i =>
         i.severity === 'info'
@@ -745,12 +745,210 @@ describe('phase 08.3 — componentProperties + componentPropertyReferences proje
     }
     const node = makeComponent([instance])
     const issues: Omit<Issue, 'source'>[] = []
-    extractTree(node, new Map(), issues)
+    extractTree(node, new Map(), new Map(), issues)
     const found = issues.find(
       i =>
         i.severity === 'info'
         && /references unresolvable component \(value=''\)/.test(i.message),
     )
     expect(found).toBeDefined()
+  })
+})
+
+/**
+ * Phase 08.6 Plan 03 — NodeStyle producer.
+ *
+ * Verifies the 8-field producer wired into `walkNode` with three resolution
+ * patterns (RESEARCH §4):
+ *
+ *   - Pattern F (flat): `boundVariables.itemSpacing.id`,
+ *     `boundVariables.paddingTop|Right|Bottom|Left.id`.
+ *   - Pattern G (per-edge uniformity): `radius` via
+ *     `boundVariables.rectangleCornerRadii.RECTANGLE_*_CORNER_RADIUS.id`,
+ *     `borderWidth` via `boundVariables.individualStrokeWeights.BORDER_*_WEIGHT.id`.
+ *     All 4 corner-key ids must be present AND identical to yield `{ token }`;
+ *     non-uniform → drop + warn-Issue.
+ *   - Pattern H (2D-vector): `boundVariables.size.x` for width,
+ *     `boundVariables.size.y` for height — independent per-axis bindings.
+ *     Partial binding (one axis bound, the other unbound) emits the bound
+ *     axis + literal from `absoluteBoundingBox` for the unbound axis with
+ *     NO warn-Issue (valid designer intent per RESEARCH §6 Pitfall 8).
+ *
+ * `borderWidth` is SKIPPED entirely when `strokes.length === 0` (RESEARCH §6
+ * Pitfall 3 — moves the strokes-gate out of the meaning filter).
+ *
+ * Tests call the 4-arg signature `extractTree(node, componentKeyToName,
+ * tokenIdLookup, issues)` introduced by Task 2a.
+ */
+describe('nodeStyle producer — Phase 08.6 (D8.6-03/04/05/06)', () => {
+  /** Construct an inline ElementNode-shaped child with arbitrary geometry fields. */
+  function makeElement(opts: Record<string, unknown> & { id?: string, name?: string }): FigmaNodeBase {
+    const { id = '2:1', name = 'Box', ...rest } = opts
+    const node: FigmaNodeBase = { id, name, type: 'FRAME' }
+    Object.assign(node as unknown as Record<string, unknown>, rest)
+    return node
+  }
+
+  /** Helper: extract the first child of the root + cast to ElementNode for style assertions. */
+  function getChildStyle(node: FigmaComponentNode, tokenIdLookup: Map<string, string>, issues: Omit<Issue, 'source'>[]) {
+    const root = extractTree(node, new Map(), tokenIdLookup, issues) as ElementNode
+    const child = root.children[0] as ElementNode
+    return child.style
+  }
+
+  it('test A — flat bound padding: boundVariables.paddingTop.id resolves to { token }', () => {
+    const child = makeElement({
+      id: '2:1',
+      name: 'Container',
+      paddingTop: null,
+      boundVariables: { paddingTop: { type: 'VARIABLE_ALIAS', id: 'VariableID:1' } },
+    })
+    const node = makeComponent([child])
+    const issues: Omit<Issue, 'source'>[] = []
+    const tokenIdLookup = new Map([['VariableID:1', 'spacing.l-y']])
+    const style = getChildStyle(node, tokenIdLookup, issues)
+    expect(style?.padding?.top).toEqual({ token: 'spacing.l-y' })
+  })
+
+  it('test B — flat unbound padding literal: paddingTop=8 (no boundVariables) → { value: 8 }', () => {
+    const child = makeElement({
+      id: '2:1',
+      name: 'Container',
+      paddingTop: 8,
+    })
+    const node = makeComponent([child])
+    const issues: Omit<Issue, 'source'>[] = []
+    const style = getChildStyle(node, new Map(), issues)
+    expect(style?.padding?.top).toEqual({ value: 8 })
+  })
+
+  it('test C — per-edge uniformity bound radius: all 4 RECTANGLE_*_CORNER_RADIUS keys share an id → { token }', () => {
+    const child = makeElement({
+      id: '2:1',
+      name: 'Button',
+      cornerRadius: 8,
+      boundVariables: {
+        rectangleCornerRadii: {
+          RECTANGLE_TOP_LEFT_CORNER_RADIUS: { type: 'VARIABLE_ALIAS', id: 'VariableID:2' },
+          RECTANGLE_TOP_RIGHT_CORNER_RADIUS: { type: 'VARIABLE_ALIAS', id: 'VariableID:2' },
+          RECTANGLE_BOTTOM_LEFT_CORNER_RADIUS: { type: 'VARIABLE_ALIAS', id: 'VariableID:2' },
+          RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS: { type: 'VARIABLE_ALIAS', id: 'VariableID:2' },
+        },
+      },
+    })
+    const node = makeComponent([child])
+    const issues: Omit<Issue, 'source'>[] = []
+    const tokenIdLookup = new Map([['VariableID:2', 'radius.button']])
+    const style = getChildStyle(node, tokenIdLookup, issues)
+    expect(style?.radius).toEqual({ token: 'radius.button' })
+  })
+
+  it('test D — per-edge NON-uniform radius: 3 corners bind to id A, 1 corner to id B → undefined + warn', () => {
+    const child = makeElement({
+      id: '2:1',
+      name: 'Button',
+      cornerRadius: 8,
+      boundVariables: {
+        rectangleCornerRadii: {
+          RECTANGLE_TOP_LEFT_CORNER_RADIUS: { type: 'VARIABLE_ALIAS', id: 'VariableID:2' },
+          RECTANGLE_TOP_RIGHT_CORNER_RADIUS: { type: 'VARIABLE_ALIAS', id: 'VariableID:2' },
+          RECTANGLE_BOTTOM_LEFT_CORNER_RADIUS: { type: 'VARIABLE_ALIAS', id: 'VariableID:2' },
+          RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS: { type: 'VARIABLE_ALIAS', id: 'VariableID:3' },
+        },
+      },
+    })
+    const node = makeComponent([child])
+    const issues: Omit<Issue, 'source'>[] = []
+    const tokenIdLookup = new Map([
+      ['VariableID:2', 'radius.button'],
+      ['VariableID:3', 'radius.other'],
+    ])
+    const style = getChildStyle(node, tokenIdLookup, issues)
+    expect(style?.radius).toBeUndefined()
+    // Exactly one warn-Issue for the non-uniform corner-binding.
+    const nonUniformIssues = issues.filter(i => /non-uniform per-edge rectangleCornerRadii/.test(i.message))
+    expect(nonUniformIssues).toHaveLength(1)
+    expect(nonUniformIssues[0]?.severity).toBe('warn')
+  })
+
+  it('test E — 2D-vector size.x bound, size.y unbound (partial binding): width={token}, height={value}, NO warn', () => {
+    const child = makeElement({
+      id: '2:1',
+      name: 'Icon',
+      layoutSizingHorizontal: 'FIXED',
+      layoutSizingVertical: 'FIXED',
+      absoluteBoundingBox: { width: 24, height: 24 },
+      boundVariables: {
+        size: { x: { type: 'VARIABLE_ALIAS', id: 'VariableID:4' } },
+      },
+    })
+    const node = makeComponent([child])
+    const issues: Omit<Issue, 'source'>[] = []
+    const tokenIdLookup = new Map([['VariableID:4', 'icon.size.24']])
+    const style = getChildStyle(node, tokenIdLookup, issues)
+    expect(style?.size?.width).toEqual({ token: 'icon.size.24' })
+    expect(style?.size?.height).toEqual({ value: 24 })
+    // Partial binding is valid designer intent — NO warn-Issue should fire.
+    expect(issues).toHaveLength(0)
+  })
+
+  it('test F1 — borderWidth strokes gate: strokes=[] suppresses borderWidth even with all 4 border edges bound', () => {
+    const child = makeElement({
+      id: '2:1',
+      name: 'Card',
+      strokes: [],
+      strokeWeight: 1,
+      boundVariables: {
+        individualStrokeWeights: {
+          BORDER_TOP_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:5' },
+          BORDER_RIGHT_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:5' },
+          BORDER_BOTTOM_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:5' },
+          BORDER_LEFT_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:5' },
+        },
+      },
+    })
+    const node = makeComponent([child])
+    const issues: Omit<Issue, 'source'>[] = []
+    const tokenIdLookup = new Map([['VariableID:5', 'border.width.s']])
+    const style = getChildStyle(node, tokenIdLookup, issues)
+    expect(style?.borderWidth).toBeUndefined()
+  })
+
+  it('test F2 — borderWidth strokes gate: strokes=[SOLID] + uniform binding → { token }', () => {
+    const child = makeElement({
+      id: '2:1',
+      name: 'Card',
+      strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }],
+      strokeWeight: 1,
+      boundVariables: {
+        individualStrokeWeights: {
+          BORDER_TOP_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:5' },
+          BORDER_RIGHT_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:5' },
+          BORDER_BOTTOM_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:5' },
+          BORDER_LEFT_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:5' },
+        },
+      },
+    })
+    const node = makeComponent([child])
+    const issues: Omit<Issue, 'source'>[] = []
+    const tokenIdLookup = new Map([['VariableID:5', 'border.width.s']])
+    const style = getChildStyle(node, tokenIdLookup, issues)
+    expect(style?.borderWidth).toEqual({ token: 'border.width.s' })
+  })
+
+  it('test G — enum mapping: layoutMode/primary/counter map to flow/justify/align', () => {
+    const child = makeElement({
+      id: '2:1',
+      name: 'Row',
+      layoutMode: 'HORIZONTAL',
+      primaryAxisAlignItems: 'CENTER',
+      counterAxisAlignItems: 'BASELINE',
+    })
+    const node = makeComponent([child])
+    const issues: Omit<Issue, 'source'>[] = []
+    const style = getChildStyle(node, new Map(), issues)
+    expect(style?.flow).toBe('row')
+    expect(style?.justify).toBe('center')
+    expect(style?.align).toBe('baseline')
   })
 })

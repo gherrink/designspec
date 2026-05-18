@@ -36,9 +36,9 @@
  * direct console writes (D-49 — all logging via the `Issue` channel). Pure
  * function of inputs.
  */
-import type { ElementNode, InstanceNode, Issue, SlotNode, TextNode, TreeNode } from '@designspec/core'
+import type { ElementNode, InstanceNode, Issue, NodeStyle, SlotNode, TextNode, TokenOrLiteral, TreeNode } from '@designspec/core'
 import type { FigmaComponentNode, FigmaNodeBase, FigmaPaint } from '../client/types.ts'
-import { info } from '@designspec/core'
+import { info, warn } from '@designspec/core'
 import { normalizeComponentName } from '../normalizer/names.js'
 
 /**
@@ -75,8 +75,326 @@ interface WalkContext {
   componentName: string
   /** Cross-file componentKey → Component.name lookup (D-08 INSTANCE resolution). */
   componentKeyToName: Map<string, string>
+  /** Numeric variable-id → token name lookup (D-10 — for boundVariables resolution on geometry fields per Phase 08.6 D8.6-04). */
+  tokenIdLookup: Map<string, string>
   /** Issue accumulator (D-50 — caller stamps `source: 'source'`). */
   issues: Omit<Issue, 'source'>[]
+}
+
+/**
+ * Phase 08.6 Plan 03 — Variable-id alias lookup helper (Pattern F local analog).
+ *
+ * Mirrors `packages/figma/src/normalizer/tokenRefs.ts:310-321` (D8.6-06: the
+ * extractor MUST NOT depend on tokenRefs — see CONTEXT § D-10 single-writer
+ * split). On miss → push `warn(...)` Issue + return undefined; on hit →
+ * return the dot-path token name.
+ */
+function lookupAliasName(
+  numericId: string,
+  idLookup: Map<string, string>,
+  issues: Omit<Issue, 'source'>[],
+): string | undefined {
+  const tokenName = idLookup.get(numericId)
+  if (tokenName === undefined) {
+    issues.push(warn(`bound variable id '${numericId}' not in token lookup; binding skipped`))
+    return undefined
+  }
+  return tokenName
+}
+
+/**
+ * Phase 08.6 Plan 03 — Pattern F (flat boundVariables resolver).
+ *
+ * Used for `itemSpacing` + `paddingTop|Right|Bottom|Left` (PATTERNS.md §Pattern F).
+ *
+ * Resolution order (per RESEARCH §4 producer pseudocode):
+ *   1. If `node.boundVariables.<figmaField>.id` is set AND resolves via
+ *      `tokenIdLookup` → `{ token: name }`.
+ *   2. Else if `value` is a number (Figma scalar fallback) → `{ value }`.
+ *   3. Else `undefined` (field is absent from raw Figma node).
+ *
+ * The `figmaField` argument is the Figma raw-node field name (e.g.
+ * `'paddingTop'`, `'itemSpacing'`); `value` is the corresponding scalar
+ * already read off the node (so the helper does not need to know how to
+ * access the scalar). `boundVariables` is read via cast-through-unknown
+ * to mirror the existing INSTANCE branch convention (FigmaNodeBase keeps
+ * a minimal surface; D4-04).
+ */
+function resolveBoundFlat(
+  node: FigmaNodeBase,
+  figmaField: string,
+  value: unknown,
+  ctx: WalkContext,
+): TokenOrLiteral | undefined {
+  const bv = (node as unknown as {
+    boundVariables?: Record<string, { id?: unknown } | undefined>
+  }).boundVariables
+  const alias = bv?.[figmaField]
+  if (alias !== undefined && typeof alias.id === 'string') {
+    const tokenName = lookupAliasName(alias.id, ctx.tokenIdLookup, ctx.issues)
+    if (tokenName !== undefined)
+      return { token: tokenName }
+  }
+  if (typeof value === 'number')
+    return { value }
+  return undefined
+}
+
+/**
+ * Phase 08.6 Plan 03 — Pattern G (per-edge uniformity resolver — NEW per
+ * RESEARCH §2.D8.6-05). NO codebase precedent prior to this phase.
+ *
+ * Used for `radius` (via `boundVariables.rectangleCornerRadii.RECTANGLE_*_CORNER_RADIUS`)
+ * and `borderWidth` (via `boundVariables.individualStrokeWeights.BORDER_*_WEIGHT`).
+ *
+ * CONTEXT D8.6-05 incorrectly stated these were flat keys (analog of
+ * `paint.boundVariables.color`). RESEARCH §2.D8.6-05 verified empirically
+ * that Figma emits these as NESTED records keyed by edge-name, with one
+ * `VARIABLE_ALIAS` per edge. The producer must collect all 4 edge ids and
+ * verify they reference the SAME variable (uniform binding) before emitting
+ * a `{ token }`.
+ *
+ * Decision rules:
+ *   - `nest` absent (no `boundVariables.<nestKey>` at all) → fall back to
+ *     `{ value: fallbackScalar }` if scalar provided, else `undefined`.
+ *   - 0 edge ids present in `nest` → fall back to scalar (defensive — same
+ *     branch as "nest absent").
+ *   - <4 edge ids OR 4 ids but not all identical → DROP + emit a `warn`
+ *     Issue with message `non-uniform per-edge <nestKey> on node '<name>'
+ *     in component '<componentName>'; dropped`.
+ *   - 4 identical edge ids that resolve via `tokenIdLookup` → `{ token }`.
+ *   - 4 identical ids that fail lookup → fall back to scalar (matches
+ *     `lookupAliasName` policy — missing-lookup is a warn-Issue, not a hard
+ *     error, so we still surface a value if one exists).
+ */
+function resolveBoundPerEdge(
+  node: FigmaNodeBase,
+  nestKey: 'rectangleCornerRadii' | 'individualStrokeWeights',
+  edgeKeys: readonly [string, string, string, string],
+  fallbackScalar: number | undefined,
+  ctx: WalkContext,
+): TokenOrLiteral | undefined {
+  const bv = (node as unknown as {
+    boundVariables?: Record<string, Record<string, { id?: unknown } | undefined> | undefined>
+  }).boundVariables
+  const nest = bv?.[nestKey]
+  if (nest === undefined) {
+    return typeof fallbackScalar === 'number' ? { value: fallbackScalar } : undefined
+  }
+  const ids = edgeKeys
+    .map(k => nest[k]?.id)
+    .filter((id): id is string => typeof id === 'string')
+  if (ids.length === 0) {
+    return typeof fallbackScalar === 'number' ? { value: fallbackScalar } : undefined
+  }
+  if (ids.length < 4 || new Set(ids).size > 1) {
+    ctx.issues.push(warn(
+      `non-uniform per-edge ${nestKey} on node '${node.name}' in component '${ctx.componentName}'; dropped`,
+      { componentName: ctx.componentName },
+    ))
+    return undefined
+  }
+  const tokenName = lookupAliasName(ids[0]!, ctx.tokenIdLookup, ctx.issues)
+  if (tokenName === undefined) {
+    // lookupAliasName already pushed a warn-Issue; fall back to literal scalar.
+    return typeof fallbackScalar === 'number' ? { value: fallbackScalar } : undefined
+  }
+  return { token: tokenName }
+}
+
+/**
+ * Phase 08.6 Plan 03 — Pattern H (2D-vector size binding resolver — NEW per
+ * RESEARCH §3). Reads `boundVariables.size.x` (axis === 'x', width) or
+ * `boundVariables.size.y` (axis === 'y', height) independently.
+ *
+ * Returns the bound axis as `{ token }` when present + resolvable. Otherwise
+ * falls through to the `layoutSizingValue` enum sentinel:
+ *   - `'HUG'`  → `'hug'`
+ *   - `'FILL'` → `'fill'`
+ *   - `'FIXED'` → `{ value: fallbackBoundingBoxDimension }` (literal pixel
+ *     value from `absoluteBoundingBox.<width|height>`)
+ *   - anything else / `undefined` → `undefined`
+ *
+ * **Partial binding decision (REQ-2 sub-rule, RESEARCH §6 Pitfall 8):** the
+ * helper resolves each axis INDEPENDENTLY. When only `size.x` is bound and
+ * `size.y` is absent (the common designer pattern: a button bound to a
+ * width-token with a fixed/literal height), the helper emits the bound axis
+ * + the literal from `absoluteBoundingBox` for the unbound axis. NO
+ * warn-Issue fires for the unbound axis — partial binding is valid
+ * designer intent, NOT an error.
+ */
+function resolveSizeAxisBinding(
+  node: FigmaNodeBase,
+  axis: 'x' | 'y',
+  layoutSizingValue: unknown,
+  fallbackBoundingBoxDimension: number | undefined,
+  ctx: WalkContext,
+): TokenOrLiteral | 'fill' | 'hug' | undefined {
+  const bv = (node as unknown as {
+    boundVariables?: { size?: { x?: { id?: unknown }, y?: { id?: unknown } } }
+  }).boundVariables
+  const ax = bv?.size?.[axis]
+  if (ax !== undefined && typeof ax.id === 'string') {
+    const tokenName = lookupAliasName(ax.id, ctx.tokenIdLookup, ctx.issues)
+    if (tokenName !== undefined)
+      return { token: tokenName }
+  }
+  // Fall through to layoutSizing sentinel — independently of the binding
+  // status of the OTHER axis (partial-binding rule, no warn for absent axis).
+  if (layoutSizingValue === 'HUG')
+    return 'hug'
+  if (layoutSizingValue === 'FILL')
+    return 'fill'
+  if (layoutSizingValue === 'FIXED' && typeof fallbackBoundingBoxDimension === 'number') {
+    return { value: fallbackBoundingBoxDimension }
+  }
+  return undefined
+}
+
+/**
+ * Phase 08.6 Plan 03 — Per-edge corner-radius and per-side stroke-weight
+ * key sets (Pattern G constants). Frozen tuples so the type system enforces
+ * the exact 4-element-readonly shape expected by `resolveBoundPerEdge`.
+ */
+const RADIUS_EDGE_KEYS = [
+  'RECTANGLE_TOP_LEFT_CORNER_RADIUS',
+  'RECTANGLE_TOP_RIGHT_CORNER_RADIUS',
+  'RECTANGLE_BOTTOM_LEFT_CORNER_RADIUS',
+  'RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS',
+] as const
+const BORDER_EDGE_KEYS = [
+  'BORDER_TOP_WEIGHT',
+  'BORDER_RIGHT_WEIGHT',
+  'BORDER_BOTTOM_WEIGHT',
+  'BORDER_LEFT_WEIGHT',
+] as const
+
+/**
+ * Phase 08.6 Plan 03 — NodeStyle producer (D8.6-03). Reads up to 8 raw
+ * Figma fields off a node and emits a populated `NodeStyle` (per
+ * `packages/core/src/ir/types.ts:209-226`) with `TokenOrLiteral` values.
+ *
+ * The 8 fields per RESEARCH §4 producer pseudocode (lines 282-339):
+ *
+ *   1. flow            ← enum-map(layoutMode)
+ *   2. gap             ← resolveBoundFlat('itemSpacing')
+ *   3. padding{T,R,B,L}← resolveBoundFlat('paddingTop|Right|Bottom|Left')
+ *      (the `padding` object is emitted only when at least one edge resolves)
+ *   4. align           ← enum-map(counterAxisAlignItems)
+ *   5. justify         ← enum-map(primaryAxisAlignItems)
+ *   6. radius          ← resolveBoundPerEdge('rectangleCornerRadii', …)
+ *   7. size.{width,height} ← resolveSizeAxisBinding × 2 axes (independent)
+ *   8. borderWidth     ← resolveBoundPerEdge('individualStrokeWeights', …)
+ *      **GATED**: emitted ONLY when `strokes.length > 0` (RESEARCH §6
+ *      Pitfall 3 — moves the strokes-gate out of the meaning filter).
+ *
+ * Returns `NodeStyle` if at least one key is populated, else `undefined`
+ * (matches the conditional-spread idiom — Pattern B / S5).
+ */
+function buildNodeStyle(node: FigmaNodeBase, ctx: WalkContext): NodeStyle | undefined {
+  // Cast through unknown to read fields not declared on FigmaNodeBase
+  // (D4-04 minimal-surface; same convention as INSTANCE branch).
+  const raw = node as unknown as {
+    layoutMode?: unknown
+    itemSpacing?: unknown
+    paddingTop?: unknown
+    paddingRight?: unknown
+    paddingBottom?: unknown
+    paddingLeft?: unknown
+    primaryAxisAlignItems?: unknown
+    counterAxisAlignItems?: unknown
+    cornerRadius?: unknown
+    strokeWeight?: unknown
+    layoutSizingHorizontal?: unknown
+    layoutSizingVertical?: unknown
+    absoluteBoundingBox?: { width?: unknown, height?: unknown }
+  }
+
+  const style: NodeStyle = {}
+
+  // 1. flow ← layoutMode enum-map
+  if (raw.layoutMode === 'HORIZONTAL')
+    style.flow = 'row'
+  else if (raw.layoutMode === 'VERTICAL')
+    style.flow = 'column'
+  else if (raw.layoutMode === 'WRAP')
+    style.flow = 'wrap'
+
+  // 2. gap ← Pattern F (flat) on itemSpacing
+  const gap = resolveBoundFlat(node, 'itemSpacing', raw.itemSpacing, ctx)
+  if (gap !== undefined)
+    style.gap = gap
+
+  // 3. padding{top,right,bottom,left} ← Pattern F (flat) × 4 edges
+  const padding: NonNullable<NodeStyle['padding']> = {}
+  const padTop = resolveBoundFlat(node, 'paddingTop', raw.paddingTop, ctx)
+  if (padTop !== undefined)
+    padding.top = padTop
+  const padRight = resolveBoundFlat(node, 'paddingRight', raw.paddingRight, ctx)
+  if (padRight !== undefined)
+    padding.right = padRight
+  const padBottom = resolveBoundFlat(node, 'paddingBottom', raw.paddingBottom, ctx)
+  if (padBottom !== undefined)
+    padding.bottom = padBottom
+  const padLeft = resolveBoundFlat(node, 'paddingLeft', raw.paddingLeft, ctx)
+  if (padLeft !== undefined)
+    padding.left = padLeft
+  if (Object.keys(padding).length > 0)
+    style.padding = padding
+
+  // 4. align ← counterAxisAlignItems enum-map
+  if (raw.counterAxisAlignItems === 'MIN')
+    style.align = 'start'
+  else if (raw.counterAxisAlignItems === 'CENTER')
+    style.align = 'center'
+  else if (raw.counterAxisAlignItems === 'MAX')
+    style.align = 'end'
+  else if (raw.counterAxisAlignItems === 'BASELINE')
+    style.align = 'baseline'
+
+  // 5. justify ← primaryAxisAlignItems enum-map
+  if (raw.primaryAxisAlignItems === 'MIN')
+    style.justify = 'start'
+  else if (raw.primaryAxisAlignItems === 'CENTER')
+    style.justify = 'center'
+  else if (raw.primaryAxisAlignItems === 'MAX')
+    style.justify = 'end'
+  else if (raw.primaryAxisAlignItems === 'SPACE_BETWEEN')
+    style.justify = 'between'
+
+  // 6. radius ← Pattern G (per-edge uniformity) on rectangleCornerRadii
+  const radiusFallback = typeof raw.cornerRadius === 'number' ? raw.cornerRadius : undefined
+  const radius = resolveBoundPerEdge(node, 'rectangleCornerRadii', RADIUS_EDGE_KEYS, radiusFallback, ctx)
+  if (radius !== undefined)
+    style.radius = radius
+
+  // 7. size.{width,height} ← Pattern H (2D-vector) × 2 axes (INDEPENDENT)
+  const bbWidth = typeof raw.absoluteBoundingBox?.width === 'number' ? raw.absoluteBoundingBox.width : undefined
+  const bbHeight = typeof raw.absoluteBoundingBox?.height === 'number' ? raw.absoluteBoundingBox.height : undefined
+  const sizeWidth = resolveSizeAxisBinding(node, 'x', raw.layoutSizingHorizontal, bbWidth, ctx)
+  const sizeHeight = resolveSizeAxisBinding(node, 'y', raw.layoutSizingVertical, bbHeight, ctx)
+  if (sizeWidth !== undefined || sizeHeight !== undefined) {
+    const sizeOut: NonNullable<NodeStyle['size']> = {}
+    if (sizeWidth !== undefined)
+      sizeOut.width = sizeWidth
+    if (sizeHeight !== undefined)
+      sizeOut.height = sizeHeight
+    style.size = sizeOut
+  }
+
+  // 8. borderWidth ← Pattern G (per-edge uniformity) on individualStrokeWeights
+  //    GATED on `strokes.length > 0` per RESEARCH §6 Pitfall 3 (producer-side
+  //    strokes gate; REQ-3 D-17 meaning-filter rules for `borderWidth: { value: 0 }`
+  //    remain owned by Plan 04). When strokes are absent/empty, SKIP the field
+  //    entirely — never emit it on NodeStyle.
+  if (Array.isArray(node.strokes) && node.strokes.length > 0) {
+    const bwFallback = typeof raw.strokeWeight === 'number' ? raw.strokeWeight : undefined
+    const borderWidth = resolveBoundPerEdge(node, 'individualStrokeWeights', BORDER_EDGE_KEYS, bwFallback, ctx)
+    if (borderWidth !== undefined)
+      style.borderWidth = borderWidth
+  }
+
+  return Object.keys(style).length > 0 ? style : undefined
 }
 
 /**
@@ -87,15 +405,24 @@ interface WalkContext {
  * `Component.name` normalization at `normalizer/components.ts`).
  *
  * Issues array is mutated in-place per the existing extractor pattern (D-50).
+ *
+ * Phase 08.6 Plan 03 — 4th argument `tokenIdLookup` (D8.6-04): numeric
+ * variable-id → IR-tokenName (dot-path) map, used by Patterns F/G/H above
+ * to resolve `boundVariables.<field>.id` on geometry fields (gap, padding,
+ * radius, borderWidth, size). The map is already constructed by
+ * `normalizer/index.ts:buildTokenIdLookup` (line 83) for the existing
+ * `extractTokenRefs` pipeline — the extractor consumes the same map.
  */
 export function extractTree(
   componentNode: FigmaComponentNode,
   componentKeyToName: Map<string, string>,
+  tokenIdLookup: Map<string, string>,
   issues: Omit<Issue, 'source'>[],
 ): TreeNode {
   const ctx: WalkContext = {
     componentName: componentNode.name,
     componentKeyToName,
+    tokenIdLookup,
     issues,
   }
   // Root sibling-name counts are scoped per-parent; the root node has no siblings
@@ -138,6 +465,12 @@ function walkNode(
       ? stripPropSuffix(rawVisible)
       : undefined
 
+  // Phase 08.6 Plan 03 — single-shot NodeStyle producer (D8.6-03). Runs once
+  // per node regardless of kind so the conditional-spread below can attach it
+  // uniformly to all four kind-shapes (ElementNode / TextNode / InstanceNode /
+  // SlotNode all carry `style: NodeStyle.optional()` per schema.ts:164,175,190,200).
+  const nodeStyle = buildNodeStyle(node, ctx)
+
   switch (node.type) {
     case 'TEXT': {
       // D8.3-09: `componentPropertyReferences.characters` projects to
@@ -149,6 +482,7 @@ function walkNode(
         kind: 'text',
         id: node.id,
         name: resolvedName,
+        ...(nodeStyle !== undefined ? { style: nodeStyle } : {}),
         ...readTextContent(node),
         ...(typeof charactersRef === 'string' && charactersRef.length > 0
           ? { boundProp: stripPropSuffix(charactersRef) }
@@ -239,6 +573,7 @@ function walkNode(
         kind: 'instance',
         id: node.id,
         name: resolvedName,
+        ...(nodeStyle !== undefined ? { style: nodeStyle } : {}),
         componentName,
         ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
         ...(typeof mainComponentRef === 'string' && mainComponentRef.length > 0
@@ -258,6 +593,7 @@ function walkNode(
         kind: 'slot',
         id: node.id,
         name: resolvedName,
+        ...(nodeStyle !== undefined ? { style: nodeStyle } : {}),
         slotName: node.name,
         ...(visibleBoundProp !== undefined ? { visibleBoundProp } : {}),
       }
@@ -278,6 +614,7 @@ function walkNode(
         kind: 'element',
         id: node.id,
         name: resolvedName,
+        ...(nodeStyle !== undefined ? { style: nodeStyle } : {}),
         children,
         ...(visibleBoundProp !== undefined ? { visibleBoundProp } : {}),
       }

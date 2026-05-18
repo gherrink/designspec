@@ -1,5 +1,5 @@
 import type { Issue } from '../interfaces/issue.ts'
-import type { Component, Ir, VariantMatrix } from '../ir/types.ts'
+import type { Component, Ir, TreeNode, VariantMatrix } from '../ir/types.ts'
 import type { Transform } from '../pipeline/types.ts'
 import { info, warn } from '../interfaces/issue.js'
 
@@ -186,6 +186,24 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
   // deterministically. This state cannot occur from well-formed Figma data
   // (key=value child names uniquely identify cells in a component set),
   // but the shallow-copy makes the failure mode safe.
+  // Phase 08.6 Plan 03 — BRANCH A (per `08.6-ASSUMPTIONS-CONFIRMED.md §1`):
+  // also stamp `entries[cellKey].tree` with the full per-variant `TreeNode`
+  // when its style shape differs from the default (first sorted sibling's)
+  // tree. The default tree lands at `merged.tree = first.tree` below
+  // (D-13 / D-34 — first sibling's tree is the union/default until ADR-0011's
+  // per-variant rendering ships). Cells whose tree matches the default leave
+  // `tree` undefined so the consumer falls back to `component.tree`
+  // (RESEARCH §6 Pitfall 7 fallback path; preserved on the entries schema
+  // by `schema.ts:282`).
+  //
+  // Difference detection delegates to `treesDifferByStyle` (defined below),
+  // which compares node-id-anchored style shapes via deep equality. This is
+  // intentionally narrow: structural divergences (different children sets /
+  // different node ids) ALSO trip the comparison, but the producer (Plan 03
+  // extractor) only emits per-cell tree style deltas for now, so the
+  // narrowness is acceptable. Plan 05 / ADR-0011 follow-ups can sharpen this
+  // if more divergence cases emerge.
+  const defaultTree = first.tree
   const entries: Record<string, Partial<Component>> = {}
   for (const c of sorted) {
     const segments: string[] = []
@@ -196,7 +214,15 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
     // Shallow-copy the tokensUsed array — TokenReference values are immutable
     // plain objects, but copying the array protects against future in-place
     // mutation from downstream transforms.
-    entries[cellKey] = { tokensUsed: [...c.tokensUsed] }
+    const entry: Partial<Component> = { tokensUsed: [...c.tokensUsed] }
+    // Stamp per-variant tree only when its style shape diverges from the
+    // default. The reference equality check is the cheap pre-pass for the
+    // first sorted sibling (which IS the default) and saves a deep walk
+    // on every other sibling whose tree literally === defaultTree.
+    if (c.tree !== defaultTree && treesDifferByStyle(c.tree, defaultTree)) {
+      entry.tree = c.tree
+    }
+    entries[cellKey] = entry
   }
 
   // Phase 08.2 / ADR-0010 D-01: `composition: string[]` is REMOVED from the IR.
@@ -244,6 +270,89 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
   }
 
   return { ir: { ...ir, components: newComponents }, issues }
+}
+
+/**
+ * Phase 08.6 Plan 03 — BRANCH A (per `08.6-ASSUMPTIONS-CONFIRMED.md §1`):
+ * detect whether two trees diverge by style shape.
+ *
+ * Returns `true` iff ANY node at corresponding positions has a different
+ * `style` shape (deep-equal mismatch). Element-node children are walked in
+ * lockstep — when the two trees have different node-id sets at a given
+ * recursion level, the trees ARE divergent (return `true` — the variant
+ * carries a meaningful difference even if it's not purely a style delta).
+ *
+ * Determinism: both trees are walked depth-first in index order; the helper
+ * is pure and uses only the `kind`, `id`, `style`, and (for ElementNodes)
+ * `children` fields. Other IR fields (e.g. `content`, `overrides`) are
+ * IGNORED — those are not "style" deltas and would inappropriately tag a
+ * cell whose only difference is e.g. a text content override.
+ */
+function treesDifferByStyle(a: TreeNode, b: TreeNode): boolean {
+  if (a === b)
+    return false
+  // Different kinds at the same position = structural divergence.
+  if (a.kind !== b.kind)
+    return true
+  // Compare style shape via deep equality (handles undefined vs object,
+  // object vs object with different nested values, etc.).
+  if (!deepEqual(a.style, b.style))
+    return true
+  // Walk children in lockstep for ElementNodes only — leaves (text /
+  // instance / slot) have no children to recurse into.
+  if (a.kind === 'element' && b.kind === 'element') {
+    const ach = a.children
+    const bch = b.children
+    if (ach.length !== bch.length)
+      return true
+    for (let i = 0; i < ach.length; i++) {
+      if (treesDifferByStyle(ach[i]!, bch[i]!))
+        return true
+    }
+  }
+  return false
+}
+
+/**
+ * Local structural deep-equality for JSON-shaped values (objects + arrays +
+ * primitives). Used by `treesDifferByStyle` to compare `NodeStyle` shapes
+ * without pulling in a dependency. The helper is intentionally NOT exported
+ * — it's a private implementation detail of the variant-tree-propagation
+ * branch and consumers should not rely on it.
+ */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b)
+    return true
+  if (a === null || b === null)
+    return a === b
+  if (typeof a !== typeof b)
+    return false
+  if (typeof a !== 'object')
+    return false
+  if (Array.isArray(a) !== Array.isArray(b))
+    return false
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length)
+      return false
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i]))
+        return false
+    }
+    return true
+  }
+  const ao = a as Record<string, unknown>
+  const bo = b as Record<string, unknown>
+  const ak = Object.keys(ao)
+  const bk = Object.keys(bo)
+  if (ak.length !== bk.length)
+    return false
+  for (const k of ak) {
+    if (!Object.hasOwn(bo, k))
+      return false
+    if (!deepEqual(ao[k], bo[k]))
+      return false
+  }
+  return true
 }
 
 /**
