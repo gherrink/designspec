@@ -285,9 +285,12 @@ function renderSizeAttrs(size: NonNullable<NodeStyle['size']>): string[] {
  * keys explicitly (not a generic key-iterator), so a new field added to
  * NodeStyle is silent in the schematic block until a branch lands here.
  * `borderWidth` is rendered between `radius` and `size` to match the
- * `decomposeNodeStyleToProperties` order in geometry.ts (single source of
- * truth on logical-property ordering between the inline schematic and the
- * `## Geometry` projection).
+ * `decomposeNodeStyleToProperties` logical-property NAMING alignment in
+ * geometry.ts (single source of truth on the logical-property identifier
+ * set between the inline schematic and the `## Geometry` projection). This
+ * is naming alignment, NOT order alignment — the geometry projection
+ * alpha-sorts properties downstream regardless of the order these branches
+ * fire (REVIEW WR-01).
  */
 function renderLayoutAttrs(style: NodeStyle | undefined): string[] {
   if (style === undefined)

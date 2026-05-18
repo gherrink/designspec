@@ -194,9 +194,20 @@ function resolveBoundPerEdge(
     ))
     return undefined
   }
-  const tokenName = lookupAliasName(ids[0]!, ctx.tokenIdLookup, ctx.issues)
+  // REVIEW WR-04: differentiate the lookup-miss diagnostic so the user sees a
+  // single coherent message (rather than the generic `binding skipped` from
+  // `lookupAliasName` paired with a silent literal emit). Inline the lookup
+  // here so we can phrase the warn as "falling back to literal value" when a
+  // scalar IS being emitted (the only ambiguous case).
+  const numericId = ids[0]!
+  const tokenName = ctx.tokenIdLookup.get(numericId)
   if (tokenName === undefined) {
-    // lookupAliasName already pushed a warn-Issue; fall back to literal scalar.
+    const fallbackMsg = typeof fallbackScalar === 'number'
+      ? `falling back to literal value ${fallbackScalar}`
+      : 'binding skipped'
+    ctx.issues.push(warn(
+      `bound variable id '${numericId}' not in token lookup; ${fallbackMsg}`,
+    ))
     return typeof fallbackScalar === 'number' ? { value: fallbackScalar } : undefined
   }
   return { token: tokenName }

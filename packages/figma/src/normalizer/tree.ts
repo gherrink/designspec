@@ -259,20 +259,28 @@ function applyMeaningFilter(style: NodeStyle | undefined): NodeStyle | undefined
   // 1, not 0; the producer-side strokes-gate handles that case by never
   // emitting borderWidth for strokes-less nodes); { token } always meaningful.
   if (!tokenOrLiteralEqualsDefault(style.borderWidth, FIGMA_LAYOUT_DEFAULTS.strokeWeight)) {
+    // Producer-invariant: Zod-parsed NodeStyle has well-formed borderWidth (TokenOrLiteral | undefined). Cast is safe post-parse.
     result.borderWidth = style.borderWidth as TokenOrLiteral
   }
 
   // size: per-axis filter against empirical 'FIXED' default (Assumption A3).
   // 'fill' / 'hug' / { token } / { value } are all meaningful when present and
   // not equal to the empirical default. We treat absence as default.
+  //
+  // Per A3 the empirical Figma default is 'FIXED'. The IR has no representation
+  // for 'FIXED' (Figma omits the value when sizing is fixed) — any present
+  // `width` or `height` is by definition NOT 'FIXED'. So any defined axis is
+  // meaningful (REVIEW WR-03 — the prior `sizeAxisEqualsFixed` predicate was a
+  // dead no-op guard returning a constant `false`; inlined as a direct
+  // truthy check).
   if (style.size !== undefined) {
     const filteredSize: NonNullable<NodeStyle['size']> = {}
     let hasMeaningfulAxis = false
-    if (style.size.width !== undefined && !sizeAxisEqualsFixed(style.size.width)) {
+    if (style.size.width !== undefined) {
       filteredSize.width = style.size.width
       hasMeaningfulAxis = true
     }
-    if (style.size.height !== undefined && !sizeAxisEqualsFixed(style.size.height)) {
+    if (style.size.height !== undefined) {
       filteredSize.height = style.size.height
       hasMeaningfulAxis = true
     }
@@ -282,20 +290,6 @@ function applyMeaningFilter(style: NodeStyle | undefined): NodeStyle | undefined
 
   // If every key reduced to default, return undefined (empty === silence).
   return Object.keys(result).length === 0 ? undefined : result
-}
-
-/**
- * Per-axis size meaning check (Assumption A3): the empirical Figma default is
- * `'FIXED'`. Literal `'fill'` / `'hug'` are explicit user choices (meaningful);
- * `{ token }` and `{ value }` literals are also meaningful — they describe a
- * concrete intent. Effectively: any defined size axis is meaningful unless it
- * is `undefined` (handled by the caller).
- */
-function sizeAxisEqualsFixed(_axis: TokenOrLiteral | 'fill' | 'hug'): boolean {
-  // Per A3 the empirical default is 'FIXED'. The IR has no representation for
-  // 'FIXED' (Figma omits the value when sizing is fixed) — any present `width`
-  // or `height` is by definition NOT 'FIXED'. So any defined axis is meaningful.
-  return false
 }
 
 /**

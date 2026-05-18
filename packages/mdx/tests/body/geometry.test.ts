@@ -537,12 +537,17 @@ describe('renderGeometryBlock — Phase 08.6 (D8.6-08)', () => {
 // are too brittle for the multi-axis fallback whose output spans many lines.
 // ===========================================================================
 
+// WR-06: integration-test labels (`IT-N`) intentionally use uppercase to match
+// the surrounding comment-block convention. The `test/prefer-lowercase-title`
+// rule is disabled across this describe block — the convention is documented
+// and consistent.
+/* eslint-disable test/prefer-lowercase-title */
 describe('renderGeometryBlock — Phase 08.6 integration fixtures', () => {
   // -------------------------------------------------------------------------
   // IT-1 — geometry-bound: every key is a token; output carries token names
   // BARE (no `*(literal)*` flag anywhere).
   // -------------------------------------------------------------------------
-  it('iT-1 (geometry-bound): token-only fixture renders token names bare with no `*(literal)*` flag (REQ-7)', () => {
+  it('IT-1 (geometry-bound): token-only fixture renders token names bare with no `*(literal)*` flag (REQ-7)', () => {
     const stripped = stripForEmit(geometryBound)
     const c = stripped.components[0]!
     const out = renderGeometryBlock(c)
@@ -570,7 +575,7 @@ describe('renderGeometryBlock — Phase 08.6 integration fixtures', () => {
   // IT-2 — geometry-literal: literals render with byte-exact `*(literal)*` flag
   // including the fractional case.
   // -------------------------------------------------------------------------
-  it('iT-2 (geometry-literal): literal fixture renders integer + fractional `Npx *(literal)*` byte-exact (REQ-7)', () => {
+  it('IT-2 (geometry-literal): literal fixture renders integer + fractional `Npx *(literal)*` byte-exact (REQ-7)', () => {
     const stripped = stripForEmit(geometryLiteral)
     const c = stripped.components[0]!
     const out = renderGeometryBlock(c)
@@ -600,7 +605,7 @@ describe('renderGeometryBlock — Phase 08.6 integration fixtures', () => {
   // are individually pinned by the unit tests above (Tests 4 + 5 + 7).
   // Snapshot would re-encode that surface with no added signal.
   // -------------------------------------------------------------------------
-  it('iT-3 (geometry-multi-axis): 2-axis variance produces ≥2 `### size=` headings and NO table delimiter (REQ-6)', () => {
+  it('IT-3 (geometry-multi-axis): 2-axis variance produces ≥2 `### size=` headings and NO table delimiter (REQ-6)', () => {
     const stripped = stripForEmit(geometryMultiAxis)
     const c = stripped.components[0]!
     const out = renderGeometryBlock(c)
@@ -623,9 +628,10 @@ describe('renderGeometryBlock — Phase 08.6 integration fixtures', () => {
   // -------------------------------------------------------------------------
   // IT-4 — geometry-empty: atomic with no tree.style → '' (REQ-8 byte-exact).
   // -------------------------------------------------------------------------
-  it('iT-4 (geometry-empty): atomic component with no tree.style returns exact `\'\'` (REQ-8)', () => {
+  it('IT-4 (geometry-empty): atomic component with no tree.style returns exact `\'\'` (REQ-8)', () => {
     const stripped = stripForEmit(geometryEmpty)
     const c = stripped.components[0]!
     expect(renderGeometryBlock(c)).toBe('')
   })
 })
+/* eslint-enable test/prefer-lowercase-title */

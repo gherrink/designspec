@@ -196,7 +196,7 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
   // (RESEARCH §6 Pitfall 7 fallback path; preserved on the entries schema
   // by `schema.ts:282`).
   //
-  // Difference detection delegates to `treesDifferByStyle` (defined below),
+  // Difference detection delegates to `treesDifferByStructureOrStyle` (defined below),
   // which compares node-id-anchored style shapes via deep equality. This is
   // intentionally narrow: structural divergences (different children sets /
   // different node ids) ALSO trip the comparison, but the producer (Plan 03
@@ -219,7 +219,7 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
     // default. The reference equality check is the cheap pre-pass for the
     // first sorted sibling (which IS the default) and saves a deep walk
     // on every other sibling whose tree literally === defaultTree.
-    if (c.tree !== defaultTree && treesDifferByStyle(c.tree, defaultTree)) {
+    if (c.tree !== defaultTree && treesDifferByStructureOrStyle(c.tree, defaultTree)) {
       entry.tree = c.tree
     }
     entries[cellKey] = entry
@@ -274,7 +274,16 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
 
 /**
  * Phase 08.6 Plan 03 — BRANCH A (per `08.6-ASSUMPTIONS-CONFIRMED.md §1`):
- * detect whether two trees diverge by style shape.
+ * detect whether two trees diverge by either STRUCTURE or STYLE.
+ *
+ * REVIEW WR-05: this helper's name was previously `treesDifferByStyle`, which
+ * misled readers into thinking it was style-only. It actually fires on:
+ *   (1) kind mismatch at a position (e.g. `element` vs `text`),
+ *   (2) `NodeStyle` deep-equal mismatch at any position,
+ *   (3) ElementNode children-array length mismatch.
+ * Text content and instance overrides are NOT detected — see "IGNORED" note
+ * below. The current name surfaces both structural and stylistic deltas as
+ * the function semantically does.
  *
  * Returns `true` iff ANY node at corresponding positions has a different
  * `style` shape (deep-equal mismatch). Element-node children are walked in
@@ -288,7 +297,7 @@ export function groupVariantsHelper(ir: Ir, opts: GroupVariantsOpts): { ir: Ir, 
  * IGNORED — those are not "style" deltas and would inappropriately tag a
  * cell whose only difference is e.g. a text content override.
  */
-function treesDifferByStyle(a: TreeNode, b: TreeNode): boolean {
+function treesDifferByStructureOrStyle(a: TreeNode, b: TreeNode): boolean {
   if (a === b)
     return false
   // Different kinds at the same position = structural divergence.
@@ -306,7 +315,7 @@ function treesDifferByStyle(a: TreeNode, b: TreeNode): boolean {
     if (ach.length !== bch.length)
       return true
     for (let i = 0; i < ach.length; i++) {
-      if (treesDifferByStyle(ach[i]!, bch[i]!))
+      if (treesDifferByStructureOrStyle(ach[i]!, bch[i]!))
         return true
     }
   }
@@ -315,7 +324,7 @@ function treesDifferByStyle(a: TreeNode, b: TreeNode): boolean {
 
 /**
  * Local structural deep-equality for JSON-shaped values (objects + arrays +
- * primitives). Used by `treesDifferByStyle` to compare `NodeStyle` shapes
+ * primitives). Used by `treesDifferByStructureOrStyle` to compare `NodeStyle` shapes
  * without pulling in a dependency. The helper is intentionally NOT exported
  * — it's a private implementation detail of the variant-tree-propagation
  * branch and consumers should not rely on it.
