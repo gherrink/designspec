@@ -23,7 +23,7 @@
  */
 import type { Component, ElementNode, Ir, TreeNode, VariantMatrix } from '../../src/ir/types.ts'
 import { describe, expect, it } from 'vitest'
-import { ComponentSchema, PropSchema, TreeNodeSchema, VariantMatrixSchema } from '../../src/ir/schema.js'
+import { ComponentSchema, IrSchema, PropSchema, TreeNodeSchema, VariantMatrixSchema } from '../../src/ir/schema.js'
 import { validateIr } from '../../src/ir/validate.js'
 
 // ---------------------------------------------------------------------------
@@ -606,5 +606,81 @@ describe('prop.instanceSwap.default — optional additive field (D8.4-08)', () =
       allowedComponents: [],
     })
     expect(result.success).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// NodeStyleSchema — borderWidth (Phase 08.6 D8.6-01)
+//
+// D-20 amendment: the 8th NodeStyle key. `borderWidth?: TokenOrLiteral` —
+// structural measurement of stroke weight, NOT color. Routed via the same
+// TokenOrLiteralSchema as `gap` / `radius` (token reference OR literal value).
+// Backward compat: existing IR fixtures without `borderWidth` continue to
+// round-trip unchanged (Zod default `.strip()` mode).
+//
+// Tests target the full IR round-trip via `IrSchema.parse(...)` per REQ-1 —
+// the SPEC acceptance criterion is full IR parse, not isolated NodeStyleSchema
+// invocation.
+// ---------------------------------------------------------------------------
+
+describe('nodeStyleSchema — borderWidth (Phase 08.6 D8.6-01)', () => {
+  function readBorderWidth(tree: TreeNode | undefined): unknown {
+    const root = tree as unknown as { style?: Record<string, unknown> } | undefined
+    return root?.style?.borderWidth
+  }
+
+  it('irSchema round-trips a NodeStyle whose borderWidth is a literal { value: 2 }', () => {
+    const tree = {
+      kind: 'element',
+      id: '1:1',
+      name: 'Box',
+      style: { borderWidth: { value: 2 } },
+      children: [],
+    } as unknown as TreeNode
+    const component = buildComponent({ tree })
+    const ir = buildIrWith(component)
+    const result = IrSchema.parse(ir)
+    expect(readBorderWidth(result.components[0]?.tree)).toEqual({ value: 2 })
+  })
+
+  it('irSchema round-trips a NodeStyle whose borderWidth is a token { token: "border.width.s" }', () => {
+    const tree = {
+      kind: 'element',
+      id: '1:1',
+      name: 'Box',
+      style: { borderWidth: { token: 'border.width.s' } },
+      children: [],
+    } as unknown as TreeNode
+    const component = buildComponent({ tree })
+    const ir = buildIrWith(component)
+    const result = IrSchema.parse(ir)
+    expect(readBorderWidth(result.components[0]?.tree)).toEqual({ token: 'border.width.s' })
+  })
+
+  it('irSchema preserves backward compat: NodeStyle without borderWidth parses unchanged (regression guard)', () => {
+    const tree = {
+      kind: 'element',
+      id: '1:1',
+      name: 'Box',
+      style: { gap: { token: 'spacing.md' }, radius: { value: 4 } },
+      children: [],
+    } as unknown as TreeNode
+    const component = buildComponent({ tree })
+    const ir = buildIrWith(component)
+    const result = IrSchema.parse(ir)
+    expect(readBorderWidth(result.components[0]?.tree)).toBeUndefined()
+  })
+
+  it('irSchema rejects a NodeStyle whose borderWidth.value is a boolean (TokenOrLiteralSchema invariant)', () => {
+    const tree = {
+      kind: 'element',
+      id: '1:1',
+      name: 'Box',
+      style: { borderWidth: { value: true } },
+      children: [],
+    } as unknown as TreeNode
+    const component = buildComponent({ tree })
+    const ir = buildIrWith(component)
+    expect(() => IrSchema.parse(ir)).toThrow()
   })
 })
