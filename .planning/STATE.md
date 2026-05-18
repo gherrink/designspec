@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: verifying
 stopped_at: Phase 08.6 context gathered (assumptions mode)
-last_updated: "2026-05-18T09:01:08.162Z"
-last_activity: 2026-05-16
+last_updated: "2026-05-18T13:41:31.271Z"
+last_activity: 2026-05-18
 progress:
   total_phases: 15
-  completed_phases: 13
-  total_plans: 94
-  completed_plans: 94
-  percent: 87
+  completed_phases: 14
+  total_plans: 102
+  completed_plans: 102
+  percent: 93
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-06)
 
 **Core value:** Capture design intent as structured, diff-friendly specs that AI coding agents can act on — and stop one step short of code generation.
-**Current focus:** Phase 08.6 — Capture geometry (radius, padding, gap, border-width — token or literal) + auto-layout shape in IR and MDX
+**Current focus:** Phase 08.6 — capture-geometry-properties-radius-padding-gap-border-width-
 
 ## Current Position
 
-Phase: 08.5 (Lean MDX output — frontmatter as provenance, body as contract (ADR-0012)) — EXECUTING
-Plan: 6 of 6
+Phase: 08.6 (capture-geometry-properties-radius-padding-gap-border-width-) — EXECUTING
+Plan: 8 of 8
 Status: Phase complete — ready for verification
-Last activity: 2026-05-16
+Last activity: 2026-05-18
 
 Progress: [██████████] 100%
 
