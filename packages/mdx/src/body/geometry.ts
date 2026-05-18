@@ -406,9 +406,19 @@ function renderMultiAxisFallback(
   // collapse to `.values[0]` — no-info predicate guarantees redundancy).
   const tuples = cartesian(axes.map((a, i) => noInfoAxes.has(i) ? [a.values[0]!] : a.values))
 
-  // Identify the "default" cell (axis defaults if set, else first value of
-  // each axis) — per REQ-6 the default cell is OMITTED.
-  const defaultCellKey = axes.map(a => `${a.name}=${a.default ?? a.values[0]}`).join(',')
+  // Identify the "default" cell — per REQ-6 the default cell is OMITTED.
+  //
+  // CR-01 fix: suppressed axes are collapsed to `values[0]` in the cartesian
+  // product above, so `defaultCellKey` MUST pin suppressed axes to the same
+  // `values[0]` rather than `a.default ?? a.values[0]`. Otherwise, when an
+  // axis is suppressed AND has `default !== values[0]`, the produced cellKey
+  // (which uses values[0] via the cartesian collapse) never matches the
+  // default-cell predicate, and the "default" cell is rendered as if it were
+  // a non-default cell. Non-suppressed axes still use `default ?? values[0]`
+  // because their cartesian-product cells iterate every value.
+  const defaultCellKey = axes
+    .map((a, i) => noInfoAxes.has(i) ? `${a.name}=${a.values[0]}` : `${a.name}=${a.default ?? a.values[0]}`)
+    .join(',')
 
   const blocks: string[] = []
   for (const tuple of tuples) {

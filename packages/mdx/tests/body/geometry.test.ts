@@ -225,6 +225,67 @@ describe('renderGeometryBlock — Phase 08.6 (D8.6-08)', () => {
   })
 
   // -------------------------------------------------------------------------
+  // Test 4b — CR-01 regression: multi-axis fallback with a SUPPRESSED axis
+  // whose `default !== values[0]` must produce the same per-cell coverage as
+  // the suppressed-axis-less baseline (i.e. the default cell — defined as
+  // (axis.default ?? axis.values[0]) per non-suppressed axis, axis.values[0]
+  // per suppressed axis — is OMITTED exactly once).
+  //
+  // Setup: 2 driving axes (size, state) + 1 suppressed axis (theme) whose
+  // `default = 'dark'` but `values[0] = 'light'`. Pre-fix, defaultCellKey was
+  // built with `theme=dark` (the declared default) while cartesian produced
+  // cells with `theme=light` (values[0] collapse). The predicate never
+  // matched → the cell `size=l,state=default,theme=light` (the actual
+  // "default" cell for purposes of REQ-6 omission) was rendered. Post-fix,
+  // both use `theme=light` and the cell is omitted.
+  // -------------------------------------------------------------------------
+  it('test 4b — CR-01 regression: suppressed axis with `default !== values[0]` does not leak the default cell (REQ-6)', () => {
+    const c = atomic({
+      tree: {
+        kind: 'element',
+        id: '0:1',
+        name: 'Button',
+        children: [],
+        style: { radius: { token: 'radius.button' } },
+      },
+      variants: {
+        axes: [
+          { name: 'size', values: ['l', 'm'] },
+          { name: 'state', values: ['default', 'hover'] },
+          // Suppressed axis — geometry IDENTICAL across `theme` values for any
+          // (size, state). `default !== values[0]` is the CR-01 trigger.
+          { name: 'theme', values: ['light', 'dark'], default: 'dark' },
+        ],
+        entries: {
+          // size=l,state=default — the cell SHOULD be omitted (it is the default).
+          'size=l,state=default,theme=light': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { token: 'radius.button.l' }, padding: { left: { token: 'spacing.button.l-x' } } } } },
+          'size=l,state=default,theme=dark': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { token: 'radius.button.l' }, padding: { left: { token: 'spacing.button.l-x' } } } } },
+          'size=l,state=hover,theme=light': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { value: 8 }, padding: { left: { token: 'spacing.button.l-x-hover' } } } } },
+          'size=l,state=hover,theme=dark': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { value: 8 }, padding: { left: { token: 'spacing.button.l-x-hover' } } } } },
+          'size=m,state=default,theme=light': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { token: 'radius.button.m' }, padding: { left: { token: 'spacing.button.m-x' } } } } },
+          'size=m,state=default,theme=dark': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { token: 'radius.button.m' }, padding: { left: { token: 'spacing.button.m-x' } } } } },
+          'size=m,state=hover,theme=light': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { value: 8 }, padding: { left: { token: 'spacing.button.m-x-hover' } } } } },
+          'size=m,state=hover,theme=dark': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { value: 8 }, padding: { left: { token: 'spacing.button.m-x-hover' } } } } },
+        },
+      },
+    })
+    const out = renderGeometryBlock(c)
+    // theme is suppressed → only `theme=light` (values[0]) is iterated in the
+    // cartesian product. The default cell `size=l,state=default,theme=light`
+    // must be omitted (REQ-6 — default cell skipped).
+    expect(out).not.toMatch(/^### size=l,state=default,theme=light$/m)
+    // The remaining cells render.
+    expect(out).toMatch(/^### size=l,state=hover,theme=light$/m)
+    expect(out).toMatch(/^### size=m,state=default,theme=light$/m)
+    expect(out).toMatch(/^### size=m,state=hover,theme=light$/m)
+    // Exactly 3 headings (4 cells minus 1 default).
+    const headings = out.match(/^### size=[^,]+,state=[^,]+,theme=\S+/gm) ?? []
+    expect(headings.length).toBe(3)
+    // Suppressed-axis note mentions `theme`.
+    expect(out).toContain('Geometry does not vary by `theme`')
+  })
+
+  // -------------------------------------------------------------------------
   // Test 5 — literal flag byte-exact (REQ-7).
   // -------------------------------------------------------------------------
   it('test 5 — `{ value: 12 }` renders as `12px *(literal)*` byte-exact (REQ-7)', () => {
