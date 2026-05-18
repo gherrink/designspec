@@ -349,8 +349,12 @@ function renderSingleAxisTable(
       propNodePairs.add(`${t.property}\x00${t.nodeName}`)
   }
 
+  // Phase 08.6 / Plan 06 GREEN — REQ-8 empty-section suppression: when no
+  // (property, nodeName) pair was collected across any driving-axis cell,
+  // the projection has no data — suppress the suppression note too. See
+  // parallel guard in `renderGeometryBlock` survivingAxes-zero branch.
   if (propNodePairs.size === 0)
-    return note
+    return ''
 
   // Sort row keys: alpha by property, then by nodeName.
   const rowKeys: Array<{ property: string, nodeName: string }> = []
@@ -425,6 +429,15 @@ function renderMultiAxisFallback(
     blocks.push(`### ${cellKey}\n${bullets}`)
   }
 
+  // Phase 08.6 / Plan 06 GREEN — REQ-8 empty-section suppression: when no
+  // per-cell block has content, suppress the suppression note too. A bare
+  // "Geometry does not vary by `X`." with no following data is misleading
+  // — see the parallel guard in the `survivingAxes.length === 0` branch
+  // above. Restores the plan-05 assumption that fixtures without geometry
+  // render as ''.
+  if (blocks.length === 0)
+    return ''
+
   // Optional suppression note if any axes are no-info (declared order).
   const suppressedNames: string[] = []
   for (let i = 0; i < axes.length; i++) {
@@ -435,8 +448,6 @@ function renderMultiAxisFallback(
     ? `*Geometry does not vary by ${formatSuppressedAxes(suppressedNames)}.*`
     : ''
 
-  if (blocks.length === 0)
-    return note
   return note.length > 0
     ? `${note}\n\n${blocks.join('\n\n')}`
     : blocks.join('\n\n')
@@ -477,6 +488,15 @@ export function renderGeometryBlock(component: SerializableComponent): string {
     // note for any explicitly-suppressed (multi-value) axes.
     const triples = collectTriplesFromTree(component.tree)
     const bullets = renderAtomicBulletList(triples)
+    // Phase 08.6 / Plan 06 GREEN — REQ-8 empty-section suppression: when the
+    // component carries no actual geometry (bullets empty), suppress the
+    // suppression NOTE too. A bare "Geometry does not vary by `tone`." with
+    // no following data is misleading — it implies there's geometry whose
+    // axis we're suppressing, when in fact the component has no geometry IR
+    // at all. Restore the plan-05 assumption that fixtures without geometry
+    // data render as ''. Snapshots in `tests/render.test.ts` rely on this.
+    if (bullets.length === 0)
+      return ''
     const suppressedNames: string[] = []
     for (let i = 0; i < component.variants.axes.length; i++) {
       if (noInfoAxes.has(i))
@@ -485,8 +505,6 @@ export function renderGeometryBlock(component: SerializableComponent): string {
     const note = suppressedNames.length > 0
       ? `*Geometry does not vary by ${formatSuppressedAxes(suppressedNames)}.*`
       : ''
-    if (bullets.length === 0)
-      return note
     return note.length > 0
       ? `${note}\n\n${bullets}`
       : bullets

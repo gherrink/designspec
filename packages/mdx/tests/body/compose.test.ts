@@ -247,6 +247,85 @@ describe('composeBody (D8-12 / D8-17 / D8-18 / D8-31)', () => {
   })
 
   // ---------------------------------------------------------------------------
+  // Phase 08.6 / Plan 06 (D8.6-08 / REQ-4 / REQ-8) — `## Geometry` section
+  // wiring into `composeBody`. The new section MUST land STRICTLY between
+  // `## Slots` and `## Tokens` when populated, AND MUST be omitted entirely
+  // when `renderGeometryBlock(component)` returns '' (ADR-0012 omit-empty
+  // gate analog to the existing Slots / Props / Tokens guards).
+  // ---------------------------------------------------------------------------
+  describe('composeBody — Phase 08.6 Geometry section wiring (REQ-4 / REQ-8)', () => {
+    /**
+     * Build a SerializableComponent shaped like `empty` above but with:
+     *   - slots populated (so `## Slots` heading renders),
+     *   - tokensUsed populated (so `## Tokens` heading renders),
+     *   - tree.style populated (so `renderGeometryBlock` returns non-empty).
+     * The three sections together let the test pin the `## Slots` <
+     * `## Geometry` < `## Tokens` order assertion without depending on
+     * other H2 sections.
+     */
+    function makeGeometryComponent(overrides: Partial<typeof button> = {}): typeof button {
+      return {
+        id: 'g',
+        name: 'Geom',
+        source: { figmaKey: 'k', figmaName: 'Geom', nodeId: '0:1' },
+        props: [],
+        slots: [
+          {
+            name: 'content',
+            preferredComponents: [],
+            hasDefaultContent: false,
+          },
+        ],
+        tokensUsed: [
+          { property: 'background', tokenName: 'color.brand.primary' },
+        ],
+        variants: null,
+        notes: [],
+        tree: {
+          kind: 'element' as const,
+          id: '0:1',
+          name: 'Geom',
+          children: [],
+          style: {
+            radius: { token: 'radius.button' },
+            gap: { value: 8 },
+          },
+        },
+        ...overrides,
+      } as typeof button
+    }
+
+    it('test 28 — section order: `## Slots` < `## Geometry` < `## Tokens` when geometry is populated (REQ-4)', () => {
+      const c = makeGeometryComponent()
+      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
+      const slotsIdx = r.body.indexOf('## Slots')
+      const geometryIdx = r.body.indexOf('## Geometry')
+      const tokensIdx = r.body.indexOf('## Tokens')
+      // All three sections present.
+      expect(slotsIdx).toBeGreaterThan(-1)
+      expect(geometryIdx).toBeGreaterThan(-1)
+      expect(tokensIdx).toBeGreaterThan(-1)
+      // STRICT order — `## Geometry` between `## Slots` and `## Tokens`.
+      expect(slotsIdx).toBeLessThan(geometryIdx)
+      expect(geometryIdx).toBeLessThan(tokensIdx)
+    })
+
+    it('test 29 — `## Geometry` omitted entirely when renderGeometryBlock returns empty (REQ-8 omit-empty gate)', () => {
+      // tree.style undefined → renderGeometryBlock returns ''. Slots + tokens
+      // populated so the surrounding sections still render.
+      const c = makeGeometryComponent({
+        tree: { kind: 'element' as const, id: '0:1', name: 'Geom', children: [] },
+      })
+      const r = composeBody({ component: c, source: stripped.source, schemaVersion: 1 })
+      // Slots + Tokens still render (sanity check the fixture).
+      expect(r.body).toContain('## Slots')
+      expect(r.body).toContain('## Tokens')
+      // No `## Geometry` heading.
+      expect(r.body).not.toContain('## Geometry')
+    })
+  })
+
+  // ---------------------------------------------------------------------------
   // Phase 08.5 / Plan 04 Task 1 (D8.5-06 / D8.5-15a) — atomic-path Tokens
   // section is now a flat bullet list (no `**Color**` / `**Other**` group
   // headers); order matches stripForEmit's three-tuple pre-sort

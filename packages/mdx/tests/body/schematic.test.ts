@@ -498,6 +498,73 @@ describe('renderSchematic — tree walker (D-22..D-30, D-33, D-45)', () => {
 })
 
 // ════════════════════════════════════════════════════════════════════════════
+// Phase 08.6 — schematic renderLayoutAttrs borderWidth branch (D8.6-08 / Pitfall 10)
+// ════════════════════════════════════════════════════════════════════════════
+//
+// Plan 08.6-06 — renderLayoutAttrs enumerates keys (NOT iterates); without an
+// explicit borderWidth branch, the new NodeStyle.borderWidth field lands in
+// the IR but silently disappears from the inline schematic block. PATTERNS
+// Pitfall 10 + threat T-08.6-09: the branch must emit a `border-width="..."`
+// attribute between `radius` and `size` so the schematic block surfaces the
+// per-node border-width binding for both token and literal values.
+//
+describe('phase 08.6 — schematic renderLayoutAttrs borderWidth branch (D8.6-08 / Pitfall 10)', () => {
+  it('test renderLayoutAttrs emits `border-width="..."` attribute when style.borderWidth is a token reference', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Box',
+        tree: elem('Box', [], {
+          style: {
+            borderWidth: { token: 'border.s' },
+          },
+        }),
+      }),
+    )
+    // Token references emit the bare token name (no decoration) per D-24
+    // `renderTokenOrLiteral`. Mirrors the existing `radius` / `gap` patterns.
+    expect(xml).toContain('border-width="border.s"')
+  })
+
+  it('test renderLayoutAttrs emits `border-width="..."` attribute when style.borderWidth is a literal value (no `px` suffix in schematic attrs — matches radius / gap precedent)', () => {
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Box',
+        tree: elem('Box', [], {
+          style: {
+            borderWidth: { value: 1 },
+          },
+        }),
+      }),
+    )
+    // Literals render verbatim via `String(value)` per `renderTokenOrLiteral`
+    // — no `px` suffix in inline schematic attrs (the `*(literal)*` flag and
+    // `px` suffix live in the `## Geometry` projection table, not here).
+    expect(xml).toContain('border-width="1"')
+  })
+
+  it('test renderLayoutAttrs places `border-width` BETWEEN `radius` and `size` per D10-06 key order (flow → gap → padding → align → justify → radius → borderWidth → size)', () => {
+    // Populate radius + borderWidth + size simultaneously so the order is
+    // observable end-to-end via renderSchematic.
+    const { xml } = renderSchematic(
+      makeComponent({
+        name: 'Box',
+        tree: elem('Box', [], {
+          style: {
+            radius: { token: 'radius.button' },
+            borderWidth: { token: 'border.s' },
+            size: { width: { token: 'fill' } },
+          },
+        }),
+      }),
+    )
+    // Strict order: radius → border-width → width (size sub-attr).
+    expect(xml).toMatch(
+      /radius="radius\.button" border-width="border\.s" width="fill"/,
+    )
+  })
+})
+
+// ════════════════════════════════════════════════════════════════════════════
 // Phase 08.3 — schematic emitter extensions
 // ════════════════════════════════════════════════════════════════════════════
 //

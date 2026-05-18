@@ -50,6 +50,7 @@ import {
   DELIMITER_START,
   spliceReference,
 } from './delimiter.js'
+import { renderGeometryBlock } from './geometry.js'
 import { renderSchematic } from './schematic.js'
 import {
   renderPropsTable,
@@ -393,11 +394,11 @@ function renderTokensSection(component: SerializableComponent): string {
 }
 
 /**
- * D8-12 / D8.5-04 / D8.5-11 — Build the delimited reference block.
+ * D8-12 / D8.5-04 / D8.5-11 / D8.6-08 — Build the delimited reference block.
  *
  * Section order is FIXED:
  *
- *   Schematic → Variants → Props → Slots → Tokens → Notes
+ *   Schematic → Variants → Props → Slots → Geometry → Tokens → Notes
  *
  * `## Schematic` always renders (atomic components yield a single
  * self-closing root tag per D-30; composite components yield the walker
@@ -464,6 +465,15 @@ function renderReferenceBlock(input: ComposeBodyInput): ReferenceBlockResult {
   // ## Slots
   if (component.slots.length > 0) {
     sections.push(`## Slots\n\n${renderSlotsTable(component.slots).trimEnd()}`)
+  }
+
+  // ## Geometry (Phase 08.6 / D8.6-08) — per-axis projection table OR
+  // per-cell fallback, both gated by the meaning-filter result. Empty section
+  // omitted (ADR-0012). Mirrors the Slots / Tokens omit-empty pattern
+  // (Pattern D) — gate on the renderer's output, not raw IR-array length.
+  const geometryBlock = renderGeometryBlock(component)
+  if (geometryBlock.length > 0) {
+    sections.push(`## Geometry\n\n${geometryBlock}`)
   }
 
   // ## Tokens — grouped bullet list (D8-18) for atomic Components, OR

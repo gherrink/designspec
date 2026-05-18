@@ -278,8 +278,16 @@ function renderSizeAttrs(size: NonNullable<NodeStyle['size']>): string[] {
 }
 
 /**
- * D-24 — assemble the layout block in D10-06 key order:
- *   flow → gap → padding → align → justify → radius → size
+ * D-24 / D8.6-08 — assemble the layout block in D10-06 key order:
+ *   flow → gap → padding → align → justify → radius → borderWidth → size
+ *
+ * Phase 08.6 / PATTERNS Pitfall 10 — `renderLayoutAttrs` ENUMERATES NodeStyle
+ * keys explicitly (not a generic key-iterator), so a new field added to
+ * NodeStyle is silent in the schematic block until a branch lands here.
+ * `borderWidth` is rendered between `radius` and `size` to match the
+ * `decomposeNodeStyleToProperties` order in geometry.ts (single source of
+ * truth on logical-property ordering between the inline schematic and the
+ * `## Geometry` projection).
  */
 function renderLayoutAttrs(style: NodeStyle | undefined): string[] {
   if (style === undefined)
@@ -297,6 +305,8 @@ function renderLayoutAttrs(style: NodeStyle | undefined): string[] {
     attrs.push(`justify="${escapeAttr(style.justify)}"`)
   if (style.radius !== undefined)
     attrs.push(`radius="${escapeAttr(renderTokenOrLiteral(style.radius))}"`)
+  if (style.borderWidth !== undefined)
+    attrs.push(`border-width="${escapeAttr(renderTokenOrLiteral(style.borderWidth))}"`)
   if (style.size !== undefined)
     attrs.push(...renderSizeAttrs(style.size))
   return attrs
