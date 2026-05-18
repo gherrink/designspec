@@ -88,7 +88,13 @@ export function normalizeComponent(
   // the COMPONENT subtree per D-08 and stamps element names per D-09 / D-11.
   // extractTree must run BEFORE extractTokenRefs so Task 2.3's per-node
   // NodeTokenReference[] stamping has the tree shape to attach to.
-  const tree = extractTree(componentNode, componentKeyToName, issues)
+  //
+  // Phase 08.6 Plan 03 — 4th arg `tokenIdLookup` (D8.6-04) plumbs the
+  // numeric variable-id → tokenName map into the walker so the new
+  // 8-field NodeStyle producer can resolve `boundVariables.<field>.id`
+  // on geometry fields (gap, padding, radius, borderWidth, size) via
+  // Patterns F/G/H in `extractor/tree.ts`.
+  const tree = extractTree(componentNode, componentKeyToName, tokenIdLookup, issues)
 
   // Compose tokensUsed (D4-17, D4-18, D4-19, D4-20). The flat
   // Component.tokensUsed[] roll-up is unchanged (3-tuple dedup with optional
