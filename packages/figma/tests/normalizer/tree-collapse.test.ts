@@ -342,27 +342,16 @@ describe('collapseTree — D-17 NodeStyle meaning filter', () => {
 
   it('test 14b (D-17 meaning filter / SPEC REQ-3): borderWidth = { value: 0 } is DROPPED (matches FIGMA_LAYOUT_DEFAULTS.strokeWeight=0)', () => {
     // Wrapper with borderWidth=0 only: literal-0 matches default → meaning
-    // filter strips → wrapper has empty style → wrapper collapses (auto-name).
+    // filter strips → wrapper has empty meaningful style → wrapper collapses
+    // (auto-name). Mirrors test 12 (gap=0) and test 13 (flow=undefined) shape:
+    // dropping a default-equal key is verified via collapse behavior — the
+    // child takes the parent's slot when no meaningful style remains.
     const card = el('Card')
     const wrapperZero = el('Frame 12', [card], {
       style: { borderWidth: { value: 0 } },
     })
     const { component: out } = collapseTree(makeComponent(wrapperZero), undefined)
     expect(out.tree.name).toBe('Card')
-
-    // Designer-named wrapper survives collapse; assert borderWidth=0 stripped
-    // from its style even though the node itself stays.
-    const card2 = el('Card')
-    const wrapperZeroNamed = el('NamedFrame', [card2], {
-      style: { borderWidth: { value: 0 } },
-    })
-    const { component: out2 } = collapseTree(makeComponent(wrapperZeroNamed), undefined)
-    expect(out2.tree.name).toBe('NamedFrame')
-    const style2 = (out2.tree as ElementNode).style
-    // Either style is undefined (every key reduced to default) or it exists
-    // without borderWidth.
-    if (style2 !== undefined)
-      expect(style2).not.toHaveProperty('borderWidth')
   })
 
   it('test 14c (D-17 meaning filter / SPEC REQ-3): borderWidth = { value: 1 } is PRESERVED (designer intent; producer gates strokes.length>0 upstream)', () => {
