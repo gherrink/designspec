@@ -369,6 +369,23 @@ Plans:
 - Tests fail before implementation (RED) and pass after (GREEN) per `workflow.tdd_mode`.
 - Bundled MINOR changeset (`@designspec/mdx`). The breaking *output shape* (frontmatter consumers will break) is flagged in the changeset body and the migration section of ADR-0012; per CON-mdx-output-format, semver guarantees the *shape*, not byte-identical layout.
 
+### Phase 08.6: Capture geometry properties (radius, padding, gap, border-width — token reference or marked literal) and auto-layout shape (direction, sizing, alignment) in IR and MDX emitter (INSERTED)
+
+**Goal:** Component IR captures Figma geometry — radius, padding, gap, border-width, plus auto-layout shape (flow / align / justify / size) — as `TokenOrLiteral` per node, and MDX surfaces per-variant differences in a new `## Geometry` section between `## Slots` and `## Tokens`. Literal (non-tokenized) values are preserved end-to-end and marked `*(literal)*` in the rendered output.
+**Requirements**: REQ-1 (NodeStyle 8th key `borderWidth`), REQ-2 (Figma → NodeStyle producer with 3 resolution patterns), REQ-3 (D-17 meaning filter for `borderWidth`), REQ-4 (MDX `## Geometry` section), REQ-5 (single-axis projection table), REQ-6 (multi-axis per-cell fallback), REQ-7 (literal `*(literal)*` flag + token bare), REQ-8 (empty-section suppression).
+**Depends on:** Phase 08
+**Plans:** 8 plans
+
+Plans:
+- [ ] 08.6-01-PLAN.md — Wave 0 (spike): empirical confirmation of variant-entry `tree` population state + ADR-0010 amendment landing site + pnpm workspace package names (resolves RESEARCH Open Risks 1 & 4 + Assumption A6) — produces ASSUMPTIONS-CONFIRMED.md
+- [ ] 08.6-02-PLAN.md — Wave 1 (TDD): IR foundation — add `borderWidth?: TokenOrLiteral` to `NodeStyle` + `NodeStyleSchema` + dated D-20 amendment JSDoc (D8.6-01, D8.6-02)
+- [ ] 08.6-03-PLAN.md — Wave 2 (TDD): Extractor 8-field producer in `walkNode` + flat/per-edge-uniformity/2D-vector resolvers + `tokenIdLookup` plumbing + variant-cell tree-style propagation conditional on §1 verdict (D8.6-03..D8.6-06, RESEARCH §4)
+- [ ] 08.6-04-PLAN.md — Wave 2 (TDD): D-17 meaning filter `borderWidth` branch (literal-0 dropped; designer-intent literals 1+ preserved; tokens always preserved) — REQ-3
+- [ ] 08.6-05-PLAN.md — Wave 3 (TDD): MDX `geometry.ts` module — `renderGeometryBlock` + projection algorithm (single-axis table OR multi-axis per-cell fallback) + literal `*(literal)*` byte sequence — REQ-5/6/7
+- [ ] 08.6-06-PLAN.md — Wave 3 (TDD): Wire `## Geometry` into `composeBody` between Slots and Tokens + update 7-section JSDoc + extend `renderLayoutAttrs` with 8th `borderWidth` branch (Pitfall 10) — REQ-4
+- [ ] 08.6-07-PLAN.md — Wave 4: 4 IR fixtures (geometry-{bound,literal,multi-axis,empty}) + integration tests + ADR-0010 D10-06 amendment subsection (D8.6-09)
+- [ ] 08.6-08-PLAN.md — Wave 5: Smoketest UAT (button.mdx `## Geometry` between Slots/Tokens with size projection; icon-search.mdx zero Geometry headings; IR Button.tree.style populated) + checkpoint:human-verify + bundled MINOR changeset (3 packages)
+
 ### Phase 9: Documentation & worked example
 **Goal**: A user can install, configure, run, and extend `designspec` from documentation alone — and a working example at `examples/basic` walks through the full Figma-change → CLI-run → agent-prompt → code-change loop.
 **Depends on**: Phase 8 (the MDX format reference must document the new spec format from Phase 8's rewrite, not the legacy shape) and Phase 8.1 (the configuration reference must document the `source` option, the on-disk artifact model, and the updated `init` flow questions per ADR-0009).
