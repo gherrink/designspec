@@ -204,6 +204,18 @@ Meaning filter — a `NodeStyle` key is emitted only when its value differs from
 
 The vocabulary is intentionally narrow. New keys are added by amendment to this ADR, not by ad-hoc extension; each addition requires (a) a real component that needs it and (b) a normalized representation that does not leak Figma-specific names.
 
+#### D10-06 amendment — Phase 08.6 (2026-05-18): `borderWidth` added
+
+`NodeStyle` is extended to 8 keys with `borderWidth?: TokenOrLiteral`:
+
+```ts
+borderWidth?: TokenOrLiteral
+```
+
+D-20's original spirit (no `background` / `border-COLOR` / `fill` in NodeStyle — those route through `tokens` only) is preserved. `borderWidth` is added as a **structural measurement**, not a color: it parallels `radius` (also a measurement) and is produced from Figma's uniform `strokeWeight` only when `strokes.length > 0` (per Phase 08.6 SPEC req 3). Border-color remains routed through `tokens[]`.
+
+See `.planning/phases/08.6-capture-geometry-properties-radius-padding-gap-border-width-/` for the full amendment context.
+
 ### D10-07 — Variants deferred
 
 `VariantMatrix` continues to operate on `Partial<Component>` per cell. The **default** variant's tree is the one stored on `Component.tree`. Per-variant tree diffs (e.g. "in `tone=danger`, swap the icon and re-color the background") are deferred to a follow-up ADR; until then, variant cells that would require a structural diff record a `warn`-tagged Issue and fall back to attribute-only overrides on the existing tree.
