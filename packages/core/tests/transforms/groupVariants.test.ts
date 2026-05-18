@@ -1,4 +1,4 @@
-import type { Component } from '../../src/ir/types.ts'
+import type { Component, Ir, TreeNode } from '../../src/ir/types.ts'
 import { describe, expect, it } from 'vitest'
 import { groupVariants, groupVariantsHelper } from '../../src/transforms/groupVariants.js'
 import { makeTransformCtx } from '../_helpers.js'
@@ -395,5 +395,121 @@ describe('groupVariants — per-cell entries population (quick-260515-h0l)', () 
     const button1 = runMultiAxisMerge()
     const button2 = runMultiAxisMerge()
     expect(Object.keys(button1.variants!.entries)).toEqual(Object.keys(button2.variants!.entries))
+  })
+})
+
+/**
+ * Variant entry tree style propagation (Phase 08.6 Plan 03 — BRANCH A).
+ *
+ * Per `08.6-ASSUMPTIONS-CONFIRMED.md §1` the pre-existing
+ * `groupVariantsHelper` populated `entries[cellKey]` with EXACTLY one key
+ * (`tokensUsed`) and never wrote `entries[cellKey].tree`. Plan 05's geometry
+ * projection algorithm needs per-variant tree style deltas to be readable
+ * from `entries[cellKey].tree.style`, so BRANCH A extends the helper to also
+ * stamp the full per-variant `TreeNode` onto `entries[cellKey].tree` when it
+ * differs structurally from the first sorted sibling's tree (the one that
+ * lands at `merged.tree`).
+ *
+ * Difference detection: a per-variant tree differs from the default tree
+ * when ANY node at the same node-id-stamped position has a different
+ * `style` shape (deep-equal mismatch). Cells whose tree matches the default
+ * leave `entries[cellKey].tree` undefined (consumer falls back to
+ * `component.tree`).
+ */
+describe('groupVariants — variant entry tree style propagation (Phase 08.6 BRANCH A)', () => {
+  function singleAxisVariantIr(
+    radiusByValue: Record<string, { token: string } | { value: number } | undefined>,
+  ): { source: Ir['source'], tokens: Ir['tokens'], components: Component[] } {
+    // Build an IR with N siblings named `Btn/<value>`, each carrying an
+    // ElementNode root whose `style.radius` is taken from radiusByValue.
+    // When the entry is `undefined`, the sibling's root has NO `style` at
+    // all (style-shape-mismatch with siblings that do carry one).
+    const values = Object.keys(radiusByValue)
+    const components: Component[] = values.map((value, idx) => {
+      const root: TreeNode = radiusByValue[value] === undefined
+        ? { kind: 'element', id: `1:${idx + 1}`, name: 'Btn', children: [] }
+        : { kind: 'element', id: `1:${idx + 1}`, name: 'Btn', children: [], style: { radius: radiusByValue[value]! } }
+      return {
+        id: `cmp-btn-${value}`,
+        name: `Btn/${value}`,
+        source: { figmaKey: `figma-key-btn-${value}`, figmaName: `tone=${value}`, nodeId: `1:${idx + 1}` },
+        props: [],
+        slots: [],
+        tokensUsed: [],
+        variants: null,
+        notes: [],
+        tree: root,
+      }
+    })
+    return {
+      source: {
+        fileId: 'phase-08.6-03-branch-a',
+        fileName: 'Branch-A Variant Tree Fixture',
+        fileVersion: '1',
+        pulledAt: '2026-05-18T00:00:00.000Z',
+        designspecVersion: '0.3.0',
+      },
+      tokens: [],
+      components,
+    }
+  }
+
+  function mergeBtn(ir: { source: Ir['source'], tokens: Ir['tokens'], components: Component[] }) {
+    const t = groupVariants({
+      match: c => c.name.startsWith('Btn/'),
+      into: { name: 'Btn', ...singleAxis('tone', c => c.name.split('/')[1]!) },
+    })
+    const { ctx } = makeTransformCtx()
+    return t(ir as Ir, ctx).components.find(c => c.name === 'Btn')!
+  }
+
+  it('test 1 — entries[cellKey].tree populated when per-cell radius differs from the default cell', () => {
+    // First sorted sibling (Btn/a) has radius=r-a; siblings (b, c) have
+    // distinct radii (r-b, r-c). All three should land as separate
+    // entries[*].tree because their style.radius diverges.
+    const ir = singleAxisVariantIr({
+      a: { token: 'radius.a' },
+      b: { token: 'radius.b' },
+      c: { token: 'radius.c' },
+    })
+    const merged = mergeBtn(ir)
+    const entries = merged.variants!.entries
+    // The default tree (merged.tree) comes from the first sorted sibling (Btn/a).
+    const defaultTree = merged.tree as Extract<TreeNode, { kind: 'element' }>
+    expect(defaultTree.style?.radius).toEqual({ token: 'radius.a' })
+    // Cells b and c MUST carry their own tree because their radius differs.
+    const entryB = entries['tone=b']!
+    const entryC = entries['tone=c']!
+    expect(entryB.tree).toBeDefined()
+    expect(entryC.tree).toBeDefined()
+    expect((entryB.tree as Extract<TreeNode, { kind: 'element' }>).style?.radius).toEqual({ token: 'radius.b' })
+    expect((entryC.tree as Extract<TreeNode, { kind: 'element' }>).style?.radius).toEqual({ token: 'radius.c' })
+  })
+
+  it('test 2 — entries[cellKey].tree LEFT UNDEFINED when the cell tree matches the default tree exactly', () => {
+    // Both siblings share the same radius (deep-equal trees). Both cells
+    // should leave entries[*].tree undefined so the consumer falls back to
+    // component.tree (the Pitfall 7 fallback path).
+    const ir = singleAxisVariantIr({
+      a: { token: 'radius.shared' },
+      b: { token: 'radius.shared' },
+    })
+    const merged = mergeBtn(ir)
+    const entries = merged.variants!.entries
+    expect(entries['tone=a']?.tree).toBeUndefined()
+    expect(entries['tone=b']?.tree).toBeUndefined()
+  })
+
+  it('test 3 — partial style-presence: cell with NO style differs from cell WITH style → populate', () => {
+    // Sibling Btn/a has style.radius; Btn/b has NO style at all on its root.
+    // The two trees diverge structurally → entries[tone=b].tree populated.
+    const ir = singleAxisVariantIr({
+      a: { token: 'radius.a' },
+      b: undefined,
+    })
+    const merged = mergeBtn(ir)
+    const entries = merged.variants!.entries
+    expect(entries['tone=b']?.tree).toBeDefined()
+    expect((entries['tone=b']!.tree as Extract<TreeNode, { kind: 'element' }>).style).toBeUndefined()
   })
 })
