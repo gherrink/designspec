@@ -188,6 +188,45 @@ describe('renderGeometryBlock — Phase 08.6 (D8.6-08)', () => {
   })
 
   // -------------------------------------------------------------------------
+  // Test 3d — CR-02 regression: axis name containing a backtick is escaped
+  // inside the suppression note. Axis names come from Figma
+  // `componentPropertyDefinitions` (user-controlled). Pre-fix, an axis name
+  // like ``ab`cd`` would close the inline-code span and let downstream
+  // Markdown render. Post-fix the backtick is escaped as `\``.
+  // -------------------------------------------------------------------------
+  it('test 3d — CR-02 regression: axis name containing a backtick is escaped in the suppression note', () => {
+    const c = atomic({
+      tree: {
+        kind: 'element',
+        id: '0:1',
+        name: 'Button',
+        children: [],
+        style: { radius: { token: 'radius.button' } },
+      },
+      variants: {
+        axes: [
+          { name: 'size', values: ['l', 'm'] },
+          // Adversarial axis name with a literal backtick. The axis must be
+          // suppressed (no info) so it lands inside the suppression note.
+          { name: 'a`b', values: ['x', 'y'] },
+        ],
+        entries: {
+          'size=l,a`b=x': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { token: 'radius.button.l' } } } },
+          'size=l,a`b=y': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { token: 'radius.button.l' } } } },
+          'size=m,a`b=x': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { token: 'radius.button.m' } } } },
+          'size=m,a`b=y': { tree: { kind: 'element', id: '0:1', name: 'Button', children: [], style: { radius: { token: 'radius.button.m' } } } },
+        },
+      },
+    })
+    const out = renderGeometryBlock(c)
+    // Backtick inside the axis name must be escaped (`\``) — otherwise the
+    // inline-code span closes prematurely.
+    expect(out).toContain('Geometry does not vary by `a\\`b`')
+    // Negative: the unescaped form must NOT appear (would break Markdown).
+    expect(out).not.toContain('vary by `a`b`')
+  })
+
+  // -------------------------------------------------------------------------
   // Test 4 — multi-axis fallback (REQ-6): size and state both vary.
   // -------------------------------------------------------------------------
   it('test 4 — multi-axis variance produces per-cell `### axis-tuple` bullet lists (REQ-6)', () => {

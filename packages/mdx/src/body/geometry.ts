@@ -249,16 +249,27 @@ function computeGeometryNoInfoAxes(component: SerializableComponent): Set<number
  *   3+ axes → `\`<a>\`, \`<b>\` or \`<c>\``  (comma-separated, `or` before last, NO Oxford comma)
  *
  * Axis order matches `VariantMatrix.axes[*]` declared order.
+ *
+ * CR-02: axis names originate from Figma `componentPropertyDefinitions` and
+ * are user-controlled. Backticks inside an axis name would otherwise break
+ * the inline-code span and let downstream Markdown render. Escape backticks
+ * before wrapping. The delimiter scan (`compose.ts`'s `containsDelimiter`)
+ * still covers `<!--` / `-->` injection on variant axis names (see
+ * `compose.ts:566-574` — `variantFieldsHit`); axis names rendered inside
+ * `## Geometry` flow through the SAME `variants.axes[*].name` field that
+ * the scan already inspects, so no additional scan call is needed.
  */
 function formatSuppressedAxes(names: string[]): string {
+  const escapeBacktick = (s: string): string => s.replace(/`/g, '\\`')
+  const wrap = (n: string): string => `\`${escapeBacktick(n)}\``
   if (names.length === 0)
     return ''
   if (names.length === 1)
-    return `\`${names[0]}\``
+    return wrap(names[0]!)
   if (names.length === 2)
-    return `\`${names[0]}\` or \`${names[1]}\``
-  const head = names.slice(0, -1).map(n => `\`${n}\``).join(', ')
-  const last = `\`${names[names.length - 1]}\``
+    return `${wrap(names[0]!)} or ${wrap(names[1]!)}`
+  const head = names.slice(0, -1).map(wrap).join(', ')
+  const last = wrap(names[names.length - 1]!)
   return `${head} or ${last}`
 }
 
