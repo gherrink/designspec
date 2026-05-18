@@ -104,13 +104,28 @@ export interface ComposeBodyResult {
  * — they surface via the nested `## Tokens` section, not the sparse-override
  * placeholder. Without this filter, every variant-set cell would balloon the
  * subsection (Pitfall 6 of RESEARCH.md).
+ *
+ * Phase 08.6 / CR-03: extend the filter to ALL trivial-only fields (currently
+ * `tokensUsed` + `tree`). The Phase 08.6 BRANCH-A code in
+ * `groupVariantsHelper` writes `entry.tree = c.tree` whenever style differs;
+ * every variant cell with a style delta therefore carries `{ tokensUsed,
+ * tree }`. Without the broader filter, every such cell would render a
+ * spurious `- 'cellKey' — sparse override on tokensUsed, tree` bullet
+ * (REVIEW CR-03). Both fields are NOT user-facing overrides — `tokensUsed`
+ * surfaces via `## Tokens`, `tree` via `## Geometry` and the inline
+ * schematic — so suppressing them here is the correct semantics.
  */
+const TRIVIAL_OVERRIDE_FIELDS = new Set(['tokensUsed', 'tree'])
+
 function renderNonDefaultCombinations(entries: Record<string, Partial<SerializableComponent>>): string {
   const keys = Object.keys(entries).filter((k) => {
     const fields = Object.keys(entries[k] ?? {})
-    // Skip entries whose only override is tokensUsed — they surface via the
-    // nested `## Tokens` section (quick-260515-h0l).
-    return !(fields.length === 1 && fields[0] === 'tokensUsed')
+    // Skip entries whose fields are ALL trivial (tokensUsed / tree) — they
+    // surface via the nested `## Tokens` / `## Geometry` sections (CR-03,
+    // quick-260515-h0l). An empty-fields entry is vacuously "all trivial"
+    // (Array.prototype.every returns true on []) and is also filtered out,
+    // which is correct — we never want an empty-override bullet.
+    return !fields.every(f => TRIVIAL_OVERRIDE_FIELDS.has(f))
   })
   if (keys.length === 0)
     return ''

@@ -7,6 +7,7 @@ import { stripForEmit } from '../src/frontmatter/stripForEmit.js'
 import { renderComponent } from '../src/render.js'
 import { avatar } from './fixtures/ir/avatar.js'
 import { distributionCard } from './fixtures/ir/distribution-card.js'
+import { geometryMultiAxis } from './fixtures/ir/geometry-multi-axis.js'
 import { headerMobile } from './fixtures/ir/header-mobile.js'
 import { multiAxisButton } from './fixtures/ir/multi-axis-button.js'
 import { sectionDarkCtaCard } from './fixtures/ir/section-dark-cta-card.js'
@@ -460,6 +461,27 @@ describe('multi-axis component render (260515-cfa Task 4)', () => {
       // surfaces twice: under ## Tokens AND under ### Non-default
       // combinations — Pitfall 6 of RESEARCH.md).
       expect(r.fileContent).not.toMatch(/^### Non-default combinations$/m)
+    })
+
+    it('test 8 — CR-03 regression: renderNonDefaultCombinations filters `tree`-only entries (BRANCH-A interaction)', () => {
+      // The `geometry-multi-axis` fixture's entries carry ONLY `tree` (the
+      // Phase 08.6 BRANCH-A per-variant-tree write). They surface via
+      // `## Geometry` (and the inline schematic), so the sparse-overrides
+      // subsection must skip them too — otherwise every variant cell with a
+      // geometry delta would emit a spurious `- 'cellKey' — sparse override
+      // on tree` bullet (CR-03 of REVIEW.md). Equivalent semantics to test 7
+      // but covering the second member of TRIVIAL_OVERRIDE_FIELDS.
+      const strippedGeom = stripForEmit(geometryMultiAxis)
+      const c = strippedGeom.components[0]!
+      const r = renderComponent({
+        component: c,
+        source: strippedGeom.source,
+        schemaVersion: 1,
+      })
+      expect(r.fileContent).not.toMatch(/^### Non-default combinations$/m)
+      expect(r.fileContent).not.toMatch(/sparse override on tree/)
+      // Combined-trivial guard: even `tokensUsed, tree` entries are filtered.
+      expect(r.fileContent).not.toMatch(/sparse override on tokensUsed, tree/)
     })
   })
 })
