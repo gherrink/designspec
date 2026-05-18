@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: verifying
-stopped_at: Completed 08.5-04-PLAN.md (Tokens compaction — atomic flat + variant-set no-info suppression)
-last_updated: "2026-05-16T10:59:29.933Z"
+stopped_at: Phase 08.6 context gathered (assumptions mode)
+last_updated: "2026-05-18T09:01:08.162Z"
 last_activity: 2026-05-16
 progress:
-  total_phases: 14
+  total_phases: 15
   completed_phases: 13
   total_plans: 94
   completed_plans: 94
-  percent: 100
+  percent: 87
 ---
 
 # Project State
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-06)
 
 **Core value:** Capture design intent as structured, diff-friendly specs that AI coding agents can act on — and stop one step short of code generation.
-**Current focus:** Phase 08.5 — Lean MDX output — frontmatter as provenance, body as contract (ADR-0012)
+**Current focus:** Phase 08.6 — Capture geometry (radius, padding, gap, border-width — token or literal) + auto-layout shape in IR and MDX
 
 ## Current Position
 
@@ -103,6 +103,7 @@ Decisions are logged in PROJECT.md `<decisions>` block (D-01 through D-07, all L
 - Progress-table correction (2026-05-11): Phase 5 was stale-marked "Not started 0/TBD" — actually completed 2026-05-08 (6/6 plans, verification + code review passed, changeset 0.3.0 → 0.4.0). Table corrected.
 - Phase 8.1 inserted after Phase 8: Figma plugin & on-disk source artifacts — adds @designspec/figma-plugin (6th package), file.json/variables.json/source.meta.json artifact model, per-artifact source resolution, init-flow questions; retires fail-soft empty-variables compromise (ADR-0009). v1-scope amended: plugin moves Out→In; v2 caching layer removed (subsumed). (URGENT)
 - Phase 08.2 inserted after Phase 8: Tree-shaped component IR & structural emitter rewrite (ADR-0010) (URGENT)
+- Phase 08.6 inserted after Phase 08: Capture geometry (radius, padding, gap, border-width — token or literal) + auto-layout shape in IR and MDX (URGENT)
 
 ### Pending Todos
 
@@ -141,7 +142,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-16T10:59:06.174Z
-Stopped at: Completed 08.5-04-PLAN.md (Tokens compaction — atomic flat + variant-set no-info suppression)
+Last session: 2026-05-18T09:01:08.154Z
+Stopped at: Phase 08.6 context gathered (assumptions mode)
 Resume file: 
-None
+.planning/phases/08.6-capture-geometry-properties-radius-padding-gap-border-width-/08.6-CONTEXT.md
