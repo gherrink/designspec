@@ -197,8 +197,11 @@ export interface SlotNode extends NodeBase {
 }
 
 /**
- * Layout vocabulary per D-20 / ADR-0010 D10-06: EXACTLY 7 keys. No
- * `background` / `border` / `color` — those route through `tokens` only.
+ * Layout vocabulary per D-20 / ADR-0010 D10-06: EXACTLY 8 keys. No
+ * `background` / `border-COLOR` / `fill` — those route through `tokens` only.
+ *
+ * Phase 08.6 (2026-05-18): `borderWidth` added as the 8th key — structural
+ * measurement, NOT color. D-20 amended; see ADR-0010 D10-06 amendment note.
  *
  * Keys not declared here are stripped on parse (Zod default `.strip()`).
  * New keys land via an ADR-0010 amendment with concrete justification.
@@ -216,6 +219,8 @@ export interface NodeStyle {
   justify?: 'start' | 'center' | 'end' | 'between' | 'around' | 'evenly'
   /** Corner radius. Mapped from Figma's `cornerRadius` (D-17). */
   radius?: TokenOrLiteral
+  /** Border width. Mapped from Figma's uniform stroke-weight via boundVariables.individualStrokeWeights.BORDER_*_WEIGHT (per-edge uniformity check) OR raw scalar (D-17 — emitted only when strokes.length > 0). */
+  borderWidth?: TokenOrLiteral
   /** Width/height. Mapped from Figma's `layoutSizingHorizontal|Vertical` (D-17). */
   size?: { width?: TokenOrLiteral | 'fill' | 'hug', height?: TokenOrLiteral | 'fill' | 'hug' }
 }

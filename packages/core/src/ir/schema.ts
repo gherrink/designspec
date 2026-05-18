@@ -126,6 +126,7 @@ const NodeStyleSchema = z.object({
     z.literal('evenly'),
   ]).optional(),
   radius: TokenOrLiteralSchema.optional(),
+  borderWidth: TokenOrLiteralSchema.optional(),
   size: z.object({
     width: z.union([TokenOrLiteralSchema, z.literal('fill'), z.literal('hug')]).optional(),
     height: z.union([TokenOrLiteralSchema, z.literal('fill'), z.literal('hug')]).optional(),
