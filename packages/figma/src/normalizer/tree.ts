@@ -117,6 +117,12 @@ const FIGMA_LAYOUT_DEFAULTS = {
   layoutSizingHorizontal: 'FIXED',
   layoutSizingVertical: 'FIXED',
   cornerRadius: 0,
+  // strokeWeight: filter-side default is 0 — producer (Plan 03 buildNodeStyle)
+  // gates on strokes.length > 0 before emitting, so the meaning filter only
+  // needs to drop the literal-0 case (RESEARCH §6 Pitfall 3 — departs from
+  // Figma's documented strokeWeight default of 1; designer-intent literal `1`
+  // with strokes present is preserved per Phase 08.6 SPEC REQ-3).
+  strokeWeight: 0,
   layoutWrap: 'NO_WRAP',
 } as const
 
@@ -183,6 +189,10 @@ function tokenOrLiteralEqualsDefault(
  *     (start IS the figma default); other values keep.
  *   - `justify` ↔ `primaryAxisAlignItems` (default `'MIN'`): same pattern.
  *   - `radius` ↔ `cornerRadius` (default `0`): literal `0` drops.
+ *   - `borderWidth` ↔ `strokeWeight` (filter-side default `0`; Phase 08.6 /
+ *     SPEC REQ-3): literal `0` drops; `{ value: 1+ }` preserved (designer
+ *     intent — producer gates `strokes.length > 0` upstream); `{ token }`
+ *     always meaningful.
  *   - `size.{width,height}` ↔ `layoutSizingHorizontal|Vertical` (default
  *     `'FIXED'` per Assumption A3): empirical filter; per-axis check.
  */
@@ -240,6 +250,16 @@ function applyMeaningFilter(style: NodeStyle | undefined): NodeStyle | undefined
   // radius: literal 0 is default; { token } always meaningful.
   if (!tokenOrLiteralEqualsDefault(style.radius, FIGMA_LAYOUT_DEFAULTS.cornerRadius)) {
     result.radius = style.radius as TokenOrLiteral
+  }
+
+  // borderWidth (Phase 08.6 / SPEC REQ-3): literal 0 is default (or strokes
+  // absent → producer skipped emission upstream); { value: 1+ } with strokes
+  // present is preserved per SPEC REQ-3 (designer intent — departs from D-17
+  // default-equals-silence because Figma's documented strokeWeight default is
+  // 1, not 0; the producer-side strokes-gate handles that case by never
+  // emitting borderWidth for strokes-less nodes); { token } always meaningful.
+  if (!tokenOrLiteralEqualsDefault(style.borderWidth, FIGMA_LAYOUT_DEFAULTS.strokeWeight)) {
+    result.borderWidth = style.borderWidth as TokenOrLiteral
   }
 
   // size: per-axis filter against empirical 'FIXED' default (Assumption A3).
