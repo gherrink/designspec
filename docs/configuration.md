@@ -41,6 +41,8 @@ export default defineConfig({
 
 `<resolved-file-id>` is the bare Figma file id `designspec init` writes in place of the placeholder — either from the interactive prompt or from `--file-id <id|url>`. The two `'rest'` strings under `source` are likewise driven by the answers to the `init` questions (see [`## The init flow`](#the-init-flow) below).
 
+The `transforms` import on line 1 is kept even though the four commented-out built-in transforms are not yet enabled — uncomment any of them and the namespace is already in scope. If you'd rather not carry the unused import while every built-in stays commented out, strip it; you can re-add it (`import { transforms } from 'designspec'`) when needed.
+
 ## `defineConfig`
 
 `defineConfig` is exported from `designspec` (and re-exported from `@designspec/core`).
