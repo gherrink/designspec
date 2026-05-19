@@ -4,9 +4,25 @@
 
 `designspec` is a CLI + library set that pulls component metadata and design tokens out of Figma, normalizes them into a stable Intermediate Representation, and emits MDX component documentation and Style-Dictionary-compatible token sources. Designed to fit naturally into AI-coding-assistant workflows so a Figma change becomes a code change with a single CLI run.
 
-## Status
+## Install
 
-**v1 is in progress.** The CLI is not yet shippable. See [`docs/v1-scope.md`](docs/v1-scope.md) for the v1 acceptance criteria, [`docs/vision.md`](docs/vision.md) for the long-form pitch, and [`docs/prd.md`](docs/prd.md) for the product requirements.
+```sh
+pnpm add -D designspec
+```
+
+Requires Node.js >= 22.
+
+## Quickstart
+
+```sh
+export FIGMA_TOKEN=fig_pat_…
+pnpm designspec init
+pnpm designspec pull
+```
+
+`designspec init` writes three files into the current directory: `designspec.config.ts`, `style-dictionary.config.cjs`, and `AGENT.md`. `designspec pull` then fetches Figma, runs your pipeline, and emits MDX (one file per top-level component) under `.designspec/specs/` plus Style Dictionary source JSON under `.designspec/tokens/source/`.
+
+After `init`, hand `AGENT.md` to your AI coding agent alongside the generated specs under `.designspec/specs/`. The agent brief is committed to your repo and travels with the project — it gives the agent enough grounding to act on a spec without re-discovering the format.
 
 ## Documentation
 
