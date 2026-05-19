@@ -132,3 +132,73 @@ transforms.annotate({
 ```
 
 **When to use:** attach prose annotations (descriptions, slot hints) that Figma doesn't carry. Common cases: components whose Figma description is empty or wrong-language, components needing developer-facing slot guidance. `description` overrides the verbatim Figma description on the named component; `slotHints` entries are appended to `Component.notes[]` formatted as `"<slotName>: <hint>"`. Keys that don't match any component raise an `info` issue per unmatched key.
+
+## Authoring your own transform
+
+Most transforms in practice are inline arrow functions in `designspec.config.ts`. Reach for a named export only when you want to test or reuse the transform across configs.
+
+```ts
+// Skip components prefixed with "_" or "." — treat them as Figma-internal scaffolding.
+transforms.filter({
+  components: (c) => !/^[._]/.test(c.source.figmaName),
+}),
+```
+
+The inline comment explains intent; the regex predicate explains the mechanic. Note the access pattern: `c.source.figmaName` reads the original Figma name BEFORE any `rename` transform earlier in the pipeline has run. Use `c.name` if you want post-rename matching.
+
+For anything more involved, write a named `Transform` and pass it into `pipeline` by reference. The `Transform` type is exported from `@designspec/core`:
+
+```ts
+import type { Transform } from '@designspec/core'
+
+/**
+ * Re-tag any component whose name starts with `Legacy/` with a deprecation note.
+ * Pure function; no I/O.
+ */
+const markLegacyDeprecated: Transform = (ir, ctx) => ({
+  ...ir,
+  components: ir.components.map((c) =>
+    c.name.startsWith('Legacy/')
+      ? { ...c, description: `[DEPRECATED] ${c.description ?? ''}`.trim() }
+      : c,
+  ),
+})
+
+// Then in defineConfig:
+//   pipeline: [markLegacyDeprecated, transforms.filter({ /* ... */ })]
+```
+
+Checklist before adding a transform to your `pipeline` array:
+
+- **Pure?** No `await`, no `fs.*`, no `fetch`, no module-level state that mutates per call.
+- **Returns `Ir`?** Construct a new object — do not mutate `ir` in place. Use spread or `structuredClone` for deep updates. The IR helpers in `@designspec/core/ir/helpers` (`mapComponents`, `mapTokens`) preserve structural sharing for you.
+- **Reports issues via `ctx`?** Build the issue with `warn(msg, loc?)` for soft problems, `error(msg, loc?)` for hard ones, `info(msg, loc?)` for diagnostics (all from `@designspec/core`), then hand the result to `ctx.report(...)`. Never `console.log`.
+
+## Async transforms
+
+Async transforms (`(ir, ctx) => Promise<Ir>`) are **V2-async-transforms**; v1 transforms are synchronous. If your transform needs async work, do it outside the pipeline — resolve the data in the config file's module scope before `defineConfig(...)` runs, and close over the resolved value:
+
+```ts
+import { readFile } from 'node:fs/promises'
+import { defineConfig, transforms } from 'designspec'
+
+// Resolved at config-load time, before defineConfig runs:
+const overrides = JSON.parse(await readFile('./overrides.json', 'utf-8'))
+
+export default defineConfig({
+  // ...
+  pipeline: [
+    transforms.annotate({ components: overrides }),
+  ],
+})
+```
+
+Top-level `await` requires Node 22+ with ESM (the supported `designspec` runtime). The V2-async-transforms deferral is tracked in [`backlog.md`](./backlog.md) — until it lands, keep all I/O outside the pipeline so the IR contract stays a pure function over the IR.
+
+## See also
+
+- [`configuration.md`](./configuration.md) — the `pipeline: Transform[]` call site and full config surface.
+- [`mdx-format.md`](./mdx-format.md) — what the MDX output looks like after your transforms run.
+- [`designer-guidelines.md`](./designer-guidelines.md) — `transforms.inferTokens()` opt-in for token backfill (designer-side context).
+- [`adr/0004-functional-pipeline.md`](./adr/0004-functional-pipeline.md) — rationale for the no-plugin functional pipeline.
+- [`backlog.md`](./backlog.md) — V2-async-transforms and other deferred features.
