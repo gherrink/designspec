@@ -103,3 +103,38 @@ This document owns the **shape** of `pipeline: Transform[]`. For the contract, t
   Per [ADR-0001](./adr/0001-style-dictionary-for-tokens.md), there is **no runtime fallback**: the SD config file at `sdConfig` MUST exist on disk; the emitter does NOT auto-generate one. The `designspec init` scaffolder writes a template `style-dictionary.config.cjs` for you — that is a one-time scaffold step, not a runtime fallback. If the file is missing at `pull` time, the emitter exits with `SdConfigMissingError` (exit code 7).
 
 Emitters run sequentially under partial-failure semantics — if one emitter throws, the others still run, and the exit code reflects the highest-priority error category. For the full exit-code matrix, see [`packages/cli/README.md#designspec-pull`](../packages/cli/README.md#designspec-pull).
+
+## `outDir` and output layout
+
+- **`outDir`** defaults to `./.designspec` (resolved against the directory containing `designspec.config.ts`). Every path below is relative to `outDir`; using the default produces the literal paths shown.
+- Every emitter writes a subtree under `outDir`. The canonical v1 layout (assuming the default `outDir`):
+
+- `.designspec/specs/<component>.mdx` — MDX emitter output (one file per top-level component).
+- `.designspec/tokens/source/**/*.json` — Style Dictionary source JSON.
+- `.designspec/tokens/dist/**/*.{css,…}` — Style Dictionary built output (driven by the user's `style-dictionary.config.cjs`).
+- `.designspec/last-pull.json` — Change manifest from the most recent `designspec pull` (schema reference in [`packages/cli/README.md#change-manifest`](../packages/cli/README.md#change-manifest)).
+- `.designspec/last-pull.ir.json` — IR JSON sidecar. The authoritative downstream-tooling consumer; the MDX frontmatter is provenance, not contract — see [`mdx-format.md`](./mdx-format.md).
+- `.designspec/figma/` — On-disk Figma artifacts when any source is configured `'plugin'` (`file.json`, `variables.json`, `source.meta.json` — see [`packages/figma-plugin/README.md`](../packages/figma-plugin/README.md)).
+
+The unified `.designspec/` layout was finalized in quick-260511-lr3 / quick-260513-kfm — both input artifacts (Figma plugin output) and output (specs / tokens / manifest) live under one root for clean `.gitignore` rules.
+
+## The `init` flow
+
+`designspec init` is the canonical entry point for new projects — it scaffolds `designspec.config.ts`, `style-dictionary.config.cjs`, and `AGENT.md` in the current directory. For the command-line flags and exit codes (`--force`, `--config`, the non-TTY flag quad), see [`packages/cli/README.md#designspec-init`](../packages/cli/README.md#designspec-init).
+
+The interactive prompt asks four questions in this order:
+
+1. **Figma file id or URL.** Accepts a bare file id or a full Figma URL (`https://www.figma.com/file/<id>/…` or `…/design/<id>/…`); the URL parser extracts the id and writes it as a single-quoted literal into the scaffolded config. Non-TTY callers must pass `--file-id <id|url>` (per [quick-260513-l2q](../.planning/quick/260513-l2q-cli-init-should-ask-for-the-figma-file-i/260513-l2q-SUMMARY.md)) alongside the existing required triple.
+2. **Source for the file body** — `'rest'` or `'plugin'`. Determines `source.file` in the scaffolded config. Non-TTY: `--source-for-file <rest|plugin>`.
+3. **Source for variables** — `'rest'` or `'plugin'`. Determines `source.variables`. Note: the REST `/variables/local` endpoint is Enterprise-only; `'plugin'` is the typical choice for non-Enterprise files. Non-TTY: `--source-for-variables <rest|plugin>`.
+4. **Commit Figma artifacts to git?** — when at least one source is `'plugin'`, `init` either creates `.designspec/figma/.gitkeep` (commit-yes) or appends `.designspec/figma/` to `.gitignore` (commit-no). Per quick-260513-kfm. Non-TTY: `--commit-artifacts <yes|no>`.
+
+When any source resolves to `'plugin'`, `init` prints a stdout guidance block with the artifact path (`./.designspec/figma/`), the three expected filenames (`file.json`, `variables.json`, `source.meta.json`), a `FIGMA_TOKEN` reminder, and a pointer to [`packages/figma-plugin/README.md`](../packages/figma-plugin/README.md) (per quick-260513-jh0).
+
+## See also
+
+- [`packages/cli/README.md`](../packages/cli/README.md) — CLI command / flag / exit-code reference.
+- [`packages/figma-plugin/README.md`](../packages/figma-plugin/README.md) — Figma plugin install + export workflow.
+- [`docs/transforms.md`](./transforms.md) — writing pipeline transforms.
+- [`docs/mdx-format.md`](./mdx-format.md) — MDX output format reference.
+- [`docs/adr/0009-figma-plugin-and-source-artifacts.md`](./adr/0009-figma-plugin-and-source-artifacts.md) — ADR carrying the on-disk artifact model rationale.
