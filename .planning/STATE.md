@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: verifying
-stopped_at: Phase 08.6 context gathered (assumptions mode)
-last_updated: "2026-05-18T13:41:31.271Z"
-last_activity: 2026-05-18
+status: idle
+stopped_at: Phase 08.6 complete — code review fixes shipped (4fcace6)
+last_updated: "2026-05-19T05:17:00.000Z"
+last_activity: 2026-05-19
 progress:
   total_phases: 15
   completed_phases: 14
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-06)
 
 **Core value:** Capture design intent as structured, diff-friendly specs that AI coding agents can act on — and stop one step short of code generation.
-**Current focus:** Phase 08.6 — capture-geometry-properties-radius-padding-gap-border-width-
+**Current focus:** Phase 9 — Documentation & worked example (only outstanding v1 phase).
 
 ## Current Position
 
-Phase: 08.6 (capture-geometry-properties-radius-padding-gap-border-width-) — EXECUTING
+Phase: 08.6 — COMPLETE (all 8 plans landed; code-review fixes shipped on `main` at 4fcace6)
 Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-05-18
+Status: idle — Phase 9 (docs & worked example) is the only remaining v1 phase
+Last activity: 2026-05-19
 
-Progress: [██████████] 100%
+Progress: [█████████░] 93% (14/15 phases)
 
 ## Performance Metrics
 
@@ -142,7 +142,7 @@ Items acknowledged and carried forward from initial scope (v2 candidates, full l
 
 ## Session Continuity
 
-Last session: 2026-05-18T09:01:08.154Z
-Stopped at: Phase 08.6 context gathered (assumptions mode)
-Resume file: 
-.planning/phases/08.6-capture-geometry-properties-radius-padding-gap-border-width-/08.6-CONTEXT.md
+Last session: 2026-05-19T05:17:00.000Z
+Stopped at: Phase 08.6 shipped (all 8 plans + code-review fixes on `main` at 4fcace6)
+Resume file:
+.planning/STATE.md (next phase: 9 — Documentation & worked example)
