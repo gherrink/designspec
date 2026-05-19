@@ -37,3 +37,44 @@ Use when `source.file: 'plugin'` and `source.variables: 'rest'` — e.g., your f
 Exports `variables.json` (collections, modes, variables).
 
 Use when `source.variables: 'plugin'` and `source.file: 'rest'` — the typical case, since the REST `/v1/files/:id/variables/local` endpoint is Figma-Enterprise-only.
+
+## What it writes to disk
+
+Three JSON files live under `<artifactsDir>` (default `./.designspec/figma/`, resolved against the directory containing `designspec.config.ts`). The plugin and the REST adapter share the same on-disk shape — same files, same contract — so switching `source.file` or `source.variables` between `'plugin'` and `'rest'` does not change what the rest of the pipeline sees.
+
+| File | Contents |
+|------|----------|
+| `file.json` | Body of `GET /v1/files/:id` (or the plugin-side equivalent). |
+| `variables.json` | Body of `GET /v1/files/:id/variables/local` (or the plugin-side equivalent). |
+| `source.meta.json` | Provenance manifest: `designspecArtifactSchemaVersion`, `fileId`, per-artifact `{ source: 'rest' \| 'plugin', fetchedAt, pluginVersion? }`. Never holds auth tokens or REST request bodies. |
+
+ADR-0009 is the authoritative source for the artifact schema and the provenance contract — see [ADR-0009](../../docs/adr/0009-figma-plugin-and-source-artifacts.md).
+
+## Consuming the artifacts in designspec.config.ts
+
+In your `designspec.config.ts`, set `source.file` and/or `source.variables` to `'plugin'` to read from the on-disk artifacts produced by this plugin. The CLI's `figmaSource` adapter loads `file.json` and `variables.json` from `<artifactsDir>` and merges them as if they had come from the REST API.
+
+```ts
+import { defineConfig } from 'designspec'
+import { figmaSource } from 'designspec/figma'
+
+export default defineConfig({
+  source: figmaSource({
+    fileId: 'M1PCTMbRgNB4oKSki0ZS0b',
+    source: {
+      file: 'plugin',
+      variables: 'plugin',
+    },
+  }),
+  // …pipeline, emitters, outDir
+})
+```
+
+For the full configuration surface (other source options, pipeline, emitters, `init` flow), see [`docs/configuration.md`](../../docs/configuration.md).
+
+## See also
+
+- [`../../README.md`](../../README.md) — project root README with quickstart.
+- [`../cli/README.md`](../cli/README.md) — CLI command / flag / exit-code reference.
+- [`../../docs/configuration.md`](../../docs/configuration.md) — `designspec.config.ts` field reference.
+- [`../../docs/adr/0009-figma-plugin-and-source-artifacts.md`](../../docs/adr/0009-figma-plugin-and-source-artifacts.md) — ADR carrying the artifact-model rationale.
