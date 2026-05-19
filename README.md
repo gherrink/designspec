@@ -26,16 +26,17 @@ After `init`, hand `AGENT.md` to your AI coding agent alongside the generated sp
 
 ## Documentation
 
-- [`docs/vision.md`](docs/vision.md) — Long-form pitch and end-state vision.
-- [`docs/prd.md`](docs/prd.md) — Product Requirements Document.
-- [`docs/v1-scope.md`](docs/v1-scope.md) — v1 acceptance criteria.
-- [`docs/technical-spec.md`](docs/technical-spec.md) — Technical specification.
-- [`docs/adr/`](docs/adr/) — Architecture Decision Records.
-- [`docs/backlog.md`](docs/backlog.md) — Story-level backlog.
+- [`docs/mdx-format.md`](docs/mdx-format.md) — MDX output format reference.
+- [`docs/configuration.md`](docs/configuration.md) — Configuration reference (`designspec.config.ts`).
+- [`docs/designer-guidelines.md`](docs/designer-guidelines.md) — Designer guidelines for producing useful specs.
+- [`docs/transforms.md`](docs/transforms.md) — Writing pipeline transforms.
+- [`packages/cli/README.md`](packages/cli/README.md) — CLI command / flag / exit-code reference.
+- [`packages/figma-plugin/README.md`](packages/figma-plugin/README.md) — Figma plugin install + export workflow.
+- [`docs/`](docs/) — Planning canon (vision, PRD, v1-scope, technical spec, ADRs).
 
 ## Packages
 
-This is a pnpm monorepo. The five packages release together (synchronized fixed versioning):
+This is a pnpm monorepo. The six packages release together (synchronized fixed versioning per ADR-0007):
 
 | Package | Purpose |
 |---------|---------|
@@ -44,6 +45,7 @@ This is a pnpm monorepo. The five packages release together (synchronized fixed 
 | [`@designspec/mdx`](packages/mdx) | MDX emitter — writes one MDX file per top-level component. |
 | [`@designspec/style-dictionary`](packages/style-dictionary) | Style-Dictionary emitter — writes SD source JSON and runs SD against the user's config. |
 | [`designspec`](packages/cli) | CLI — orchestrates source + pipeline + emitters end-to-end. |
+| [`@designspec/figma-plugin`](packages/figma-plugin) | Figma plugin — exports `file.json`, `variables.json`, `source.meta.json` to disk for plugin-source consumption. |
 
 ## Contributing
 
