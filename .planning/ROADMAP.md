@@ -39,7 +39,15 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
   2. The five package directories exist with valid `package.json` files (`@designspec/core`, `@designspec/figma`, `@designspec/mdx`, `@designspec/style-dictionary`, `designspec`); the dependency direction matches ADR-0007 (zero internal deps for `core`; adapters depend on `core` as regular `dependencies`; CLI lists all four `@designspec/*` packages) and `tsup` produces ESM + CJS + `.d.ts` for each on `pnpm build`.
   3. `LICENSE` (MIT, per ADR-0006), top-level `README.md`, `CONTRIBUTING.md`, and `CODE_OF_CONDUCT.md` are committed; changesets is initialized in fixed-versioning mode so all five packages release together (per ADR-0007 synchronized-releases requirement).
   4. The `@antfu/eslint-config` flat config governs both lint and formatting (no separate Prettier); a documented note in the repo records that Biome is a future revisit candidate.
-**Plans**: TBD
+**Plans**: 8 plans
+- [ ] 09-01-PLAN.md — Wave 1: docs/mdx-format.md (D-06..D-10) — success criterion #3.
+- [ ] 09-02-PLAN.md — Wave 1: docs/configuration.md (D-11..D-12) — success criterion #4.
+- [ ] 09-03-PLAN.md — Wave 1: docs/designer-guidelines.md (D-13..D-14).
+- [ ] 09-04-PLAN.md — Wave 1: docs/transforms.md (D-15..D-17).
+- [ ] 09-05-PLAN.md — Wave 1: packages/figma-plugin/README.md expansion (D-05).
+- [ ] 09-06-PLAN.md — Wave 1: delete legacy docs/examples/ + cli/README forwarding-pointer surgical edit (D-10).
+- [ ] 09-07-PLAN.md — Wave 2: root README.md rewrite (D-02, D-19).
+- [ ] 09-08-PLAN.md — Wave 2: docs/README.md extension (D-03) + canonical Deferred record (D-18, v1 criterion #5 deferral).
 
 ### Phase 2: Core IR & interfaces
 **Goal**: `@designspec/core` exposes the Intermediate Representation, the adapter/emitter contracts, the Issue/Logger types, and the config surface — everything downstream packages need to compile against.
@@ -396,7 +404,15 @@ Plans:
   2. **Worked example** (v1 acceptance criterion #5): an `examples/basic` directory contains a runnable example whose docs walk through Figma change → `designspec pull` → agent prompt → resulting code change.
   3. **MDX format reference** documents the frontmatter shape and the `<!-- designspec:reference:start/end -->` delimiter contract so external tooling can rely on the schema (consistent with the semver commitment in REQ-non-functional / CON-mdx-output-format).
   4. **Configuration reference** documents the `designspec.config.ts` surface (`defineConfig`, source/emitter factories, `pipeline` array, the four built-in transforms) so users can author and extend their own pipelines.
-**Plans**: TBD
+**Plans**: 8 plans
+- [ ] 09-01-PLAN.md — Wave 1: docs/mdx-format.md (D-06..D-10) — success criterion #3.
+- [ ] 09-02-PLAN.md — Wave 1: docs/configuration.md (D-11..D-12) — success criterion #4.
+- [ ] 09-03-PLAN.md — Wave 1: docs/designer-guidelines.md (D-13..D-14).
+- [ ] 09-04-PLAN.md — Wave 1: docs/transforms.md (D-15..D-17).
+- [ ] 09-05-PLAN.md — Wave 1: packages/figma-plugin/README.md expansion (D-05).
+- [ ] 09-06-PLAN.md — Wave 1: delete legacy docs/examples/ + cli/README forwarding-pointer surgical edit (D-10).
+- [ ] 09-07-PLAN.md — Wave 2: root README.md rewrite (D-02, D-19).
+- [ ] 09-08-PLAN.md — Wave 2: docs/README.md extension (D-03) + canonical Deferred record (D-18, v1 criterion #5 deferral).
 
 ## Progress
 
@@ -418,4 +434,4 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 8.3. Instance & layer bindings — close the `componentPropertyReferences` loop *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
 | 8.4. Instance-resolution divergences — close Phase 08.3 human-verify deferred items *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
 | 8.5. Lean MDX output — frontmatter as provenance, body as contract (ADR-0012) *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
-| 9. Documentation & worked example | 0/TBD | Not started | - |
+| 9. Documentation & worked example | 0/8 | Planned     | - |
