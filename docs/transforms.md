@@ -171,7 +171,7 @@ const markLegacyDeprecated: Transform = (ir, ctx) => ({
 Checklist before adding a transform to your `pipeline` array:
 
 - **Pure?** No `await`, no `fs.*`, no `fetch`, no module-level state that mutates per call.
-- **Returns `Ir`?** Construct a new object — do not mutate `ir` in place. Use spread or `structuredClone` for deep updates. The IR helpers in `@designspec/core/ir/helpers` (`mapComponents`, `mapTokens`) preserve structural sharing for you.
+- **Returns `Ir`?** Construct a new object — do not mutate `ir` in place. Use spread or `structuredClone` for deep updates. The IR helpers `mapComponents` / `mapTokens` exported from `@designspec/core` preserve structural sharing for you.
 - **Reports issues via `ctx`?** Build the issue with `warn(msg, loc?)` for soft problems, `error(msg, loc?)` for hard ones, `info(msg, loc?)` for diagnostics (all from `@designspec/core`), then hand the result to `ctx.report(...)`. Never `console.log`.
 
 ## Async transforms
