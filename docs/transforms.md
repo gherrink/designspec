@@ -84,13 +84,13 @@ groupVariants(opts: {
 }): Transform
 ```
 
-Example (from the template — commented out because the default normalizer already does this for native Figma component sets):
+The template ships a commented-out placeholder because the default normalizer already handles native Figma component sets:
 
 ```ts
 // transforms.groupVariants({}),
 ```
 
-A realistic call supplies `match` (which loose components belong in the merged set), `into.name` (the merged component name), and one or more axes describing how to derive each axis's value from a member component:
+That commented-out form is intentionally a **non-runnable placeholder** — `groupVariants({})` is not a valid call because the `match` predicate and the `into.axes` array are required (see the signature above). If you uncomment it without filling in the options the call will fail TypeScript with `Property 'match' is missing in type '{}'`. Replace it with the realistic call form below — supply `match` (which loose components belong in the merged set), `into.name` (the merged component name), and one or more axes describing how to derive each axis's value from a member component:
 
 ```ts
 transforms.groupVariants({
