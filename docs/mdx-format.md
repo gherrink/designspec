@@ -102,7 +102,7 @@ Every schematic attribute is one of the forms below. Values are always double-qu
 | `attr={propName}` | Binding to a component property | `characters={title}` |
 | `visible-when={propName}` | Conditional rendering driven by a BOOLEAN prop | `visible-when={icon-leading}` |
 | `component-name="…"` | The Figma component name backing an instance node (parent-set resolution per Phase 8.3) | `component-name="Button"` |
-| `main-component="…"` | Override target when an INSTANCE_SWAP changes the swap default | `main-component="icon/chevron-right"` |
+| `main-component={propName}` | Marker that this instance is swappable via a parent INSTANCE_SWAP prop. The brace-form value is the parent prop name (NOT a literal string, NOT the swap-target node name). | `main-component={icon}` |
 | `characters="…"` / `characters={…}` | Text-node content; literal or prop-binding | `characters={title}` |
 
 Literal attribute values containing XML metacharacters are escaped. The escape order is fixed (`&` first to avoid double-encoding):

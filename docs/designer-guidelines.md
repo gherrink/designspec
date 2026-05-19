@@ -56,7 +56,7 @@ Figma has five component property kinds. Each surfaces in MDX differently:
 | VARIANT | `## Variants` axis row + schematic `attr="value"` literals | `variant="primary"` |
 | BOOLEAN | `## Props` row (`kind: boolean`) + schematic `visible-when={propName}` for visibility-driven children | `<Icon visible-when={icon-leading} />` |
 | TEXT | `## Props` row (`kind: text`) + schematic `<Text characters={propName} />` binding | `<Text characters={title} />` |
-| INSTANCE_SWAP | `## Props` row with `instanceSwap.default` + schematic `component-name="…"` + optional `main-component="…"` | `<Icon component-name="icon/chevron-right" main-component="icon/chevron-up" />` |
+| INSTANCE_SWAP | `## Props` row with `instanceSwap.default` + schematic `component-name="…"` (when emitted) + optional `main-component={propName}` brace-form prop binding when the instance is bound to a parent INSTANCE_SWAP prop | `<Icon component-name="icon/chevron-right" main-component={icon} />` |
 | SLOT (native) | `## Slots` section row (name + description + default presence) | `name: leading, description: "Leading icon"` |
 
 Each row references how the property kind shows up in real MDX. The schematic grammar (the XML-shaped block) is the place to look first when you want to see how a property surfaces — see [`mdx-format.md`](./mdx-format.md) for the full grammar.
