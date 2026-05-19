@@ -162,13 +162,13 @@ export default defineConfig({
 })
 ```
 
-`defineConfig` is an identity helper for type-inference at the call site — no runtime behavior. Refer to `docs/examples/designspec.config.ts` for the canonical worked example (Phase 8 deliverable).
+`defineConfig` is an identity helper for type-inference at the call site — no runtime behavior. For the canonical config example (the file `designspec init` scaffolds) see [`packages/cli/src/templates/designspec.config.template.ts`](src/templates/designspec.config.template.ts). For the field-by-field reference see [`docs/configuration.md`](../../docs/configuration.md).
 
 The `Config` and `ResolvedConfig` types are also exported from `designspec` for users who need to type a config-loader wrapper.
 
 ## See also
 
-- Worked example with a real Figma fixture: `examples/basic/` (Phase 8 deliverable).
+- Worked example MDX output: [`packages/mdx/tests/fixtures/mdx/`](../mdx/tests/fixtures/mdx/) — committed, version-controlled MDX fixtures covering every supported component shape (atomic, composed, multi-axis variants, sibling collisions). The deferred runnable worked example at `examples/basic/` is post-v1.
 - MDX format reference (frontmatter schema, body delimiters, round-trip rules): see CON-mdx-output-format and ADR-0002.
 - Configuration reference (full `Config` schema): see `@designspec/core`'s `ConfigSchema`.
 
