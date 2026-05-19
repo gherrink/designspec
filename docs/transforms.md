@@ -106,7 +106,7 @@ transforms.groupVariants({
 }),
 ```
 
-**Note:** `groupVariants` is also part of the default Figma normalizer (Phase 4, [ADR-0011](./adr)); the transform exists for custom regrouping when the default axis selection doesn't fit your component model. When fewer than two components match, `groupVariants` returns the input IR unchanged and reports an `info` issue.
+**Note:** `groupVariants` also runs implicitly inside the default Figma normalizer (`@designspec/figma`); the standalone transform exists for custom regrouping when the default axis selection doesn't fit your component model. When fewer than two components match, `groupVariants` returns the input IR unchanged and reports an `info` issue.
 
 **When to use:** re-group variant cells by a different axis, or apply custom dedup/merge logic to variants the default normalizer didn't handle.
 
