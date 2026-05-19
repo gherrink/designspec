@@ -199,6 +199,6 @@ Top-level `await` requires Node 22+ with ESM (the supported `designspec` runtime
 
 - [`configuration.md`](./configuration.md) — the `pipeline: Transform[]` call site and full config surface.
 - [`mdx-format.md`](./mdx-format.md) — what the MDX output looks like after your transforms run.
-- [`designer-guidelines.md`](./designer-guidelines.md) — `transforms.inferTokens()` opt-in for token backfill (designer-side context).
+- [`designer-guidelines.md`](./designer-guidelines.md) — `inferTokens()` (from `designspec/figma`) opt-in for token backfill (designer-side context).
 - [`adr/0004-functional-pipeline.md`](./adr/0004-functional-pipeline.md) — rationale for the no-plugin functional pipeline.
 - [`backlog.md`](./backlog.md) — V2-async-transforms and other deferred features.

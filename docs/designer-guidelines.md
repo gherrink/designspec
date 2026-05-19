@@ -31,9 +31,9 @@ The canonical statement from `docs/v1-scope.md` (lines 29–35):
 
 designspec detects token references on **fills, strokes, effects, and typography** ONLY when those properties are bound to Figma Variables via `boundVariables`. Raw hex colors and unbound numeric values do not become token references.
 
-For backfill — when you have a token mapping you'd like to apply post-hoc — `transforms.inferTokens()` is an **opt-in** transform that maps raw values to token paths via a value→token dictionary. See [`transforms.md`](./transforms.md) for the call signature. It is opt-in — the default normalizer does **not** infer.
+For backfill — when you have a token mapping you'd like to apply post-hoc — the `inferTokens()` transform (`import { inferTokens } from 'designspec/figma'`) is an **opt-in** transform that maps raw values to token paths via a value→token dictionary. See [`transforms.md`](./transforms.md) for the call signature. It is opt-in — the default normalizer does **not** infer.
 
-> designspec will not infer tokens from raw values. The spec's `## Tokens` section will be empty (and therefore omitted). To fix it: bind the property to a Figma Variable, or opt in to `transforms.inferTokens()` in your `designspec.config.ts`.
+> designspec will not infer tokens from raw values. The spec's `## Tokens` section will be empty (and therefore omitted). To fix it: bind the property to a Figma Variable, or opt in to `inferTokens()` (from `designspec/figma`) in your `designspec.config.ts`.
 
 ## Variant properties
 
