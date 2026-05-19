@@ -25,6 +25,17 @@ This folder contains the planning artifacts for `designspec`, a CLI and a set of
 5. [`adr/`](./adr) — architecture decision records explaining each significant choice. ADR-0007 covers the multi-package split and is worth reading alongside the technical spec.
 6. [`backlog.md`](./backlog.md) — epics and stories ready for execution.
 
+## User-facing documentation
+
+For users adopting designspec in a project:
+
+1. [`mdx-format.md`](./mdx-format.md) — MDX output format reference (frontmatter, body, delimiters).
+2. [`configuration.md`](./configuration.md) — `designspec.config.ts` shape and field reference.
+3. [`designer-guidelines.md`](./designer-guidelines.md) — what Figma files need to look like to produce useful specs.
+4. [`transforms.md`](./transforms.md) — writing pipeline transforms.
+
+The planning-canon reading-order above stays canonical for contributors; the four docs here are the user-facing surface.
+
 ## Status
 
 Draft, planning complete. All open questions raised during planning are resolved (see the PRD's *Resolved Decisions* section and the technical spec's *Resolved Technical Questions* section). Net-new questions arising during implementation should be raised as ADRs or as issues against the relevant document, not appended inline.
