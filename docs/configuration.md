@@ -100,7 +100,7 @@ This document owns the **shape** of `pipeline: Transform[]`. For the contract, t
 
 - **`styleDictionaryEmitter({ sdConfig })`** from `designspec/style-dictionary`. Writes Style Dictionary source JSON under `<outDir>/tokens/source/**/*.json`, then runs Style Dictionary against the user-supplied SD config file. `sdConfig` defaults to `'./style-dictionary.config.cjs'`.
 
-  Per [ADR-0001](./adr/0001-style-dictionary-for-tokens.md), there is **no runtime fallback**: the SD config file at `sdConfig` MUST exist on disk; the emitter does NOT auto-generate one. The `designspec init` scaffolder writes a template `style-dictionary.config.cjs` for you — that is a one-time scaffold step, not a runtime fallback. If the file is missing at `pull` time, the emitter exits with `SdConfigMissingError` (exit code 7).
+  Per [ADR-0001](./adr/0001-style-dictionary-for-tokens.md), there is **no runtime fallback**: the SD config file at `sdConfig` MUST exist on disk; the emitter does NOT auto-generate one. The `designspec init` scaffolder writes a template `style-dictionary.config.cjs` for you — that is a one-time scaffold step, not a runtime fallback. If the file is missing at `pull` time, the emitter exits with `SdConfigMissingError`. The pull command surfaces this as exit code 7 — see [`packages/cli/README.md#exit-codes`](../packages/cli/README.md#exit-codes) for the full exit-code matrix.
 
 Emitters run sequentially under partial-failure semantics — if one emitter throws, the others still run, and the exit code reflects the highest-priority error category. For the full exit-code matrix, see [`packages/cli/README.md#designspec-pull`](../packages/cli/README.md#designspec-pull).
 
