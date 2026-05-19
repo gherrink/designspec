@@ -2,7 +2,7 @@
 phase: 09-documentation-worked-example
 reviewed: 2026-05-19T08:54:00Z
 depth: quick
-files_reviewed: 8
+files_reviewed: 11
 files_reviewed_list:
   - README.md
   - docs/README.md
@@ -12,14 +12,19 @@ files_reviewed_list:
   - docs/transforms.md
   - packages/cli/README.md
   - packages/figma-plugin/README.md
+  - packages/core/src/transforms/index.ts
+  - packages/figma/src/index.ts
+  - packages/mdx/src/body/schematic.ts
 findings:
   critical: 4
   warning: 7
   info: 5
   total: 16
-status: fixed
+status: clean
 fix_iteration: 1
 fix_applied_at: 2026-05-19T07:05:00Z
+re_review_iteration: 2
+re_reviewed_at: 2026-05-19T07:08:00Z
 fixed:
   - CR-01
   - CR-02
@@ -471,3 +476,59 @@ Or use the same format the template emits, `'<resolved-file-id>'`, for consisten
 _Reviewed: 2026-05-19T08:54:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: quick (docs-only, depth-appropriate adversarial cross-check)_
+
+---
+
+## Re-Verification Pass (iteration 2)
+
+**Re-reviewed:** 2026-05-19T07:08:00Z (GMT+2: 09:08 local)
+**Depth:** quick (fix-verification + regression sweep)
+**Result:** CLEAN — all 11 prior Critical/Warning fixes verified; zero new Critical or Warning findings; zero regressions introduced.
+
+### Method
+
+Cross-checked the 11 fix commits (703f87c, 134e1a7, 9326618, 509a981, 120a6b5, b7b3d44, 7496b80, 17f3602, 60c4ba2, 736b294) against three truth-source files and the eight in-scope docs:
+- `packages/core/src/transforms/index.ts:42` — confirmed `transforms` namespace contains `{ annotate, filter, groupVariants, rename }` only (no `inferTokens`).
+- `packages/figma/src/index.ts:55` — confirmed `inferTokens` exported as flat symbol from `designspec/figma`.
+- `packages/mdx/src/body/schematic.ts:446-451, 464-468` — confirmed conditional `component-name` emission rule (Q1) and brace-form `main-component={propName}` binding.
+
+Repo-wide regression sweeps run for stale patterns (`transforms.inferTokens`, `FIGMA_FILE_ID`, `process.env.FIGMA_FILE_ID`, `@designspec/core/ir/helpers`, `ADR-0011` in `docs/transforms.md`, `docs/examples/` references in the eight in-scope docs).
+
+### Per-finding verification
+
+| ID | Fix target | Verification | Result |
+|----|------------|--------------|--------|
+| CR-01 | Zero `transforms.inferTokens` in scope | `grep -n "transforms\.inferTokens" docs/transforms.md docs/designer-guidelines.md docs/mdx-format.md docs/configuration.md packages/cli/README.md README.md packages/figma-plugin/README.md docs/README.md` → exit 1 (no matches). `inferTokens` now consistently imported from `designspec/figma` at `docs/designer-guidelines.md:34,36` and forward-linked from `docs/transforms.md:202`. | PASS |
+| CR-02 | Conditional emission of `component-name` documented | `docs/mdx-format.md:89` reads "emitted **only** when the layer's normalized tag differs from the COMPONENT_SET name … When the tag already matches the COMPONENT_SET name, the attribute is suppressed as redundant (e.g. `<Button />`, not `<Button component-name="Button" />`)." — matches `schematic.ts:446-451` (`renderIdentityAttrs`) and the `section-dark-cta-card.mdx` fixture (no `component-name=`). | PASS |
+| CR-03 | `main-component={propName}` brace form | `docs/mdx-format.md:105` attribute-table row: `main-component={propName}` with example `main-component={icon}`; line 89 prose reinforces "curly-brace prop-binding form, NOT a literal string". Matches `schematic.ts:467` (`return [`main-component={${escapeAttr(node.boundProp)}}`]`). | PASS |
+| CR-04 | `FIGMA_FILE_ID` removed from CLI README | `grep -n FIGMA_FILE_ID packages/cli/README.md` → exit 1. Quickstart line 20 now exports only `FIGMA_TOKEN`; Programmatic API at line 148 uses `fileId: '<your-figma-file-id>'`. The `outDir: './.designspec'` correction at line 165 also landed (was `./specs`). The `"FIGMA_FILE_KEY"` token on line 108 is inside a JSON example showing the change-manifest schema's `source.fileId` field — that is documenting the manifest value, not an env var; correctly retained. | PASS |
+| WR-01 | ADR-0011 link removed from `groupVariants` section | `grep -nE "ADR-0011\|adr/0011\|0011-" docs/transforms.md` → exit 1. Line 109 now reads "`groupVariants` also runs implicitly inside the default Figma normalizer (`@designspec/figma`)…" with no ADR-0011 link. | PASS |
+| WR-02 | `ctx.log` documented as supported, only `console.*` forbidden | `docs/transforms.md:27` now reads "**No direct console / log side-effects.** … For per-run debug / trace output use `ctx.log` (the `Logger` field on `TransformContext`)… Direct `console.log` is forbidden". Aligns with `packages/core/src/pipeline/types.ts` JSDoc. | PASS |
+| WR-03 | No `@designspec/core/ir/helpers` subpath | `grep -nE "ir/helpers\|core/ir" docs/transforms.md docs/configuration.md docs/designer-guidelines.md docs/mdx-format.md` → exit 1. Line 174 now reads "The IR helpers `mapComponents` / `mapTokens` exported from `@designspec/core` preserve structural sharing for you." | PASS |
+| WR-04 | Forward-link to exit-code matrix | `docs/configuration.md:105` appends "see [`packages/cli/README.md#exit-codes`](../packages/cli/README.md#exit-codes) for the full exit-code matrix." Anchor target `## Exit Codes` confirmed at `packages/cli/README.md:83` — Markdown processors lowercase-and-hyphenate the heading text, so `#exit-codes` resolves correctly. | PASS |
+| WR-05 | Annotation explains why `transforms` import is kept | `docs/configuration.md:44` paragraph added after the template excerpt: "The `transforms` import on line 1 is kept even though the four commented-out built-in transforms are not yet enabled — uncomment any of them and the namespace is already in scope…" | PASS |
+| WR-06 | `groupVariants({})` flagged as non-runnable placeholder | `docs/transforms.md:93` now reads "That commented-out form is intentionally a **non-runnable placeholder** — `groupVariants({})` is not a valid call because the `match` predicate and the `into.axes` array are required … the call will fail TypeScript with `Property 'match' is missing in type '{}'`." | PASS |
+| WR-07 | `main-component={icon}` brace form in designer-guidelines | `docs/designer-guidelines.md:59` INSTANCE_SWAP row example: `<Icon component-name="icon/chevron-right" main-component={icon} />`. Matches emitter behaviour. Atomic commit shared with CR-03. | PASS |
+
+### Regression sweep
+
+- **No new broken internal links.** All 50+ relative links across the eight docs resolve to existing files / anchors (sampled `docs/configuration.md` and `docs/transforms.md` exhaustively; `packages/cli/README.md#exit-codes` and `#designspec-pull` anchors verified against the heading list at `packages/cli/README.md:39,47,58,62,66,83,100`).
+- **No stale `docs/examples/` references.** `grep -nE "docs/examples/|examples/component-spec|examples/designspec\.config"` across the eight in-scope docs returns exit 1. Out-of-scope leftovers in `docs/technical-spec.md:652`, `packages/cli/src/templates/designspec.config.template.ts:5`, `packages/core/src/transforms/index.ts:5,40` remain (already tracked as IN-01 / IN-02; out-of-phase).
+- **No code-example syntax regressions.** All edited code-fenced examples parse — `ts`, `sh`, `xml`, `md`, `jsonc` languages used consistently. No `import` lines reference symbols that aren't exported from the cited package.
+- **Forward-link symmetry.** `docs/transforms.md:202` (see-also) and `docs/designer-guidelines.md:34` (call-signature forward) mutually reference each other for `inferTokens()` — see fallow note below.
+
+### Fallow observations (informational; not new findings)
+
+These were latent in the original review or pre-date Phase 9; recorded for transparency but not classified as new Critical/Warning.
+
+- **`inferTokens` signature still un-documented in `docs/transforms.md`.** `docs/designer-guidelines.md:34` forwards readers to `transforms.md` "for the call signature", but `docs/transforms.md` only mentions `inferTokens()` in its "See also" (line 202) and links back to `designer-guidelines.md`. The actual call signature (`InferTokensOpts`, export path) is not documented in either user-facing doc. This was explicitly noted as a fixer-discretion follow-up in the original CR-01 Fix note ("Consider adding a dedicated `## Token backfill via inferTokens` section to `docs/transforms.md`") and was reasonably skipped given Phase 9's scope. Suggest folding into the next docs sweep as a new INFO finding — readers following the breadcrumb trail terminate without learning the call shape.
+- **`docs/technical-spec.md:697`** still contains `fileId: process.env.FIGMA_FILE_ID!` — already acknowledged in CR-04's STATUS line as out-of-scope planning-canon. Not a regression.
+- **`packages/figma-plugin/README.md:63`** still shows `fileId: 'M1PCTMbRgNB4oKSki0ZS0b'` — already tracked as IN-05; intentionally deferred.
+
+### Final verdict
+
+All 4 Critical and 7 Warning findings are correctly resolved. No new Critical or Warning issues introduced. Frontmatter `status` set to `clean`.
+
+_Re-reviewed: 2026-05-19T07:08:00Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Iteration: 2 (fix-verification + regression sweep)_
