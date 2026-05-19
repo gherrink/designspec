@@ -24,7 +24,7 @@ The v1 constraints on every transform:
 
 - **Pure.** Same input → same output. No reading from disk, no network, no shared mutable state. A transform is a pure function over the IR.
 - **Synchronous.** A transform returns `Ir`, not `Promise<Ir>`. Async transforms are V2 (see [`## Async transforms`](#async-transforms) below).
-- **No log side-effects.** Use `ctx.report(...)` with `warn(...)` / `error(...)` / `info(...)` from `@designspec/core`. Direct `console.log` is not the path — the CLI's structured output and the change manifest both read from the issue stream, not from stdout.
+- **No direct console / log side-effects.** Use `ctx.report(...)` with `warn(...)` / `error(...)` / `info(...)` from `@designspec/core` for diagnostic surfaces consumers can act on — the CLI's structured output and the change manifest both read from the issue stream, not from stdout. For per-run debug / trace output use `ctx.log` (the `Logger` field on `TransformContext`) — the implementation is supplied by the CLI (the structured logger is the v1 default). Direct `console.log` is forbidden: it bypasses the project's structured-log channel and won't appear in `validate` output.
 - **No FS or network.** If your transform needs data from disk or an API, resolve it in the config module scope before `defineConfig(...)` runs and close over it.
 
 The "pure function over the IR" framing is load-bearing: it is what lets `designspec` test transforms in isolation, run them in any order the user composes, and keep `pull` deterministic across runs.
