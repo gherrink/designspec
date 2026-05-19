@@ -86,7 +86,7 @@ Render as `<Text characters="…" />` for static literal copy, or `<Text charact
 
 ### Instance nodes
 
-Render as `<ComponentName />` where `ComponentName` is the parent COMPONENT_SET's PascalCase name (Phase 8.3 — parent-set name resolution). Each instance carries a `component-name="<figma-component-name>"` attribute. When an INSTANCE_SWAP override changes the swap target, the instance also carries `main-component="<swap-target>"` recording the override (Phase 8.4 D8.4-07 / D8.4-08).
+Render as `<ComponentName />` where `ComponentName` is the parent COMPONENT_SET's PascalCase name (Phase 8.3 — parent-set name resolution). A `component-name="<figma-component-name>"` attribute is emitted **only** when the layer's normalized tag differs from the COMPONENT_SET name (i.e. when the rendered tag would otherwise be ambiguous about the underlying component, or the instance carries a `main-component` binding) — Phase 8.3 D8.3-10 / Q1 emission rule. When the tag already matches the COMPONENT_SET name, the attribute is suppressed as redundant (e.g. `<Button />`, not `<Button component-name="Button" />`). When an INSTANCE_SWAP override binds the instance's swap target to a parent prop, the instance also carries `main-component={propName}` recording the binding (curly-brace prop-binding form, NOT a literal string — Phase 8.4 D8.4-07 / D8.4-08; see also the attribute table below).
 
 ### Slot nodes
 
