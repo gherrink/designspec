@@ -26,7 +26,7 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] **Phase 8.4: Instance-resolution divergences — close Phase 08.3 human-verify deferred items** *(INSERTED)* — close the three divergences identified at Phase 08.3's `checkpoint:human-verify`: (D8.4-01) parent-COMPONENT_SET name resolution for variant-child INSTANCE references — when `components[id].componentSetId !== undefined`, prefer `componentSets[setId].name` over the variant cell name so `<Button>` resolves to `"Button"`, not `"variant=primary, size=s, state=default"`; (D8.4-02) conditional override suppression — in `renderInstanceOverrideAttrs`, when both `<base>` (BOOLEAN, `"false"`) AND `<base>-instance` (INSTANCE_SWAP) are present, suppress the `<base>-instance` entry (the icon is hidden — its swap target is irrelevant noise); (D8.4-03) `extractProps` projects `defaultValue` on INSTANCE_SWAP kinds via the same `componentKeyToName` / `componentId → name` lookup the schematic uses, restoring `default: icon/chevron-right` on the props-table rows. No IR shape change; touches existing producer + emitter call-sites only. Bundled with the Phase 08.3 MINOR changeset family. (completed 2026-05-16)
 - [x] **Phase 8.5: Lean MDX output — frontmatter as provenance, body as contract (ADR-0012)** *(INSERTED)* — eliminate the ~80% frontmatter/body duplication in the post-08.4 output. Frontmatter shrinks to `designspec.{schemaVersion, generator, source}` + `component.name`; body becomes the single contract (Schematic → Variants → Props → Tokens, empty sections omitted). Tokens-section *no-info axis suppression* (D8.5-03): an axis carrying zero token differentiation is omitted from the hierarchy and noted once. Schematic root-tag fix substitutes the component name when the Figma node name equals a variant-axis name — affects **27 of 75 smoketest fixtures** (pre-flight 2026-05-16: `variant` ×9, `state` ×4, `size` ×4, `trend` ×3, `mode` ×2, `delta` ×2, `color` ×1, `action` ×1, `sidebar-state` ×1; D8.5-05). Flat tokens grouping for variant-less components (D8.5-06; drops the brittle Typography/Other split). Strip `#nodeId` from body prop names (D8.5-07). Drop the `allowedComponents` Props-table column in favour of sub-bullet emission (D8.5-08). Test-only round-trip parser helper (vitest, not exported) proves no info loss vs. dropped frontmatter blocks. Touches `packages/mdx` only. Target budgets: `button.mdx` 414 → ≤ 95; `section-dark-cta-card.mdx` 75 → ≤ 45.
 - [x] **Phase 8.6: Capture geometry properties (radius, padding, gap, border-width) and auto-layout shape in IR and MDX emitter** *(INSERTED)* — add `borderWidth?: TokenOrLiteral` as 8th `NodeStyle` key; extractor 8-field producer in `walkNode` with flat / per-edge-uniformity / 2D-vector resolvers; meaning filter `borderWidth` branch (literal-0 dropped, designer-intent literals preserved); MDX `renderGeometryBlock` projection (single-axis table or multi-axis per-cell fallback); `## Geometry` section wired between Slots and Tokens; ADR-0010 D-20 amendment. (completed 2026-05-19)
-- [ ] **Phase 9: Documentation & worked example** — README quickstart, MDX format reference, configuration reference, designer guidelines, end-to-end example at `examples/basic` (Epic H).
+- [x] **Phase 9: Documentation & worked example** — README quickstart, MDX format reference, configuration reference, designer guidelines, end-to-end example at `examples/basic` (Epic H). (completed 2026-05-19)
 
 ## Phase Details
 
@@ -46,8 +46,8 @@ Each phase delivers one coherent, semver-committed artifact (a package, an inter
 - [x] 09-04-PLAN.md — Wave 1: docs/transforms.md (D-15..D-17).
 - [x] 09-05-PLAN.md — Wave 1: packages/figma-plugin/README.md expansion (D-05).
 - [x] 09-06-PLAN.md — Wave 1: delete legacy docs/examples/ + cli/README forwarding-pointer surgical edit (D-10).
-- [ ] 09-07-PLAN.md — Wave 2: root README.md rewrite (D-02, D-19).
-- [ ] 09-08-PLAN.md — Wave 2: docs/README.md extension (D-03) + canonical Deferred record (D-18, v1 criterion #5 deferral).
+- [x] 09-07-PLAN.md — Wave 2: root README.md rewrite (D-02, D-19).
+- [x] 09-08-PLAN.md — Wave 2: docs/README.md extension (D-03) + canonical Deferred record (D-18, v1 criterion #5 deferral).
 
 ### Phase 2: Core IR & interfaces
 **Goal**: `@designspec/core` exposes the Intermediate Representation, the adapter/emitter contracts, the Issue/Logger types, and the config surface — everything downstream packages need to compile against.
@@ -411,8 +411,8 @@ Plans:
 - [x] 09-04-PLAN.md — Wave 1: docs/transforms.md (D-15..D-17).
 - [x] 09-05-PLAN.md — Wave 1: packages/figma-plugin/README.md expansion (D-05).
 - [x] 09-06-PLAN.md — Wave 1: delete legacy docs/examples/ + cli/README forwarding-pointer surgical edit (D-10).
-- [ ] 09-07-PLAN.md — Wave 2: root README.md rewrite (D-02, D-19).
-- [ ] 09-08-PLAN.md — Wave 2: docs/README.md extension (D-03) + canonical Deferred record (D-18, v1 criterion #5 deferral).
+- [x] 09-07-PLAN.md — Wave 2: root README.md rewrite (D-02, D-19).
+- [x] 09-08-PLAN.md — Wave 2: docs/README.md extension (D-03) + canonical Deferred record (D-18, v1 criterion #5 deferral).
 
 ## Progress
 
@@ -434,4 +434,4 @@ Phases execute in numeric order: 1 → 2 → 3 → (4, 5, 6 may run in parallel)
 | 8.3. Instance & layer bindings — close the `componentPropertyReferences` loop *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
 | 8.4. Instance-resolution divergences — close Phase 08.3 human-verify deferred items *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
 | 8.5. Lean MDX output — frontmatter as provenance, body as contract (ADR-0012) *(INSERTED)* | 6/6 | Complete   | 2026-05-16 |
-| 9. Documentation & worked example | 6/8 | In Progress|  |
+| 9. Documentation & worked example | 8/8 | Complete   | 2026-05-19 |
