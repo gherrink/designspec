@@ -18,10 +18,11 @@ The `designspec` package bundles `@designspec/core`, `@designspec/figma`, `@desi
 
 ```sh
 export FIGMA_TOKEN=fig_pat_…
-export FIGMA_FILE_ID=…
 pnpm designspec init
 pnpm designspec pull
 ```
+
+`designspec init` resolves the Figma file id interactively (or accepts `--file-id <id|url>` on non-TTY) and writes it as a single-quoted literal into the scaffolded `designspec.config.ts` — the id is not a secret. Only `FIGMA_TOKEN` is read from the environment at `pull` time (REQ-constraints: token never written to disk).
 
 `designspec init` writes three files into the current directory:
 
@@ -144,13 +145,16 @@ import { styleDictionaryEmitter } from 'designspec/style-dictionary'
 
 export default defineConfig({
   source: figmaSource({
-    fileId: process.env.FIGMA_FILE_ID!,
-    // token defaults to process.env.FIGMA_TOKEN — never written to disk.
+    fileId: '<your-figma-file-id>',
+    source: {
+      file: 'rest',
+      variables: 'rest',
+    },
   }),
   pipeline: [
-    transforms.filter({ components: c => c.name !== 'Internal/Wip' }),
-    transforms.rename({ tokens: t => t.replace(/^color\./, 'colors.') }),
-    transforms.groupVariants({}),
+    // Add transforms here — see docs/transforms.md for the four built-ins and
+    // their full signatures. Example:
+    //   transforms.filter({ components: c => c.name !== 'Internal/Wip' }),
   ],
   emitters: [
     mdxEmitter({}),
@@ -158,11 +162,11 @@ export default defineConfig({
       sdConfig: './style-dictionary.config.cjs',
     }),
   ],
-  outDir: './specs',
+  outDir: './.designspec',
 })
 ```
 
-`defineConfig` is an identity helper for type-inference at the call site — no runtime behavior. For the canonical config example (the file `designspec init` scaffolds) see [`packages/cli/src/templates/designspec.config.template.ts`](src/templates/designspec.config.template.ts). For the field-by-field reference see [`docs/configuration.md`](../../docs/configuration.md).
+The `fileId` is interpolated as a single-quoted literal at `init` time — only `FIGMA_TOKEN` is read from the environment at `pull` time (REQ-constraints; token never written to disk). `defineConfig` is an identity helper for type-inference at the call site — no runtime behavior. For the canonical config example (the file `designspec init` scaffolds) see [`packages/cli/src/templates/designspec.config.template.ts`](src/templates/designspec.config.template.ts). For the field-by-field reference see [`docs/configuration.md`](../../docs/configuration.md).
 
 The `Config` and `ResolvedConfig` types are also exported from `designspec` for users who need to type a config-loader wrapper.
 
