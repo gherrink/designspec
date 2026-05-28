@@ -1,24 +1,48 @@
 {
   "name": "designspec",
   "type": "module",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "sideEffects": false,
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./figma": {
-      "import": { "types": "./dist/figma.d.mts", "default": "./dist/figma.mjs" },
-      "require": { "types": "./dist/figma.d.cts", "default": "./dist/figma.cjs" }
+      "import": {
+        "types": "./dist/figma.d.mts",
+        "default": "./dist/figma.mjs"
+      },
+      "require": {
+        "types": "./dist/figma.d.cts",
+        "default": "./dist/figma.cjs"
+      }
     },
     "./mdx": {
-      "import": { "types": "./dist/mdx.d.mts", "default": "./dist/mdx.mjs" },
-      "require": { "types": "./dist/mdx.d.cts", "default": "./dist/mdx.cjs" }
+      "import": {
+        "types": "./dist/mdx.d.mts",
+        "default": "./dist/mdx.mjs"
+      },
+      "require": {
+        "types": "./dist/mdx.d.cts",
+        "default": "./dist/mdx.cjs"
+      }
     },
     "./style-dictionary": {
-      "import": { "types": "./dist/style-dictionary.d.mts", "default": "./dist/style-dictionary.mjs" },
-      "require": { "types": "./dist/style-dictionary.d.cts", "default": "./dist/style-dictionary.cjs" }
+      "import": {
+        "types": "./dist/style-dictionary.d.mts",
+        "default": "./dist/style-dictionary.mjs"
+      },
+      "require": {
+        "types": "./dist/style-dictionary.d.cts",
+        "default": "./dist/style-dictionary.cjs"
+      }
     }
   },
   "main": "./dist/index.cjs",
@@ -26,7 +50,12 @@
   "bin": {
     "designspec": "./bin/designspec.mjs"
   },
-  "files": ["LICENSE", "README.md", "bin", "dist"],
+  "files": [
+    "LICENSE",
+    "README.md",
+    "bin",
+    "dist"
+  ],
   "publishConfig": {
     "access": "public"
   },

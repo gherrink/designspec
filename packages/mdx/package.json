@@ -1,7 +1,7 @@
 {
   "name": "@designspec/mdx",
   "type": "module",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "sideEffects": false,
   "exports": {
     ".": {
@@ -17,7 +17,11 @@
   },
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
-  "files": ["LICENSE", "README.md", "dist"],
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist"
+  ],
   "publishConfig": {
     "access": "public"
   },
