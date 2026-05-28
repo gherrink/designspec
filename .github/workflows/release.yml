@@ -14,6 +14,12 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    env:
+      # changesets/action@v1 issues `git commit` for the Version Packages PR; the
+      # repo's lefthook pre-commit hook runs `pnpm -r typecheck` which depends on
+      # built dist artifacts. Disable lefthook here so the action's commit is not
+      # gated by a hook that's unrelated to release safety.
+      LEFTHOOK: '0'
     steps:
       - uses: actions/checkout@v6
         with:
